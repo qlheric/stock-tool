@@ -10,6 +10,7 @@
 依赖：DSH 运行时已配对（`~/.dsh/dsh-weixin/state.json`）+ 凭据
 （`~/.dsh/.credentials.yaml` 的 DSH_WEIXIN_BOT_TOKEN）。未配对/未配置则跳过（不 crash）。
 """
+import base64
 import json
 import random
 import re
@@ -23,7 +24,6 @@ logger = get_logger("weixin", "data")
 
 DEFAULT_BASE_URL = "https://ilinkai.weixin.qq.com"
 PROTOCOL_VERSION = "2.4.6"
-BOT_AGENT = "DSH/weixin-service"
 CLIENT_VERSION = (2 << 16) | (4 << 8) | 6
 
 # DSH 配置固定在用户目录（C:\Users\38628\.dsh）。⚠️ 不能用 Path.home()——服务由 watchdog(SYSTEM)
@@ -32,6 +32,25 @@ CLIENT_VERSION = (2 << 16) | (4 << 8) | 6
 _DSH_HOME = Path(r"C:\Users\38628\.dsh")
 _STATE_FILE = _DSH_HOME / "dsh-weixin" / "state.json"
 _CRED_FILE = _DSH_HOME / ".credentials.yaml"
+_BOT_PKG = _DSH_HOME / "profiles" / "web" / "node_modules" / "@local" / "dsh-weixin" / "package.json"
+
+
+def _bot_agent() -> str:
+    """bot_agent 需与 DSH @local/dsh-weixin 插件一致（iLink 校验），从插件 package.json 读版本号。
+
+    插件升级版本时此处自动跟随；读不到则兜底固定值，避免因版本变化再次失联。
+    """
+    try:
+        ver = json.loads(_BOT_PKG.read_text(encoding="utf-8")).get("version", "0.3.0")
+        return f"DSH/{ver}"
+    except Exception:  # noqa: BLE001
+        return "DSH/0.3.0"
+
+
+def _random_wechat_uin() -> str:
+    """与插件 protocol.randomWechatUin 一致：iLink 期望 base64(十进制字符串)，而非裸十进制。"""
+    val = random.getrandbits(32)
+    return base64.b64encode(str(val).encode("utf-8")).decode("utf-8")
 
 
 def _read_credential(key: str) -> str:
@@ -68,12 +87,12 @@ def _send_text(base_url: str, token: str, to_user: str, text: str) -> bool:
             "message_state": 2,
             "item_list": [{"type": 1, "text_item": {"text": text}}],
         },
-        "base_info": {"channel_version": PROTOCOL_VERSION, "bot_agent": BOT_AGENT},
+        "base_info": {"channel_version": PROTOCOL_VERSION, "bot_agent": _bot_agent()},
     }
     headers = {
         "content-type": "application/json",
         "AuthorizationType": "ilink_bot_token",
-        "X-WECHAT-UIN": str(random.getrandbits(32)),
+        "X-WECHAT-UIN": _random_wechat_uin(),
         "iLink-App-Id": "bot",
         "iLink-App-ClientVersion": str(CLIENT_VERSION),
         "Authorization": f"Bearer {token}",
@@ -84,6 +103,14 @@ def _send_text(base_url: str, token: str, to_user: str, text: str) -> bool:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = resp.read().decode("utf-8")
             ok = resp.status == 200
+            if ok:
+                try:
+                    obj = json.loads(data)
+                    if obj.get("ret") not in (None, 0):
+                        logger.warning("微信Bot返回 ret=%s: %s", obj.get("ret"), str(obj.get("errmsg"))[:200])
+                        ok = False
+                except Exception:  # noqa: BLE001
+                    pass
             if ok:
                 logger.info("微信Bot推送成功（%d 字符）", len(text))
             else:

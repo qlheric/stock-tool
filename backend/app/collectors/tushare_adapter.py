@@ -1,7 +1,14 @@
-"""Tushare Pro 备用数据源适配器。
+# -*- coding: utf-8 -*-
+"""Tushare Pro 备用数据源适配器（2026-08-29 D9 扩展）。
 
-注意：需要 token（settings.tushare_token）。未配置时本适配器不可用，
-调用方应降级到 AkShare 主源。财务数据（步骤 6+）将主要使用本源。
+免费档（120 积分）实测可用：trade_cal / stock_basic / daily / daily_basic。
+用途：交易日历兜底源、股票列表交叉校验（新股捕捉）、估值指标交叉补强
+（daily_basic 一次调用拿全市场 PE/PB/市值/换手）。
+
+积分档位（官方：一年有效、不消耗不扣减）：
+- 120 分免费：非复权日线、daily_basic、trade_cal、stock_basic（实测全可用）
+- 2000 分（200 元/年）：常规接口（fina_indicator/income 等财务因子）
+升级后同一 token 自动解锁财务接口。未配置 token 时调用方应降级到 AkShare 主源。
 """
 from app.collectors.base import BaseAdapter, retry
 from app.core.config import settings
@@ -10,30 +17,78 @@ from app.core.logging import get_logger
 logger = get_logger("tushare", "data")
 
 
+def _norm_date(d: str) -> str:
+    """YYYY-MM-DD → YYYYMMDD。"""
+    return (d or "").replace("-", "")
+
+
+def _denorm_date(d: str) -> str:
+    """YYYYMMDD → YYYY-MM-DD。"""
+    d = str(d or "")
+    return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) >= 8 else d
+
+
 class TushareAdapter(BaseAdapter):
     name = "tushare"
 
-    def __init__(self):
-        super().__init__(rate_limit_interval=0.5)
-        if not settings.tushare_token:
+    def __init__(self, rate_limit_interval: float = 61.0):
+        # 免费档实测限频极紧（trade_cal 约 1 次/分钟），且本项目为每日批量调用
+        # （日历兜底/股票列表校验/估值补强，一天 2-4 次）→ 全局 61s 保守节流；
+        # 升级 2000 分档（200 次/分钟）后可放宽（由调用方决定）。
+        super().__init__(rate_limit_interval=rate_limit_interval)
+        self._pro = None
+        self._available = bool((settings.tushare_token or "").strip())
+        if not self._available:
             logger.warning("Tushare token 未配置，本适配器不可用（降级到 AkShare）")
-            self._pro = None
-        else:
+
+    @property
+    def available(self) -> bool:
+        return self._available
+
+    def _api(self):
+        if self._pro is None:
+            if not self._available:
+                raise RuntimeError("Tushare 未配置 token")
             import tushare as ts
 
             ts.set_token(settings.tushare_token)
             self._pro = ts.pro_api()
+        return self._pro
 
-    @property
-    def available(self) -> bool:
-        return self._pro is not None
+    # ---------------- 基础接口（120 免费档） ----------------
+
+    @retry(max_tries=3)
+    def trade_cal(self, start: str, end: str) -> list[str]:
+        """交易日列表（YYYY-MM-DD，仅 is_open=1）。"""
+        self._throttle()
+        df = self._api().trade_cal(
+            exchange="SSE", start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        if df is None:
+            return []
+        return [
+            _denorm_date(r["cal_date"])
+            for _, r in df.iterrows()
+            if r.get("is_open") == 1
+        ]
+
+    @retry(max_tries=3)
+    def stock_basic(self) -> list[dict]:
+        """全市场上市股票基础列表（ts_code/symbol/name/list_date/area/industry）。"""
+        self._throttle()
+        df = self._api().stock_basic(
+            exchange="", list_status="L",
+            fields="ts_code,symbol,name,area,industry,list_date",
+        )
+        return df.to_dict("records") if df is not None else []
 
     @retry(max_tries=3)
     def get_stock_list(self) -> list[dict]:
-        """全量 A 股基础信息（含行业/上市日期/股本）。"""
+        """全量 A 股基础信息（含行业/上市日期/股本）——兼容早期接口。"""
+        self._throttle()
         if not self.available:
             raise RuntimeError("Tushare 未配置 token")
-        df = self._pro.stock_basic(
+        df = self._api().stock_basic(
             exchange="",
             list_status="L",
             fields="ts_code,symbol,name,industry,market,list_date,total_share,float_share",
@@ -55,3 +110,54 @@ class TushareAdapter(BaseAdapter):
             )
         logger.info("Tushare 股票列表获取完成，共 %d 只", len(records))
         return records
+
+    @retry(max_tries=3)
+    def daily_basic(self, trade_date: str) -> list[dict]:
+        """某交易日全市场每日指标（PE/PB/PS/总市值/换手）——一次调用全市场。"""
+        self._throttle()
+        df = self._api().daily_basic(
+            trade_date=_norm_date(trade_date),
+            fields="ts_code,trade_date,close,pe_ttm,pb,ps_ttm,total_mv,circ_mv,turnover_rate",
+        )
+        return df.to_dict("records") if df is not None else []
+
+    @retry(max_tries=3)
+    def daily(self, ts_code: str, start: str, end: str) -> list[dict]:
+        """单只股票日线（非复权）。"""
+        self._throttle()
+        df = self._api().daily(
+            ts_code=ts_code, start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        return df.to_dict("records") if df is not None else []
+
+    # ---------------- 财务接口（需 2000 积分；未升级时抛权限异常） ----------------
+
+    @retry(max_tries=3)
+    def fina_indicator(self, ts_code: str, start: str, end: str) -> list[dict]:
+        """财务指标（ROE/毛利率/负债率/增速等）。"""
+        self._throttle()
+        df = self._api().fina_indicator(
+            ts_code=ts_code, start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        return df.to_dict("records") if df is not None else []
+
+    @retry(max_tries=3)
+    def income(self, ts_code: str, start: str, end: str) -> list[dict]:
+        """利润表。"""
+        self._throttle()
+        df = self._api().income(
+            ts_code=ts_code, start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        return df.to_dict("records") if df is not None else []
+
+
+def get_adapter() -> TushareAdapter | None:
+    """获取单例适配器；未配置 token 返回 None（调用方降级跳过）。"""
+    if not (settings.tushare_token or "").strip():
+        return None
+    if get_adapter._instance is None:
+        get_adapter._instance = TushareAdapter()
+    return get_adapter._instance
+
+
+get_adapter._instance = None

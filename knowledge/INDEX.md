@@ -32,6 +32,7 @@
 | **终极进化五项深化（L2达标汇总/Optuna/empyrical/pandas-ta/建仓验证）** | `decisions/2026-08-28-ultimate-evolution-deepening.md` |
 | **发令者工作手册（本机工作流清单：DSH工具/claude code/技能/学习闭环）** | `decisions/2026-08-29-commander-playbook.md` |
 | **投资理财炒股理论专题（行为金融/仓位管理/动量反转/情绪周期游资/止损盈亏比 → 函数级落地建议+Top5）** | `decisions/2026-08-29-investment-theory-study.md` |
+| **Tushare 接入实测（免费档1次/小时限频/积分档位/每日交叉校验方案）** | `decisions/2026-08-30-tushare-integration.md` |
 
 ### 排障 / 踩坑
 
