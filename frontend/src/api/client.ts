@@ -753,8 +753,11 @@ export interface MorningResult {
   date: string
   generated_at: string
   is_trade_day?: boolean
-  status?: string // pending = 未到生成时间
+  status?: string // pending = 未到生成时间；emotion_blocked = 情绪闸门拦截（D8①）
   available_time?: string
+  emotion_phase?: string // 情绪闸门拦截时的情绪周期（冰点/退潮）
+  emotion_score?: number | null
+  reason?: string
   horizon?: HorizonInfo
   scanned: number
   qualified: number
