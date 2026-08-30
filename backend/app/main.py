@@ -18,6 +18,7 @@ from app.collectors.scheduler import start_scheduler, stop_scheduler
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.logging import get_logger
+from app.tools.obsidian_reader import search_notes, get_note_by_path, get_project_knowledge
 
 logger = get_logger("main", "sys")
 
@@ -207,3 +208,25 @@ else:
         return {"app": settings.app_name, "docs": "/docs", "health": "/api/v1/health"}
 
     logger.warning("未找到前端构建产物 %s，仅提供 API（开发模式请用 Vite 5173）", FRONTEND_DIST)
+	
+	
+
+
+# 注册为 DSH 可调用的函数（根据你的 DSH 框架调整）
+TOOLS = {
+    "obsidian_search": {
+        "description": "在 Obsidian 记忆库中搜索关键词，用于检索项目决策、踩坑记录、架构设计等",
+        "parameters": {"query": "string"},
+        "function": lambda q: search_notes(q),
+    },
+    "obsidian_read": {
+        "description": "读取 Obsidian 记忆库中指定路径的笔记全文",
+        "parameters": {"path": "string"},
+        "function": lambda p: get_note_by_path(p),
+    },
+    "obsidian_knowledge": {
+        "description": "获取 stock-tool 项目的完整知识库（决策/排障/进化记录）",
+        "parameters": {},
+        "function": lambda: get_project_knowledge("stock-tool"),
+    },
+}
