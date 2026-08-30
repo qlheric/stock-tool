@@ -1,0 +1,13 @@
+﻿老大，任务 B5 已全部完成，6 个文件均创建成功，未执行任何命令。
+
+**创建文件列表：**
+1. `backend/app/collectors/pledge_adapter.py`
+2. `backend/app/models/pledge.py`
+3. `backend/app/services/ingest_pledge.py`
+4. `backend/app/services/fetch_pledge_service.py`
+5. `backend/app/services/pledge_service.py`
+6. `backend/tests/test_pledge.py`
+
+**pledge_risk 六档：** None→未知 / 50→极高风险 / 30→高风险 / 20→中风险 / 10→低风险 / 5→安全
+
+**测试函数数：** 3 个（`test_pledge_risk_levels`、`test_counts_and_top_desc`、`test_empty_input`）

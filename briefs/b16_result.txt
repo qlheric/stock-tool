@@ -1,0 +1,3 @@
+﻿老大，任务 B16 已完成。
+
+修改 `backend/app/services/strategy_monitor_service.py`（新增纯函数 `monitor_by_environment`，`monitor_strategy` 保持不动）+ 新建 `backend/tests/test_strategy_monitor.py`；`monitor_by_environment` 返回 5 个键（`total`/`by_env`/`failed_envs`/`decayed_envs`/`note`）；测试函数 4 个（三环境分层、单环境、空 rows、缺失日期归 unknown）。

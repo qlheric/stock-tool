@@ -1,0 +1,500 @@
+"""市场情绪周期引擎：涨停池 + 连板 + 晋级率 + 赚钱效应。
+
+核心思想（游资心法）：A股超短的胜率主要由"情绪周期"决定，而非个股本身。
+同样一只涨停股，在高潮期买胜率 70%，退潮期买胜率 20%。
+
+情绪四阶段：
+- 冰点：涨停极少、连板断层、昨日涨停今日大面 → 空仓/观望
+- 回暖：涨停数回升、出现连板、昨日涨停今日转正 → 试探性建仓
+- 高潮：涨停潮、高标连板、昨日涨停今日普遍溢价 → 积极做多
+- 退潮：涨停减少、高标炸板、昨日涨停今日闷杀 → 减仓离场
+
+数据来源（全部免费，无需新数据源）：
+- 涨停池：从 K 线 pct_chg 识别（按主板10%/创业科创20%/北交30%）
+- 昨日涨停今日表现：涨停池 + 次日 K 线
+- 连板高度：连续涨停天数
+- 活跃度/涨跌家数：乐咕 stock_market_activity_legu
+"""
+import datetime as dt
+
+from sqlalchemy import select
+
+from app.core.database import SessionLocal
+from app.core.logging import get_logger
+from app.models.emotion import EmotionDaily
+from app.models.kline import KlineDaily
+from app.models.stock import StockBasic
+
+logger = get_logger("emotion", "calc")
+
+
+def _limit_pct(symbol: str) -> float:
+    """涨停阈值（按市场区分）。"""
+    if symbol.startswith(("30", "68")):
+        return 0.20
+    if symbol.startswith(("8", "4", "92")):
+        return 0.30
+    return 0.10
+
+
+def _is_st(name: str) -> bool:
+    """ST 股判断（ST 涨跌停 5%，单独处理）。"""
+    return "ST" in name.upper() or "st" in name
+
+
+def _limit_pct_for(name: str, symbol: str) -> float:
+    """个股涨停阈值（ST 5%，否则按市场）。"""
+    if _is_st(name):
+        return 0.05
+    return _limit_pct(symbol)
+
+
+def _detect_limit_up(k, name: str) -> bool:
+    """判断某日 K 线是否涨停（收盘涨幅接近涨停阈值）。"""
+    if not k.close or not k.pre_close or k.pre_close <= 0:
+        return False
+    threshold = _limit_pct_for(name, k.ts_code.split(".")[0])
+    pct = (k.close / k.pre_close - 1)
+    # 收盘涨幅 >= 涨停阈值 - 0.2%（容差）
+    return pct >= threshold - 0.002
+
+
+def _calc_limit_up_pool(db, trade_date: str) -> dict:
+    """计算某交易日涨停池（含 ST 剔除、真实涨停）。"""
+    krows = (
+        db.execute(
+            select(KlineDaily, StockBasic)
+            .join(StockBasic, StockBasic.ts_code == KlineDaily.ts_code)
+            .where(KlineDaily.trade_date == trade_date)
+        )
+        .all()
+    )
+    if not krows:
+        return {"count": 0, "true_count": 0, "symbols": [], "names": {}}
+
+    symbols = []
+    names = {}
+    true_count = 0
+    for k, stock in krows:
+        if _detect_limit_up(k, stock.name or ""):
+            symbols.append(k.ts_code)
+            names[k.ts_code] = stock.name or ""
+            if not _is_st(stock.name or ""):
+                true_count += 1
+
+    return {
+        "count": len(symbols),
+        "true_count": true_count,
+        "symbols": symbols,
+        "names": names,
+    }
+
+
+def _calc_prev_limit_up_performance(db, trade_date: str) -> dict:
+    """昨日涨停股今日表现（赚钱效应核心指标）。"""
+    prev_date = _prev_trade_date(db, trade_date)
+    if not prev_date:
+        return {"count": 0, "avg_pct": None, "win_rate": None}
+
+    prev_pool = _calc_limit_up_pool(db, prev_date)
+    if not prev_pool["symbols"]:
+        return {"count": 0, "avg_pct": None, "win_rate": None}
+
+    # 今日 K 线（昨日涨停股）
+    today_pcts = []
+    for ts_code in prev_pool["symbols"]:
+        k = db.execute(
+            select(KlineDaily).where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date == trade_date)
+        ).scalar_one_or_none()
+        if k and k.pct_chg is not None:
+            today_pcts.append(k.pct_chg)
+
+    if not today_pcts:
+        return {"count": prev_pool["count"], "avg_pct": None, "win_rate": None}
+
+    avg = sum(today_pcts) / len(today_pcts)
+    win = sum(1 for p in today_pcts if p > 0) / len(today_pcts) * 100
+    return {
+        "count": prev_pool["count"],
+        "avg_pct": round(avg, 2),
+        "win_rate": round(win, 1),
+    }
+
+
+def _calc_max_height(db, trade_date: str) -> int:
+    """计算市场最高连板数（连续涨停天数）。"""
+    # 简化：查当日涨停股，往前数连续涨停天数，取最大值
+    pool = _calc_limit_up_pool(db, trade_date)
+    max_h = 0
+    for ts_code in pool["symbols"]:
+        h = _consecutive_limit_ups(db, ts_code, trade_date)
+        if h > max_h:
+            max_h = h
+    return max_h
+
+
+def _consecutive_limit_ups(db, ts_code: str, trade_date: str) -> int:
+    """连续涨停天数（从 trade_date 往前数）。"""
+    stock = db.execute(select(StockBasic).where(StockBasic.ts_code == ts_code)).scalar_one_or_none()
+    name = stock.name if stock else ""
+    # 取最近 30 天 K 线
+    krows = (
+        db.execute(
+            select(KlineDaily)
+            .where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date <= trade_date)
+            .order_by(KlineDaily.trade_date.desc())
+            .limit(30)
+        )
+        .scalars()
+        .all()
+    )
+    count = 0
+    for k in krows:
+        if _detect_limit_up(k, name):
+            count += 1
+        else:
+            break
+    return count
+
+
+def _prev_trade_date(db, trade_date: str) -> str | None:
+    """上一个交易日。"""
+    r = db.execute(
+        select(KlineDaily.trade_date)
+        .where(KlineDaily.trade_date < trade_date)
+        .order_by(KlineDaily.trade_date.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return r
+
+
+def _calc_promotion_rate(db, trade_date: str) -> float | None:
+    """晋级率 = 今日涨停中昨日也涨停的比例。"""
+    today_pool = _calc_limit_up_pool(db, trade_date)
+    prev_date = _prev_trade_date(db, trade_date)
+    if not prev_date or not today_pool["symbols"]:
+        return None
+
+    prev_pool = _calc_limit_up_pool(db, prev_date)
+    if not prev_pool["symbols"]:
+        return None
+
+    promoted = set(today_pool["symbols"]) & set(prev_pool["symbols"])
+    return round(len(promoted) / len(prev_pool["symbols"]) * 100, 1)
+
+
+def _emotion_phase(score: float, prev_avg: float | None, promotion: float | None,
+                   limit_down: int | None = None, up: int | None = None, down: int | None = None) -> tuple[str, str]:
+    """情绪周期判定（含硬性降档：跌停潮/涨跌比极差时直接冰点，不被分数掩盖）。"""
+    if score >= 75:
+        phase = "高潮"
+        label = "情绪高潮，积极做多但防高标炸板"
+    elif score >= 55:
+        phase = "回暖"
+        label = "情绪回暖，可试探性建仓"
+    elif score >= 35:
+        phase = "震荡"
+        label = "情绪震荡，控制仓位"
+    else:
+        phase = "退潮"
+        if prev_avg is not None and prev_avg < 0:
+            label = "情绪退潮，昨日涨停闷杀，减仓离场"
+        else:
+            label = "情绪冰点，空仓观望"
+
+    # 细化：赚钱效应为负且晋级率低 → 冰点
+    if prev_avg is not None and prev_avg < -2:
+        phase = "退潮"
+        label = "情绪退潮，昨日涨停闷杀，减仓离场"
+
+    # 硬性降档（极端恐慌优先，宁缺毋滥——不让分数掩盖冰点）：
+    # 跌停潮（≥50）或 涨跌比极差（<0.2）→ 直接冰点；跌停多（≥20）或 涨跌比差（<0.35）→ 退潮
+    panic_down = limit_down is not None and limit_down >= 50
+    extreme_ratio = up is not None and down is not None and (up + down) > 0 and up / (up + down) < 0.2
+    if panic_down or extreme_ratio:
+        phase = "冰点"
+        label = f"情绪冰点：跌停{limit_down or '--'}只、涨跌比极差，空仓观望（勿抄底）"
+    elif (limit_down is not None and limit_down >= 20) or (
+        up is not None and down is not None and (up + down) > 0 and up / (up + down) < 0.35
+    ):
+        if phase in ("回暖", "高潮"):
+            phase = "退潮"
+            label = "情绪退潮：跌停潮/涨跌比差，减仓离场（勿追高）"
+
+    return phase, label
+
+
+def _adjust_score(score: float, break_rate: float | None, promote_rate: float | None) -> float:
+    """官方炸板率/晋级率对情绪分的增量微调（钳制 0-100）。
+
+    不改变原有分数组成（赚钱效应40/连板高度25/晋级率20/涨跌家数15），仅在结果上加减：
+    - 炸板率 >=40 减 8、>=30 减 5、<=15 加 3
+    - 晋级率 >=50 加 4、<=10 减 4
+    """
+    adjusted = score
+    if break_rate is not None:
+        if break_rate >= 40:
+            adjusted -= 8
+        elif break_rate >= 30:
+            adjusted -= 5
+        elif break_rate <= 15:
+            adjusted += 3
+    if promote_rate is not None:
+        if promote_rate >= 50:
+            adjusted += 4
+        elif promote_rate <= 10:
+            adjusted -= 4
+    return max(0.0, min(100.0, adjusted))
+
+
+def _official_pool_stats(db, trade_date: str) -> dict:
+    """官方涨停四池当日统计（炸板率/晋级率/分层晋级率），无数据返回空 dict。
+
+    复用 market_struct_service.tier_promotion 计算分层晋级率，与梯队面板逻辑一致。
+    """
+    from app.models.zt_pool import DtPool, YztPool, ZbPool, ZtPool
+    from app.services.market_struct_service import tier_promotion
+
+    zt_rows = db.execute(select(ZtPool).where(ZtPool.trade_date == trade_date)).scalars().all()
+    zb_rows = db.execute(select(ZbPool).where(ZbPool.trade_date == trade_date)).scalars().all()
+    dt_rows = db.execute(select(DtPool).where(DtPool.trade_date == trade_date)).scalars().all()
+    yzt_rows = db.execute(select(YztPool).where(YztPool.trade_date == trade_date)).scalars().all()
+
+    # 四表当日均无数据 → 空 dict（不抛异常）
+    if not zt_rows and not zb_rows and not dt_rows and not yzt_rows:
+        return {}
+
+    official_zt = len(zt_rows)
+    official_zb = len(zb_rows)
+    official_dt = len(dt_rows)
+
+    # 炸板率 = 炸板 / (涨停 + 炸板)
+    break_rate = None
+    if official_zt + official_zb > 0:
+        break_rate = round(official_zb / (official_zt + official_zb) * 100, 1)
+
+    # 晋级率 = 昨日涨停股今日涨幅 >= 9.8% 的比例
+    promote_rate = None
+    if yzt_rows:
+        promoted = sum(1 for r in yzt_rows if (r.pct or 0) >= 9.8)
+        promote_rate = round(promoted / len(yzt_rows) * 100, 1)
+
+    # 分层晋级率：今日 N 板 ∩ 昨日 N-1 板 / 昨日 N-1 板
+    tier = {}
+    if zt_rows:
+        prev_date = (
+            db.execute(
+                select(ZtPool.trade_date)
+                .where(ZtPool.trade_date < trade_date)
+                .order_by(ZtPool.trade_date.desc())
+                .limit(1)
+            )
+            .scalar_one_or_none()
+        )
+        if prev_date:
+            yday_rows = (
+                db.execute(select(ZtPool).where(ZtPool.trade_date == prev_date))
+                .scalars()
+                .all()
+            )
+            today = [{"symbol": r.symbol, "limit_days": r.limit_days or 1} for r in zt_rows]
+            yday = [{"symbol": r.symbol, "limit_days": r.limit_days or 1} for r in yday_rows]
+            tier = tier_promotion(today, yday)
+
+    return {
+        "official_zt": official_zt,
+        "official_zb": official_zb,
+        "official_dt": official_dt,
+        "break_rate": break_rate,
+        "promote_rate": promote_rate,
+        "tier_promotion": tier or None,
+    }
+
+
+def _get_activity() -> dict:
+    """乐咕市场活跃度（涨跌家数/涨停/跌停/活跃度）。"""
+    try:
+        import akshare as ak
+
+        df = ak.stock_market_activity_legu()
+        return {str(row["item"]): row["value"] for _, row in df.iterrows()}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("乐咕活跃度获取失败: %s", exc)
+        return {}
+
+
+def calc_emotion(trade_date: str | None = None) -> dict:
+    """计算市场情绪周期（返回完整指标）。"""
+    db = SessionLocal()
+    try:
+        if trade_date is None:
+            trade_date = db.execute(
+                select(KlineDaily.trade_date).order_by(KlineDaily.trade_date.desc()).limit(1)
+            ).scalar_one_or_none()
+        if not trade_date:
+            return {"error": "无 K 线数据"}
+
+        # 涨停池
+        pool = _calc_limit_up_pool(db, trade_date)
+        # 昨日涨停今日表现
+        prev_perf = _calc_prev_limit_up_performance(db, trade_date)
+        # 连板高度
+        max_height = _calc_max_height(db, trade_date)
+        # 晋级率
+        promotion = _calc_promotion_rate(db, trade_date)
+        # 官方涨停四池统计（增量键，无数据时为空 dict）
+        official = _official_pool_stats(db, trade_date)
+        # 活跃度
+        activity = _get_activity()
+
+        # 安全整数转换：乐咕 value 是 float（如 3437.0），int("3437.0") 会 ValueError → float 中转
+        def _safe_int(v, default: int) -> int:
+            try:
+                return int(float(str(v).replace(",", "").strip()))
+            except (TypeError, ValueError):
+                return default
+
+        limit_up_count = _safe_int(activity.get("涨停"), pool["count"])
+        limit_down_count = _safe_int(activity.get("跌停"), 0)
+        up_count = _safe_int(activity.get("上涨"), 0)
+        down_count = _safe_int(activity.get("下跌"), 0)
+        activity_pct = activity.get("活跃度", 0)
+        if isinstance(activity_pct, str):
+            activity_pct = float(activity_pct.replace("%", "") or 0)
+
+        # 情绪综合分（0-100）
+        score = 0.0
+        # 1. 赚钱效应（昨日涨停今日表现）权重最高 40
+        if prev_perf.get("avg_pct") is not None:
+            avg = prev_perf["avg_pct"]
+            if avg >= 3:
+                score += 40
+            elif avg >= 1:
+                score += 30
+            elif avg >= 0:
+                score += 20
+            elif avg >= -2:
+                score += 8
+            else:
+                score += 0
+        else:
+            score += 15  # 无昨日涨停（可能是冰点或首日）
+
+        # 2. 连板高度 25
+        if max_height >= 5:
+            score += 25
+        elif max_height >= 3:
+            score += 18
+        elif max_height >= 2:
+            score += 12
+        elif max_height >= 1:
+            score += 6
+
+        # 3. 晋级率 20
+        if promotion is not None:
+            if promotion >= 50:
+                score += 20
+            elif promotion >= 30:
+                score += 13
+            elif promotion >= 15:
+                score += 7
+            else:
+                score += 2
+        else:
+            score += 8
+
+        # 4. 涨跌家数 15（涨跌比极差时为负分——冰点不应只给 0）
+        if up_count + down_count > 0:
+            ratio = up_count / (up_count + down_count)
+            if ratio >= 0.7:
+                score += 15
+            elif ratio >= 0.5:
+                score += 10
+            elif ratio >= 0.35:
+                score += 5
+            elif ratio >= 0.25:
+                score += 0
+            elif ratio >= 0.15:
+                score -= 8
+            else:
+                score -= 15  # 涨跌比 <0.15 极端恐慌
+        else:
+            score += 7
+
+        # 5. 跌停家数惩罚（跌停潮 = 恐慌冰点，必须体现）
+        if limit_down_count is not None:
+            if limit_down_count >= 100:
+                score -= 25
+            elif limit_down_count >= 50:
+                score -= 18
+            elif limit_down_count >= 20:
+                score -= 10
+            elif limit_down_count >= 10:
+                score -= 5
+
+        # 官方炸板率/晋级率增量微调（不影响原有分数组成）
+        score = _adjust_score(
+            score, official.get("break_rate"), official.get("promote_rate")
+        )
+        phase, label = _emotion_phase(
+            score, prev_perf.get("avg_pct"), promotion,
+            limit_down=limit_down_count, up=up_count, down=down_count,
+        )
+
+        result = {
+            "trade_date": trade_date,
+            "limit_up_count": limit_up_count,
+            "limit_down_count": limit_down_count,
+            "true_limit_up": pool["true_count"],
+            "max_height": max_height,
+            "prev_limit_up_count": prev_perf.get("count", 0),
+            "prev_limit_up_avg_pct": prev_perf.get("avg_pct"),
+            "prev_limit_up_win_rate": prev_perf.get("win_rate"),
+            "promotion_rate": promotion,
+            "emotion_score": round(score, 1),
+            "emotion_phase": phase,
+            "label": label,
+            "activity": round(activity_pct, 1) if isinstance(activity_pct, (int, float)) else None,
+            "up_count": up_count,
+            "down_count": down_count,
+            # 官方涨停四池增量键（仅接口返回，不落库）
+            "official_zt_count": official.get("official_zt"),
+            "official_zb_count": official.get("official_zb"),
+            "official_dt_count": official.get("official_dt"),
+            "official_break_rate": official.get("break_rate"),
+            "official_promote_rate": official.get("promote_rate"),
+            "official_tier_promotion": official.get("tier_promotion"),
+        }
+        return result
+    finally:
+        db.close()
+
+
+def save_emotion(result: dict) -> None:
+    """把情绪指标落库（幂等，按日期 upsert）。
+
+    注意：不做"当日数据未就绪"判断——该保护在自动调度调用方（jobs._run_emotion_daily）
+    实现；显式传日期（历史补算/测试）始终落库。
+    """
+    if "error" in result or not result.get("trade_date"):
+        return
+    # 白名单：仅保存 EmotionDaily 已有字段，忽略官方池新增键（否则 **result 报未知键）
+    fields = {
+        k: v for k, v in result.items()
+        if hasattr(EmotionDaily, k) and k != "trade_date"
+    }
+    db = SessionLocal()
+    try:
+        existing = db.execute(
+            select(EmotionDaily).where(EmotionDaily.trade_date == result["trade_date"])
+        ).scalar_one_or_none()
+        if existing:
+            for k, v in fields.items():
+                setattr(existing, k, v)
+        else:
+            db.add(EmotionDaily(trade_date=result["trade_date"], **fields))
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("情绪落库失败: %s", exc)
+    finally:
+        db.close()

@@ -1,0 +1,979 @@
+"""A杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池模式 + 独立进化）。
+
+战法五段（认证条件固定，只优化进入时机）：
+1. 历史主升认证：近 60 交易日内连板≥8 板（或 10 日累计涨幅≥150%）+ 日均成交额放大≥3 倍
+   —— 不限龙头，妖股/高热度票同样入池（高辨识度即可）
+2. 主升彻底结束：跌破最后 3 个涨停实体低点 + 回撤≥40% + 连续 3 日未创反弹新高
+3. 急跌加速：最大回撤 -40%~-60%（含跌停加权）+ 急跌段天数≤15
+4. 首次反抽买点：止跌K线 + RSI(14) 超卖上穿 35 + 量能放大≥50%
+5. 严格风控：只做第一次反抽；目标 0.382~0.5 分位；持仓≤5 日；破位即止损；不加仓
+
+观察池模式（与"每天全市场选新"不同）：
+- 过去满足主升认证的股票（如 一鸣食品）划入观察池持续跟踪，检测"下一次可布局时机"
+- 未来新满足认证条件的股票自动入池（added_date=今天，前端标"新入池"）
+- 每次运行：全市场扫描新增 + 池内逐只推进状态机（main_up→deep→crash→ready）
+
+独立进化机制（与整体策略 evolution 分开）：
+- 每次"可布局"触发记入 rebound_trigger（含回撤/RSI/量比快照），回填 1/3/5 日涨跌
+- refine_skills()：按 回撤档位×RSI区间×量比区间 分组统计反抽胜率 → 提炼时机技能
+- 进化只调优"进入时机"参数（回撤档位/RSI/量比边界），主升认证策略不做本质改变
+"""
+import datetime as dt
+import json
+
+import numpy as np
+import pandas as pd
+from sqlalchemy import or_, select
+
+from app.core.database import SessionLocal
+from app.core.logging import get_logger
+from app.indicators.momentum import add_rsi
+from app.models.kline import KlineDaily
+
+logger = get_logger("rebound", "calc")
+
+# ---- 战法参数（认证条件固定）----
+LOOKBACK = 60  # 主升认证回看窗口（交易日）
+CONSEC_LIMIT_MIN = 8  # 连续涨停≥8板
+CUM10_MIN = 150.0  # 10日累计涨幅≥150%
+AMOUNT_BOOST_MIN = 3.0  # 日均成交额放大≥3倍
+DRAWDOWN_MIN = 40.0  # 距最高回撤≥40%
+DRAWDOWN_MAX = 60.0  # 最大回撤上限 60%
+DROP_DAYS_MAX = 15  # 急跌段天数≤15
+VOL_RATIO_MIN = 1.5  # 量能放大≥50%
+RSI_OVERSOLD = 30.0  # RSI 超卖区
+RSI_CROSS = 35.0  # RSI 上穿阈值
+CRASH_DAILY = 7.0  # 单日跌幅≥7%
+MIN_SKILL_SAMPLES = 10  # 时机技能最小样本
+SKILL_HIT_3D = 3.0  # 3日达标收益%
+
+# 状态机
+ST_MAIN_UP = "main_up"  # 主升结束，等待深跌
+ST_DEEP = "deep"  # 已深跌，等待急跌确认
+ST_CRASH = "crash"  # 急跌完成，等待止跌
+ST_READY = "ready"  # 可布局（买点已触发）
+
+
+def _limit_threshold(ts_code: str, name: str = "") -> float:
+    """涨跌停阈值：创业板/科创板 20%，ST 5%，主板 10%。"""
+    if "ST" in name.upper() or name.startswith("*"):
+        return 4.8
+    code = (ts_code or "").split(".")[0]
+    if code.startswith(("300", "301", "688", "689")):
+        return 19.5
+    return 9.5
+
+
+def _load_kline(ts_code: str, days: int = 180) -> pd.DataFrame:
+    """加载日 K（升序，近 days 个自然日拉取后按交易日取尾部）。"""
+    start = (dt.date.today() - dt.timedelta(days=days * 2)).isoformat()
+    db = SessionLocal()
+    try:
+        rows = (
+            db.execute(
+                select(KlineDaily)
+                .where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date >= start)
+                .order_by(KlineDaily.trade_date.asc())
+            )
+            .scalars()
+            .all()
+        )
+    finally:
+        db.close()
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(
+        [
+            {
+                "date": r.trade_date,
+                "open": r.open,
+                "high": r.high,
+                "low": r.low,
+                "close": r.close,
+                "pct_chg": r.pct_chg,
+                "vol": r.vol,
+                "amount": r.amount,
+            }
+            for r in rows
+            if r.close
+        ]
+    )
+    if df.empty:
+        return df
+    df = df.dropna(subset=["close"]).reset_index(drop=True)
+    return df.tail(days)
+
+
+def _candidate_pool() -> list[tuple[str, str, str]]:
+    """全市场候选：近 180 自然日内 K 线出现强主升的股票（连板≥6 或 10 日累计≥80%）。
+
+    用 numpy 批量计算，约 5500 只 × 180 日，秒级完成。
+    """
+    from app.models.stock import StockBasic
+
+    db = SessionLocal()
+    try:
+        stocks = db.execute(select(StockBasic.ts_code, StockBasic.symbol, StockBasic.name)).all()
+        name_map = {ts: (sym, nm or "") for ts, sym, nm in stocks}
+        start = (dt.date.today() - dt.timedelta(days=180)).isoformat()
+        rows = db.execute(
+            select(KlineDaily.ts_code, KlineDaily.pct_chg, KlineDaily.close)
+            .where(KlineDaily.trade_date >= start)
+            .order_by(KlineDaily.trade_date.asc())
+        ).all()
+    finally:
+        db.close()
+
+    per: dict[str, list[tuple[float, float]]] = {}
+    for ts, pct, close in rows:
+        if ts in name_map and pct is not None and close is not None:
+            per.setdefault(ts, []).append((float(pct), float(close)))
+    if not per:
+        return []
+
+    pool: list[tuple[str, str, str]] = []
+    for ts, vals in per.items():
+        if len(vals) < 30:
+            continue
+        pcts = np.array([v[0] for v in vals], dtype=float)
+        closes = np.array([v[1] for v in vals], dtype=float)
+        code = ts.split(".")[0]
+        thr = 19.5 if code.startswith(("300", "301", "688", "689")) else 9.5
+        is_limit = pcts >= thr
+        best = cur = 0
+        for b in is_limit:
+            if b:
+                cur += 1
+                if cur > best:
+                    best = cur
+            else:
+                cur = 0
+        cum_max = 0.0
+        if len(closes) > 10:
+            for i in range(len(closes) - 10):
+                if closes[i] > 0:
+                    g = (closes[i + 10] / closes[i] - 1) * 100
+                    if g > cum_max:
+                        cum_max = g
+        if best >= 6 or cum_max >= 80.0:
+            sym, nm = name_map[ts]
+            pool.append((ts, sym, nm))
+    return pool
+
+
+def _find_consec_limits(df: pd.DataFrame, threshold: float) -> int:
+    """近 LOOKBACK 日内最大连续涨停数。"""
+    window = df.tail(LOOKBACK)
+    pct = window["pct_chg"].fillna(0).to_numpy()
+    best = cur = 0
+    for p in pct:
+        if p >= threshold:
+            cur += 1
+            best = max(best, cur)
+        else:
+            cur = 0
+    return best
+
+
+def _cum10_max(df: pd.DataFrame) -> float:
+    """近 LOOKBACK 日内任意 10 个交易日累计涨幅最大值（%）。"""
+    window = df.tail(LOOKBACK)
+    closes = window["close"].to_numpy()
+    if len(closes) < 11:
+        return 0.0
+    best = 0.0
+    for i in range(len(closes) - 10):
+        gain = (closes[i + 10] / closes[i] - 1) * 100
+        best = max(best, gain)
+    return best
+
+
+def _amount_boost(df: pd.DataFrame, threshold: float) -> tuple[bool, float]:
+    """主升认证窗口日均成交额 vs 前 60 日放大倍数。"""
+    if len(df) < LOOKBACK * 2:
+        return False, 0.0
+    recent = df.tail(LOOKBACK)
+    prev = df.tail(LOOKBACK * 2).head(LOOKBACK)
+    a_recent = recent["amount"].mean() if len(recent) else 0
+    a_prev = prev["amount"].mean() if len(prev) else 0
+    if a_prev <= 0:
+        return False, 0.0
+    ratio = a_recent / a_prev
+    return ratio >= threshold, round(ratio, 1)
+
+
+def _last3_limit_low(df: pd.DataFrame, threshold: float) -> float | None:
+    """最近 3 个涨停日的实体低点（min(open, close)），从最新日向前找。"""
+    tail = df.tail(LOOKBACK)
+    lows = []
+    for _, r in tail.iloc[::-1].iterrows():
+        if (r["pct_chg"] or 0) >= threshold:
+            lows.append(min(r["open"], r["close"]))
+            if len(lows) == 3:
+                break
+    return min(lows) if lows else None
+
+
+def _drawdown_info(df: pd.DataFrame) -> tuple[float, float, int, float]:
+    """回撤信息：(当前回撤%, 最大回撤%, 急跌段天数, 主升最高价)。"""
+    window = df.tail(LOOKBACK).reset_index(drop=True)
+    if window.empty:
+        return 0.0, 0.0, 0, 0.0
+    closes = window["close"].to_numpy()
+    peak = float(window["high"].max())
+    peak_idx = int(window["high"].idxmax())
+    cur_dd = (closes[-1] / peak - 1) * 100 if peak else 0.0
+    after = window.loc[peak_idx:]
+    if after.empty:
+        return cur_dd, 0.0, 0, peak
+    min_low = float(after["low"].min())
+    min_idx = int(after["low"].idxmin()) + peak_idx
+    max_dd = (min_low / peak - 1) * 100 if peak else 0.0
+    days = max(0, min_idx - peak_idx)
+    return cur_dd, max_dd, days, peak
+
+
+def _crash_count(df: pd.DataFrame, crash: float, limit: float) -> int:
+    """急跌加权计数：单日跌幅≥7% 计 1 次，跌停额外计 1 次（1 次跌停≈2 次急跌）。"""
+    tail = df.tail(LOOKBACK)
+    n = 0
+    for _, r in tail.iterrows():
+        p = r["pct_chg"] or 0
+        if p <= -crash:
+            n += 1
+        if p <= -(limit + 0.3):
+            n += 1
+    return n
+
+
+def _no_new_high_3d(df: pd.DataFrame) -> bool:
+    """连续 3 日未创反弹新高。"""
+    if len(df) < 10:
+        return False
+    tail = df.tail(8)
+    highs = tail["high"].to_numpy()
+    recent_max = float(highs[-3:].max())
+    prev_max = float(highs[:-3].max())
+    return recent_max < prev_max
+
+
+def _detect_pattern(df: pd.DataFrame) -> str:
+    """最近一根日线的止跌形态：长下影 / 阳包阴 / 锤头线。"""
+    if len(df) < 3:
+        return ""
+    r = df.iloc[-1]
+    o, h, l, c = r["open"], r["high"], r["low"], r["close"]
+    body = abs(c - o)
+    upper = h - max(o, c)
+    lower = min(o, c) - l
+    rng = h - l
+    if rng <= 0:
+        return ""
+    if lower >= max(body * 2, rng / 3) and upper <= rng / 3:
+        return "长下影"
+    prev = df.iloc[-2]
+    if c > o and prev["close"] < prev["open"] and c >= prev["open"] and o <= prev["close"]:
+        return "阳包阴"
+    if body > 0 and lower >= body * 2 and upper <= lower / 3:
+        return "锤头线"
+    return ""
+
+
+def _rsi_cross_check(df: pd.DataFrame) -> tuple[float, bool]:
+    """RSI(14) 状态 + 是否从超卖区(<30)上穿35（近3日内）。"""
+    d = add_rsi(df.copy(), periods=[14])
+    rsi = d["rsi14"].dropna()
+    if len(rsi) < 3:
+        return 0.0, False
+    now = float(rsi.iloc[-1])
+    crossed = False
+    for i in range(max(1, len(rsi) - 3), len(rsi)):
+        if float(rsi.iloc[i - 1]) < RSI_OVERSOLD and float(rsi.iloc[i]) >= RSI_CROSS:
+            crossed = True
+    if not crossed:
+        recent_low = float(rsi.tail(5).min())
+        if recent_low < RSI_OVERSOLD and RSI_OVERSOLD <= now <= 65:
+            crossed = True
+    return round(now, 1), crossed
+
+
+def _volume_ratio(df: pd.DataFrame) -> float:
+    """最新量比：当日量 / 前 5 日均量。"""
+    if len(df) < 6:
+        return 0.0
+    vols = df["vol"].tail(6).to_numpy()
+    today = vols[-1]
+    avg5 = vols[:-1].mean()
+    if avg5 <= 0:
+        return 0.0
+    return round(today / avg5, 2)
+
+
+def _score(peak_high: float, close: float, rsi: float, vr: float, consec: int, pattern: str) -> float:
+    """时机评分（满分 100）。"""
+    sc = 40.0
+    dd = (close / peak_high - 1) * 100 if peak_high else 0
+    if -60 <= dd <= -40:
+        sc += 25
+    elif dd < -40:
+        sc += 18
+    else:
+        sc += 8
+    if vr >= VOL_RATIO_MIN:
+        sc += 15 if vr >= 2 else 10
+    if pattern:
+        sc += 10
+    if 30 <= rsi <= 55:
+        sc += 10
+    elif rsi < 30:
+        sc += 5
+    if consec >= 8:
+        sc += 10
+    elif consec >= 6:
+        sc += 6
+    return round(min(sc, 100), 1)
+
+
+def _target_stop(peak_high: float, min_low: float, buy_low: float) -> tuple[float, float]:
+    """反弹目标（0.382~0.5 分位中值）与止损（买入日最低）。"""
+    fall = peak_high - min_low
+    t382 = peak_high - fall * 0.382
+    t500 = peak_high - fall * 0.5
+    target = round((t382 + t500) / 2, 2)
+    stop = round(buy_low, 2)
+    return target, stop
+
+
+# ==================== 观察池维护 ====================
+
+
+def _verify_main_up(df: pd.DataFrame, ts_code: str, name: str) -> dict | None:
+    """主升认证（规则 1）：连板≥8 或 10日累计≥150% + 成交额放大≥3 倍。
+
+    认证路径（K线计算 + ZtPool 涨停池佐证，妖股同样入池）：
+    - K线口径：近60日连续涨停≥8 或 10日累计涨幅≥150%；
+    - ZtPool 口径：近 90 日东财涨停池 zt_days（连板数）≥8 —— 市场公认的高辨识度妖股/龙头，
+      即使收盘涨幅口径有出入（炸板/盘中封板）也计入（如 一鸣食品 13 连板）。
+    两条路径任一通过且成交额放大≥3 倍即认证。
+    """
+    thr = _limit_threshold(ts_code, name)
+    consec = _find_consec_limits(df, thr)
+    cum10 = _cum10_max(df)
+    kline_ok = consec >= CONSEC_LIMIT_MIN or cum10 >= CUM10_MIN
+    # ZtPool 佐证：近 90 日最大连板数
+    zt_days = _ztpool_max_days(ts_code)
+    zt_ok = zt_days >= CONSEC_LIMIT_MIN
+    if not (kline_ok or zt_ok):
+        return None
+    amount_ok, ratio = _amount_boost(df, AMOUNT_BOOST_MIN)
+    if not amount_ok:
+        return None
+    return {
+        "consec": max(consec, zt_days),  # 取市场口径最大值展示
+        "cum10": cum10,
+        "amount_ratio": ratio,
+        "threshold": thr,
+        "zt_days": zt_days,
+    }
+
+
+def _ztpool_max_days(ts_code: str, days: int = 90) -> int:
+    """近 N 日东财涨停池该股最大连板数（zt_days）。"""
+    from app.models.zt_pool import ZtPool
+
+    symbol = ts_code.split(".")[0]
+    start = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            select(ZtPool.zt_days)
+            .where(ZtPool.symbol == symbol, ZtPool.trade_date >= start, ZtPool.zt_days.isnot(None))
+        ).scalars().all()
+    finally:
+        db.close()
+    return max(rows) if rows else 0
+
+
+def _advance_status(df: pd.DataFrame, ts_code: str, name: str) -> dict:
+    """推进观察池状态机，返回最新状态与快照。
+
+    main_up → deep(跌破连板区间+回撤≥40%) → crash(急跌-40~-60%+天数≤15) → ready(止跌+RSI上穿+放量)
+    """
+    thr = _limit_threshold(ts_code, name)
+    last_low = _last3_limit_low(df, thr)
+    cur_dd, max_dd, drop_days, peak = _drawdown_info(df)
+    crash_n = _crash_count(df, CRASH_DAILY, thr)
+    nh = _no_new_high_3d(df)
+    pattern = _detect_pattern(df)
+    rsi, rsi_ok = _rsi_cross_check(df)
+    vr = _volume_ratio(df)
+    close = float(df["close"].iloc[-1])
+
+    status = ST_MAIN_UP
+    broken = last_low is not None and close <= last_low
+    deep_ok = cur_dd <= -DRAWDOWN_MIN and not nh
+    crash_ok = (-DRAWDOWN_MAX <= max_dd <= -DRAWDOWN_MIN) and drop_days <= DROP_DAYS_MAX and crash_n >= 2
+    ready_ok = pattern and rsi_ok and vr >= VOL_RATIO_MIN
+
+    if broken and deep_ok:
+        status = ST_DEEP
+    if status == ST_DEEP and crash_ok:
+        status = ST_CRASH
+    if status == ST_CRASH and ready_ok:
+        status = ST_READY
+
+    min_low = float(df.tail(LOOKBACK)["low"].min())
+    buy_low = float(df.iloc[-1]["low"])
+    target, stop = _target_stop(peak, min_low, buy_low) if peak else (0.0, 0.0)
+
+    return {
+        "status": status,
+        "drawdown": round(cur_dd, 1),
+        "max_drawdown": round(max_dd, 1),
+        "drop_days": drop_days,
+        "crash_count": crash_n,
+        "rsi": rsi,
+        "rsi_ok": rsi_ok,
+        "volume_ratio": vr,
+        "pattern": pattern,
+        "peak_high": round(peak, 2) if peak else None,
+        "last_low": round(last_low, 2) if last_low else None,
+        "close": close,
+        "target_price": target,
+        "stop_price": stop,
+        "last_trade_date": str(df["date"].iloc[-1])[:10],  # K 线快照最后交易日
+    }
+
+
+def _load_stock_name(ts_code: str, symbol: str) -> str:
+    from app.models.stock import StockBasic
+
+    db = SessionLocal()
+    try:
+        row = db.execute(select(StockBasic).where(StockBasic.ts_code == ts_code)).scalar_one_or_none()
+        return (row.name if row and row.name else "") or symbol
+    finally:
+        db.close()
+
+
+def run_rebound(limit: int = 20, _force: bool = False) -> dict:
+    """运行 A杀反抽：全市场扫描新入池 + 池内推进状态机 + 触发记录 + 时机进化。
+
+    保护：非交易日/9:25 前不产生数据（宁缺毋滥）；_force=True 仅用于内部验证。
+    """
+    from app.utils.trade_calendar import is_trade_day
+
+    today = dt.date.today().isoformat()
+    now = dt.datetime.now().time()
+    horizon = {
+        "key": "short",
+        "label": "短线",
+        "advice": "A杀反抽为短线战法（1-5日）：只做妖股/龙头A字杀跌后的第一次反抽，目标 0.382~0.5 分位，持仓≤5日强制平仓，3日未达10%或破买入日低点即止损，不加仓、不博弈新高。",
+    }
+    if not _force:
+        if not is_trade_day(today):
+            return {"date": today, "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "is_trade_day": False, "horizon": horizon, "scanned": 0,
+                    "watch_pool": _watch_list_all(), "today_triggers": [], "new_added": [],
+                    "skills": _load_skills(), "stats": compute_stats()}
+        if now < dt.time(9, 25):
+            return {"date": today, "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "is_trade_day": True, "status": "pending", "available_time": "09:25",
+                    "horizon": horizon, "scanned": 0,
+                    "watch_pool": _watch_list_all(), "today_triggers": [], "new_added": [],
+                    "skills": _load_skills(), "stats": compute_stats()}
+
+    pool = _candidate_pool()
+    logger.info("A杀反抽：候选池 %d 只", len(pool))
+
+    # 1. 全市场认证 → 新入池 + 更新已入池
+    watch_rows = _load_watch_all()
+    watch_by_code = {w.ts_code: w for w in watch_rows}
+
+    new_added: list[dict] = []
+    today_triggers: list[dict] = []
+    scan_detail = []
+
+    for ts_code, symbol, name in pool:
+        try:
+            df = _load_kline(ts_code, days=180)
+            if len(df) < 40:
+                continue
+            verify = _verify_main_up(df, ts_code, name)
+            if verify is None:
+                continue
+            # 状态推进
+            st = _advance_status(df, ts_code, name)
+            if st["peak_high"] is None:
+                continue
+            is_new = ts_code not in watch_by_code
+            _upsert_watch(ts_code, symbol, name, verify, st, today, is_new)
+            if is_new:
+                new_added.append(_watch_dict(ts_code, symbol, name, verify, st, today, True))
+            # 触发记录（ready 状态 → 记入时机库）
+            if st["status"] == ST_READY:
+                trig = _record_trigger(ts_code, symbol, name, verify, st, today)
+                if trig:
+                    today_triggers.append(trig)
+            watch_by_code[ts_code] = True  # 标记已处理
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("A杀反抽 %s 分析失败: %s", symbol, exc)
+            continue
+
+    # 2. 池内其他股票（本轮扫描未命中主升认证的保留原状态，但推进快照）
+    # 注：候选池外已入池股票（如已深跌多日）仍需推进 —— 从 DB 兜底再扫一次
+    _refresh_existing_watch(watch_rows, watch_by_code, today)
+
+    # 3. 回填触发记录 + 独立进化（时机优化）
+    _backfill_triggers()
+    refined = refine_skills()
+    skills = _load_skills()
+    stats = compute_stats()
+
+    # 4. 组装观察池列表（全部，按状态排序）
+    watch_list = _watch_list_all()
+
+    return {
+        "date": today,
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "horizon": horizon,
+        "scanned": len(pool),
+        "watch_pool": watch_list,
+        "today_triggers": today_triggers,
+        "new_added": new_added,
+        "skills": skills,
+        "refined": refined,
+        "stats": stats,
+    }
+
+
+def _load_watch_all() -> list:
+    from app.models.rebound_watch import ReboundWatch
+
+    db = SessionLocal()
+    try:
+        return db.execute(select(ReboundWatch).order_by(ReboundWatch.added_date.desc())).scalars().all()
+    finally:
+        db.close()
+
+
+def _upsert_watch(ts_code, symbol, name, verify, st, today, is_new) -> None:
+    from app.models.rebound_watch import ReboundWatch
+
+    db = SessionLocal()
+    try:
+        row = db.execute(select(ReboundWatch).where(ReboundWatch.ts_code == ts_code)).scalar_one_or_none()
+        if row is None:
+            row = ReboundWatch(
+                ts_code=ts_code, symbol=symbol, name=name,
+                max_limit_days=verify["consec"], cum10_max=verify["cum10"],
+                amount_ratio=verify["amount_ratio"], peak_high=st["peak_high"],
+                status=st["status"], added_date=today,
+            )
+            db.add(row)
+        else:
+            row.max_limit_days = verify["consec"]
+            row.cum10_max = verify["cum10"]
+            row.amount_ratio = verify["amount_ratio"]
+            row.peak_high = st["peak_high"] or row.peak_high
+            row.status = st["status"]
+            row.name = name
+        row.last_check_date = today
+        row.drawdown_now = st["drawdown"]
+        row.rsi_now = st["rsi"]
+        row.volume_ratio_now = st["volume_ratio"]
+        row.pattern_now = st["pattern"]
+        row.crash_count = st["crash_count"]
+        row.drop_days = st["drop_days"]
+        row.target_price = st["target_price"]
+        row.stop_price = st["stop_price"]
+        row.reasons = json.dumps(
+            {
+                "consec": verify["consec"],
+                "cum10": verify["cum10"],
+                "amount_ratio": verify["amount_ratio"],
+                "peak_high": st["peak_high"],
+            },
+            ensure_ascii=False,
+        )
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽落库失败 %s: %s", ts_code, exc)
+    finally:
+        db.close()
+
+
+def _refresh_existing_watch(watch_rows, watch_by_code, today) -> None:
+    """池内未被本轮候选覆盖的股票（可能已深跌多日仍在池内）也推进快照。"""
+    from app.models.rebound_watch import ReboundWatch
+
+    db = SessionLocal()
+    try:
+        for w in watch_rows:
+            if w.ts_code in watch_by_code:
+                continue
+            try:
+                df = _load_kline(w.ts_code, days=180)
+                if len(df) < 40:
+                    continue
+                st = _advance_status(df, w.ts_code, w.name)
+                if st["status"] != w.status or st["drawdown"] != w.drawdown_now:
+                    w.status = st["status"]
+                    w.drawdown_now = st["drawdown"]
+                    w.rsi_now = st["rsi"]
+                    w.volume_ratio_now = st["volume_ratio"]
+                    w.pattern_now = st["pattern"]
+                    w.crash_count = st["crash_count"]
+                    w.drop_days = st["drop_days"]
+                    w.target_price = st["target_price"]
+                    w.stop_price = st["stop_price"]
+                    w.last_check_date = today
+                    if st["status"] == ST_READY:
+                        _record_trigger(w.ts_code, w.symbol, w.name, None, st, today)
+            except Exception:  # noqa: BLE001
+                continue
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽池内刷新失败: %s", exc)
+    finally:
+        db.close()
+
+
+def _record_trigger(ts_code, symbol, name, verify, st, today) -> dict | None:
+    """触发"可布局" → 记入 rebound_trigger（幂等）。
+
+    trigger_date 优先用 K 线快照最后交易日：盘中运行时当日 K 线未入库、
+    快照是昨日，若记今天会导致回填 T+N 偏移一天。
+    """
+    from app.models.rebound_trigger import ReboundTrigger
+
+    trigger_date = (st or {}).get("last_trade_date") or today
+    db = SessionLocal()
+    try:
+        exists = db.execute(
+            select(ReboundTrigger).where(
+                ReboundTrigger.ts_code == ts_code, ReboundTrigger.trigger_date == trigger_date
+            )
+        ).scalar_one_or_none()
+        if exists:
+            return _trigger_dict(exists)
+        row = ReboundTrigger(
+            ts_code=ts_code, symbol=symbol, name=name, trigger_date=trigger_date,
+            close=st["close"], score=_score(st["peak_high"] or 0, st["close"], st["rsi"], st["volume_ratio"],
+                                            (verify or {}).get("consec", 0), st["pattern"]),
+            drawdown=st["drawdown"], max_drawdown=st["max_drawdown"],
+            drop_days=st["drop_days"], crash_count=st["crash_count"],
+            rsi=st["rsi"], volume_ratio=st["volume_ratio"], pattern=st["pattern"],
+            max_limit_days=(verify or {}).get("consec", 0),
+            target_price=st["target_price"], stop_price=st["stop_price"],
+        )
+        db.add(row)
+        db.commit()
+        # 观察池触发计数 +1
+        from app.models.rebound_watch import ReboundWatch
+
+        w = db.execute(select(ReboundWatch).where(ReboundWatch.ts_code == ts_code)).scalar_one_or_none()
+        if w is not None:
+            w.trigger_count = (w.trigger_count or 0) + 1
+            w.status = ST_READY
+            db.commit()
+        return _trigger_dict(row)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽时机记录失败 %s: %s", ts_code, exc)
+        return None
+    finally:
+        db.close()
+
+
+def _trigger_dict(t) -> dict:
+    return {
+        "symbol": t.symbol, "ts_code": t.ts_code, "name": t.name,
+        "trigger_date": t.trigger_date, "close": t.close, "score": t.score,
+        "drawdown": t.drawdown, "max_drawdown": t.max_drawdown,
+        "drop_days": t.drop_days, "crash_count": t.crash_count,
+        "rsi": t.rsi, "volume_ratio": t.volume_ratio, "pattern": t.pattern,
+        "max_limit_days": t.max_limit_days, "target_price": t.target_price,
+        "stop_price": t.stop_price,
+        "pct_1d": t.pct_1d, "pct_3d": t.pct_3d, "pct_5d": t.pct_5d, "max_5d": t.max_5d,
+    }
+
+
+def _watch_dict(ts_code, symbol, name, verify, st, today, is_new) -> dict:
+    return {
+        "symbol": symbol, "ts_code": ts_code, "name": name,
+        "status": st["status"], "added_date": today, "is_new": is_new,
+        "max_limit_days": verify["consec"], "cum10_max": verify["cum10"],
+        "amount_ratio": verify["amount_ratio"], "peak_high": st["peak_high"],
+        "drawdown": st["drawdown"], "max_drawdown": st["max_drawdown"],
+        "drop_days": st["drop_days"], "crash_count": st["crash_count"],
+        "rsi": st["rsi"], "volume_ratio": st["volume_ratio"], "pattern": st["pattern"],
+        "target_price": st["target_price"], "stop_price": st["stop_price"],
+    }
+
+
+def _watch_list_all() -> list[dict]:
+    from app.models.rebound_watch import ReboundWatch
+
+    db = SessionLocal()
+    try:
+        rows = db.execute(select(ReboundWatch).order_by(ReboundWatch.status.desc(), ReboundWatch.added_date.desc())).scalars().all()
+        order = {ST_READY: 0, ST_CRASH: 1, ST_DEEP: 2, ST_MAIN_UP: 3}
+        rows = sorted(rows, key=lambda w: (order.get(w.status, 9), -(w.peak_high or 0)))
+        out = []
+        for w in rows:
+            reasons = {}
+            try:
+                reasons = json.loads(w.reasons or "{}")
+            except Exception:  # noqa: BLE001
+                pass
+            out.append(
+                {
+                    "symbol": w.symbol, "ts_code": w.ts_code, "name": w.name,
+                    "status": w.status, "added_date": w.added_date,
+                    "last_check_date": w.last_check_date,
+                    "is_new": w.added_date == dt.date.today().isoformat(),
+                    "max_limit_days": w.max_limit_days, "cum10_max": w.cum10_max,
+                    "amount_ratio": w.amount_ratio, "peak_high": w.peak_high,
+                    "drawdown": w.drawdown_now, "max_drawdown": None,
+                    "drop_days": w.drop_days, "crash_count": w.crash_count,
+                    "rsi": w.rsi_now, "volume_ratio": w.volume_ratio_now,
+                    "pattern": w.pattern_now, "target_price": w.target_price,
+                    "stop_price": w.stop_price, "trigger_count": w.trigger_count,
+                    "reasons": reasons,
+                }
+            )
+        return out
+    finally:
+        db.close()
+
+
+# ==================== 回填与独立进化 ====================
+
+
+def _backfill_triggers() -> int:
+    """回填触发记录 1/3/5 日涨跌（幂等）。"""
+    from app.models.rebound_trigger import ReboundTrigger
+
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            select(ReboundTrigger)
+            .where(or_(ReboundTrigger.pct_1d.is_(None), ReboundTrigger.pct_3d.is_(None), ReboundTrigger.pct_5d.is_(None)))
+            .order_by(ReboundTrigger.trigger_date.asc())
+        ).scalars().all()
+        if not rows:
+            return 0
+        today = dt.date.today().isoformat()
+        updated = 0
+        for t in rows:
+            if t.trigger_date >= today:
+                continue
+            krows = (
+                db.execute(
+                    select(KlineDaily)
+                    .where(KlineDaily.ts_code == t.ts_code, KlineDaily.trade_date > t.trigger_date)
+                    .order_by(KlineDaily.trade_date.asc())
+                    .limit(10)
+                )
+                .scalars()
+                .all()
+            )
+            if not krows:
+                continue
+            base = t.close or krows[0].pre_close or 0
+            if base <= 0:
+                continue
+            if len(krows) >= 1:
+                t.pct_1d = round((krows[0].close / base - 1) * 100, 2)
+            if len(krows) >= 3:
+                t.pct_3d = round((krows[2].close / base - 1) * 100, 2)
+            if len(krows) >= 5:
+                t.pct_5d = round((krows[4].close / base - 1) * 100, 2)
+            # max_5d：满 5 个交易日才统计（窗口未满不写，避免低估后不重算）
+            if len(krows) >= 5:
+                highs = [k.high for k in krows[:5] if k.high]
+                if highs:
+                    t.max_5d = round((max(highs) / base - 1) * 100, 2)
+            updated += 1
+        db.commit()
+        if updated:
+            logger.info("A杀反抽时机回填 %d 条", updated)
+        return updated
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽回填失败: %s", exc)
+        return 0
+    finally:
+        db.close()
+
+
+def _bucket(v, edges):
+    """把数值分桶：edges 为区间边界列表（左闭右开）。"""
+    for i in range(len(edges) - 1):
+        if edges[i] <= v < edges[i + 1]:
+            return f"{edges[i]}-{edges[i+1]}"
+    if v >= edges[-1]:
+        return f">={edges[-1]}"
+    return f"<{edges[0]}"
+
+
+def refine_skills() -> dict:
+    """独立进化：按 回撤档位×RSI×量比 分组提炼反抽时机技能。
+
+    进化只优化"进入时机"（哪个回撤+RSI+量比组合胜率高），认证策略不变。
+    """
+    from app.models.rebound_skill import ReboundSkill
+    from app.models.rebound_trigger import ReboundTrigger
+
+    db = SessionLocal()
+    try:
+        rows = db.execute(select(ReboundTrigger).where(ReboundTrigger.pct_3d.isnot(None))).scalars().all()
+        if not rows:
+            return {"skills": 0}
+        groups: dict[tuple[str, str, str], list] = {}
+        for t in rows:
+            if t.max_drawdown is None:
+                continue
+            band = _bucket(-t.max_drawdown, [0, 40, 50, 60, 999])  # 回撤档位（取正值比较）
+            rsi_b = _bucket(t.rsi or 0, [0, 35, 45, 55, 100])
+            vr_b = _bucket(t.volume_ratio or 0, [0, 1.5, 2, 10])
+            groups.setdefault((band, rsi_b, vr_b), []).append(t)
+
+        now_s = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        updated = 0
+        for (band, rsi_b, vr_b), items in groups.items():
+            n = len(items)
+            wins1 = sum(1 for x in items if (x.pct_1d or 0) > 0)
+            wins3 = sum(1 for x in items if (x.pct_3d or 0) > 0)
+            wins5 = sum(1 for x in items if (x.pct_5d or 0) > 0)
+            hits = sum(1 for x in items if (x.pct_3d or 0) >= SKILL_HIT_3D)
+            avg5 = round(sum((x.pct_5d or 0) for x in items) / n, 2)
+            wr1 = round(wins1 / n * 100, 1)
+            wr3 = round(wins3 / n * 100, 1)
+            wr5 = round(wins5 / n * 100, 1)
+            hit_rate = round(hits / n * 100, 1)
+
+            if n >= MIN_SKILL_SAMPLES:
+                if wr3 >= 55 and hit_rate >= 40:
+                    status, weight = "强化", 1.3
+                elif wr3 >= 45:
+                    status, weight = "稳定", 1.0
+                elif wr3 < 40:
+                    status, weight = "淘汰", 0.3
+                else:
+                    status, weight = "观察", 0.8
+            else:
+                status, weight = "观察", 0.8
+
+            skill_name = f"回撤{band}% × RSI{rsi_b} × 量比{vr_b}"
+            desc = f"回撤档{band}%，RSI{rsi_b}，量比{vr_b}：样本{n}，3日胜率{wr3}% / 达标率{hit_rate}% / 5日均收益{avg5}%"
+            exist = db.execute(
+                select(ReboundSkill).where(
+                    ReboundSkill.band == band,
+                    ReboundSkill.rsi_bucket == rsi_b,
+                    ReboundSkill.vr_bucket == vr_b,
+                )
+            ).scalar_one_or_none()
+            if exist:
+                exist.sample_count = n
+                exist.win_1d = wr1
+                exist.win_3d = wr3
+                exist.win_5d = wr5
+                exist.avg_5d = avg5
+                exist.status = status
+                exist.weight = weight
+                exist.description = desc
+                exist.last_updated = now_s
+            else:
+                db.add(
+                    ReboundSkill(
+                        band=band, rsi_bucket=rsi_b, vr_bucket=vr_b,
+                        skill_name=skill_name, description=desc,
+                        sample_count=n, win_1d=wr1, win_3d=wr3, win_5d=wr5,
+                        avg_5d=avg5, status=status, weight=weight, last_updated=now_s,
+                    )
+                )
+            updated += 1
+        db.commit()
+        if updated:
+            logger.info("A杀反抽时机进化：%d 个技能分组", updated)
+        return {"skills": updated}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽时机进化失败: %s", exc)
+        return {"skills": 0, "error": str(exc)}
+    finally:
+        db.close()
+
+
+def _load_skills(limit: int = 30) -> list[dict]:
+    from app.models.rebound_skill import ReboundSkill
+
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            select(ReboundSkill).order_by(ReboundSkill.status.desc(), ReboundSkill.sample_count.desc()).limit(limit)
+        ).scalars().all()
+        return [
+            {
+                "band": s.band, "rsi_bucket": s.rsi_bucket, "vr_bucket": s.vr_bucket,
+                "skill_name": s.skill_name, "description": s.description,
+                "sample_count": s.sample_count, "win_3d": s.win_3d, "win_5d": s.win_5d,
+                "avg_5d": s.avg_5d, "status": s.status, "weight": s.weight,
+                "last_updated": s.last_updated,
+            }
+            for s in rows
+        ]
+    finally:
+        db.close()
+
+
+def compute_stats(days: int = 120) -> dict:
+    """触发记录胜率统计（整体 + 按回撤档位）。"""
+    from app.models.rebound_trigger import ReboundTrigger
+
+    cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            select(ReboundTrigger)
+            .where(ReboundTrigger.trigger_date >= cutoff, ReboundTrigger.pct_1d.isnot(None))
+        ).scalars().all()
+    except Exception:  # noqa: BLE001
+        rows = []
+    finally:
+        db.close()
+
+    if not rows:
+        return {"samples": 0, "overall": None, "by_band": []}
+
+    def _win(vals):
+        vs = [v for v in vals if v is not None]
+        return round(sum(1 for v in vs if v > 0) / len(vs) * 100, 1) if vs else None
+
+    def _avg(vals):
+        vs = [v for v in vals if v is not None]
+        return round(sum(vs) / len(vs), 2) if vs else None
+
+    overall = {
+        "samples": len(rows),
+        "win_1d": _win([r.pct_1d for r in rows]),
+        "win_3d": _win([r.pct_3d for r in rows]),
+        "win_5d": _win([r.pct_5d for r in rows]),
+        "avg_3d": _avg([r.pct_3d for r in rows]),
+        "avg_5d": _avg([r.pct_5d for r in rows]),
+    }
+
+    by_band = []
+    for key, lo, hi in (("40-50", -50, -40), ("50-60", -60, -50), ("<60", -999, -60)):
+        sub = [r for r in rows if r.max_drawdown is not None and lo < r.max_drawdown <= hi]
+        if len(sub) < 3:
+            continue
+        by_band.append(
+            {
+                "band": key, "samples": len(sub),
+                "win_1d": _win([r.pct_1d for r in sub]),
+                "win_3d": _win([r.pct_3d for r in sub]),
+                "win_5d": _win([r.pct_5d for r in sub]),
+                "avg_5d": _avg([r.pct_5d for r in sub]),
+            }
+        )
+    return {"samples": len(rows), "overall": overall, "by_band": by_band}

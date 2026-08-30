@@ -1,0 +1,5 @@
+﻿老大，任务已完成，一行总结如下：
+
+**修改/新建文件**：`api/client.ts`（新增 `marketThsHot()` 与 `ThsHotItem`/`ThsHotData` 类型）、`components/ThsHotPanel.tsx`（新建）、`components/MarketStructPage.tsx`（新增 `'ztpool'` Tab + `ZtPoolTab` 组件 + ConceptsTab 内嵌 `<ThsHotPanel />`）；**ZtPoolTab 展示区块数**：4 个（情绪速算卡 + 涨停池表 + 炸板池表 + 跌停池表）；**ThsHotPanel 数据来源**：通过 `api.marketThsHot()` 走 client.ts 的 `get`（带 token 鉴权）请求 `GET /api/v1/market-struct/ths-hot`，后端下轮补该接口，当前接口不可用时 catch 静默置空并显示「暂无数据」。
+
+全程仅用 Read/Write/Edit（Glob/Grep 因环境 EPERM 不可用），未执行 Bash、未改 index.css、未新增 CSS 类、未引入未用类型，所有 api 返回字段均已做可选链/缺省处理。

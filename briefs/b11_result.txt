@@ -1,0 +1,9 @@
+﻿老大，任务 B11 已完成。
+
+创建文件列表（2 个）：
+1. `backend/app/services/position_signal_service.py` — 纯函数 `calc_position_signals` + DB 函数 `get_position_sell_signals` + `push_position_signals`
+2. `backend/tests/test_position_signal.py` — 4 个纯函数测试
+
+信号类型数（signal_type 去重后）：5 种（trend_break / trailing_stop / stop_hit / emotion_ebb / near_target）
+
+测试函数数：4 个

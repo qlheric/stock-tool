@@ -1,0 +1,5 @@
+﻿老大，任务 B13 完成：
+
+- 创建文件：`backend/app/services/market_environment_service.py` 与 `backend/tests/test_market_environment.py`
+- `judge_environment` 返回 **7** 个键（env / close / ma20 / ma20_slope_pct / volume_trend / reason / position_multiplier）
+- 测试函数 **5** 个（上升→牛、下降→熊、盘整→震荡、数据不足→unknown、量能趋势）

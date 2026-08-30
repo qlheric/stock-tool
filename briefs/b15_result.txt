@@ -1,0 +1,8 @@
+﻿老大，任务已完成，汇报如下：
+
+**修改文件**：`backend/app/services/journal_service.py`（新增纯函数 `loss_attribution` + DB 函数 `get_loss_attribution`）与 `backend/tests/test_journal.py`（新增测试类 `TestLossAttribution`）——**loss_attribution 返回 9 个键**；**新增 6 个测试函数**。
+
+补充说明（供你核查）：
+- `loss_attribution` 键：`total` / `loss_count` / `loss_pct` / `total_loss` / `avg_loss` / `by_action` / `by_mood` / `loss_size` / `top_lessons`
+- 阈值按简报：小亏 `>-3%`、中亏 `-3~-7%`、大亏 `<-7%`；`pnl_pct=None` 计入 `total` 但不计盈亏；`top_lessons` 去重后按次数取前 3，空 lesson 跳过
+- 未运行任何命令，未改动 main.py / models / 路由

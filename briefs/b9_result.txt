@@ -1,0 +1,5 @@
+﻿老大，任务 B9 已完成，3 个文件全部创建成功。
+
+**一行总结**：创建 3 个文件（`stock_card_service.py`、`api/routers/stock_card.py`、`tests/test_stock_card.py`）；`assemble_card` 输出 10 键；测试函数 3 个。
+
+补充一处需知晓的偏差：简报写 `ThsHot` 在 `market_struct.py`，实际在 `app/models/zt_pool.py`（`symbol`/`trade_date`/`reason` 字段），已按实际位置正确导入实现，未注册到 `main.py`。

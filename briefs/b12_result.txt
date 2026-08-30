@@ -1,0 +1,3 @@
+﻿老大，任务已按简报约束完成（全程未用 Bash、未联网，只改了允许的文件）。
+
+**一行总结**：修改 `backend/app/services/emotion_service.py`（新增 `_official_pool_stats`/`_adjust_score` 函数 + calc_emotion 增量键 + save_emotion 白名单）、新建 `backend/tests/test_emotion_enhance.py`；新增 emotion 键 6 个（`official_zt_count`/`official_zb_count`/`official_dt_count`/`official_break_rate`/`official_promote_rate`/`official_tier_promotion`）；测试函数 12 个。

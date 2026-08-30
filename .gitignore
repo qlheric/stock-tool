@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+backend/.venv/
+backend/*.egg-info/
+.pytest_cache/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# 数据与日志（本地生成，不入库）
+data/
+logs/
+backups/
+.pip-tmp/
+
+# 环境变量与密钥（绝不入库；保留 .env.example 作为模板）
+.env
+.env.local
+*.key
+
+# 系统杂物
+Thumbs.db
+Desktop.ini
+.DS_Store

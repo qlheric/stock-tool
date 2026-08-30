@@ -1,0 +1,5 @@
+﻿老大，任务 B4 已按简报完成，全部约束遵守（只用了 Read/Write，未用 Bash、未联网、未改 settings.json）。
+
+**一行总结**：创建 6 个文件（`collectors/unlock_adapter.py`、`models/unlock.py`、`services/unlock_service.py`、`services/ingest_unlock.py`、`services/fetch_unlock_service.py`、`tests/test_unlock.py`）；`unlock_risk` 五档 = 未知 / 高冲击 / 中冲击 / 低冲击 / 无影响；测试函数数 = 4。
+
+⚠️ 需要老大确认的一件事（简报限定"只创建/修改指定文件"，我未擅自改动）：`UnlockEvent` 表需要注册进 `backend/app/models/__init__.py`（加一行 import + 加入 `__all__`），否则 `create_all` 不会建 `unlock_event` 表。是否要我补上这一处注册？

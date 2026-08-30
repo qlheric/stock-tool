@@ -1,0 +1,65 @@
+"""策略自我进化 API 路由。"""
+from fastapi import APIRouter
+
+from app.services.evolution_service import get_evolution_dashboard, run_evolution
+from app.services.master_strategy_service import get_master_dashboard, run_evolution_round
+
+router = APIRouter(prefix="/evolution", tags=["evolution"])
+
+
+@router.get("/dashboard")
+def dashboard():
+    """进化仪表盘：技能库（环境×策略×胜率×状态）+ 记录统计。"""
+    try:
+        return {"code": 0, "msg": "ok", "data": get_evolution_dashboard()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"进化数据获取失败: {exc}", "data": None}
+
+
+@router.post("/run")
+def run():
+    """手动触发一次进化全流程（记录当日 → 回填 → 提炼）。"""
+    try:
+        return {"code": 0, "msg": "ok", "data": run_evolution()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"进化执行失败: {exc}", "data": None}
+
+
+@router.get("/master")
+def master():
+    """策略中枢仪表盘：终极策略（环境×板块×策略）+ 权重下发 + 进化轮次。"""
+    try:
+        return {"code": 0, "msg": "ok", "data": get_master_dashboard()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"策略中枢获取失败: {exc}", "data": None}
+
+
+@router.post("/master/run")
+def master_run():
+    """手动触发一轮中枢进化（汇总→验证→提炼→下发→记录轮次）。"""
+    try:
+        return {"code": 0, "msg": "ok", "data": run_evolution_round()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"策略中枢执行失败: {exc}", "data": None}
+
+
+@router.get("/trading-styles")
+def trading_styles():
+    """炒股类型策略组合：短线/波段/长线 各自推荐策略 + 进化权重（周期匹配）。"""
+    try:
+        from app.services.trading_style import trading_styles_with_weights
+
+        return {"code": 0, "msg": "ok", "data": trading_styles_with_weights()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"炒股类型获取失败: {exc}", "data": None}
+
+
+@router.get("/ultimate-plan")
+def ultimate_plan(environment: str = ""):
+    """终极策略建议（全体策略之上，复盘单独展示）：建仓档位 + 收益推算 + 长短周期分类。"""
+    try:
+        from app.services.master_strategy_service import get_ultimate_strategy_plan
+
+        return {"code": 0, "msg": "ok", "data": get_ultimate_strategy_plan(environment=environment)}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"终极策略建议获取失败: {exc}", "data": None}

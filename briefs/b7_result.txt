@@ -1,0 +1,7 @@
+﻿老大，任务已完成。
+
+**总结**：创建 4 个文件 — `backend/app/models/knowledge.py`、`backend/app/services/knowledge_service.py`、`backend/app/api/routers/knowledge.py`、`backend/tests/test_knowledge.py`；SEED_KNOWLEDGE 共 8 条；测试函数 5 个（test_seed / test_seed_fields / test_get_all / test_filter_category / test_categories）。
+
+**一处路径修正（需你知悉）**：简报中路由路径写的是 `backend\api\routers\knowledge.py`，但项目实际路由目录是 `backend\app\api\routers\`（`app/main.py` 第16行 `from app.api.routers import ...` 印证）。我按正确位置创建为 `backend\app\api\routers\knowledge.py`，否则无法被 `app.include_router` 挂载。
+
+其余遵守约束：未改 `models/__init__.py`、未改 `main.py`、未运行命令、未联网。DSH 后续需自行在 `models/__init__.py` 注册 `StrategyKnowledge`、在 `main.py` 引入并挂载 `knowledge.router`。

@@ -1,0 +1,16 @@
+[OK] youzi-readme <- https://cdn.jsdelivr.net/gh/AIPMAndy/youzi-trading-skill@main/README.md
+[OK] youzi-skill <- https://cdn.jsdelivr.net/gh/AIPMAndy/youzi-trading-skill@main/SKILL.md
+[FAIL] uzi-readme <- https://cdn.jsdelivr.net/gh/wbh604/UZI-Skill@main/README.md :: The read operation timed out
+[OK] uzi-readme <- https://fastly.jsdelivr.net/gh/wbh604/UZI-Skill@main/README.md
+[OK] uzi-skill <- https://cdn.jsdelivr.net/gh/wbh604/UZI-Skill@main/SKILL.md
+[OK] astock-skill <- https://cdn.jsdelivr.net/gh/simonlin1212/a-stock-data@main/SKILL.md
+[OK] limitup-readme <- https://cdn.jsdelivr.net/gh/quantskills/skill-b6-limitup-pool@main/README.md
+[FAIL] sqlite-skill <- https://cdn.jsdelivr.net/gh/jrajasekera/claude-skills@main/sqlite-optimization/SKILL.md :: The read operation timed out
+[FAIL] sqlite-skill <- https://fastly.jsdelivr.net/gh/jrajasekera/claude-skills@main/sqlite-optimization/SKILL.md :: The read operation timed out
+[FAIL] sqlite-skill <- https://gcore.jsdelivr.net/gh/jrajasekera/claude-skills@main/sqlite-optimization/SKILL.md :: HTTP Error 404: Not Found
+[FAIL] sqlite-skill <- https://ghfast.top/https://raw.githubusercontent.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: <urlopen error timed out>
+[FAIL] sqlite-skill <- https://gh-proxy.com/https://raw.githubusercontent.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: HTTP Error 404: Not Found
+[FAIL] sqlite-skill <- https://mirror.ghproxy.com/https://raw.githubusercontent.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: <urlopen error timed out>
+[FAIL] sqlite-skill <- https://raw.gitmirror.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: <urlopen error [Errno 11001] getaddrinfo failed>
+[FAIL] sqlite-skill <- https://gh.llkk.cc/https://raw.githubusercontent.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: <urlopen error timed out>
+[FAIL] sqlite-skill <- https://ghproxy.net/https://raw.githubusercontent.com/jrajasekera/claude-skills/main/sqlite-optimization/SKILL.md :: HTTP Error 404: NOT FOUND

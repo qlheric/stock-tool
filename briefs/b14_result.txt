@@ -1,0 +1,3 @@
+﻿老大，任务完成。
+
+**总结**：创建文件 2 个 + `money_effect_trend` 返回键数 5（trend_3d / trend_5d / improving / label / recent）+ 测试函数数 5。

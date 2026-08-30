@@ -1,0 +1,7 @@
+﻿老大，任务已完成，遵守约束（仅用 Read/Write，只新建 3 个文件，未运行任何命令）。总结如下：
+
+**创建文件**：`backend/app/data/seat_map.py`、`backend/app/services/seat_matcher.py`、`backend/tests/test_seat_matcher.py`；**SEATS 游资数量**：21（排除「瑞鹤仙」「鑫多多」后 = 20 位固定席位 + 北京炒家 `seats=[""]`）；**测试函数数**：test_seat_matcher.py 共 10 个（TestMatchSeat 5 + TestMatchSeats 1 + TestEnrichSeats 1 + TestSeatMapSanity 3）。
+
+补充说明：
+- `data/` 目录原本不存在且无 `__init__.py`，Python 3.11+ 命名空间包机制可让 `from app.data.seat_map import SEATS` 正常导入，故未额外新建 `__init__.py`，严格不超出简报指定的 3 个文件。
+- 匹配逻辑用 `kw and kw in name` 过滤空关键词，避免北京炒家的 `""` 恒命中；`premium` 无值统一写 `None`，`real_name` 无则省略该键。

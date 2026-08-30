@@ -1,0 +1,18 @@
+﻿老大，任务已完成，全部 6 个文件创建完毕（未运行任何命令）。
+
+**创建的文件列表**
+1. `backend/app/collectors/zt_adapter.py` — `ZtAdapter(BaseAdapter)`（rate_limit_interval=1.2，Session 复用，6 个方法全部 `@retry(max_tries=2)`）
+2. `backend/app/models/zt_pool.py` — 6 个 ORM 表
+3. `backend/app/services/ingest_zt.py` — 6 个幂等 upsert
+4. `backend/app/services/zt_service.py` — 纯函数 `merge_zt_detail` / `calc_sentiment`
+5. `backend/app/services/fetch_zt_service.py` — `update_zt_pools(date=None)`
+6. `backend/tests/test_zt_merge.py` — 3 个测试函数
+
+**各表 UniqueConstraint 字段**（均为 `trade_date` + `symbol`）
+- `zt_pool` / `zb_pool` / `dt_pool` / `yzt_pool` / `ths_limit_up` / `ths_hot`
+
+**测试函数数**：3 个（`test_merge_matching_symbol`、`test_basic`、`test_empty`）
+
+**一处需要向你说明的偏离**：简报在"模型/ingest"两节只列了 **5 个表**，漏掉了昨涨停池 `yzt`；但 fetch 一节明确要求"采集**四池**并 upsert"、adapter 有 `get_yzt_pool`、`calc_sentiment` 也依赖 `yzt_rows`。为让"四池落库"真正成立，我补全了 `YztPool` 模型 + `upsert_yzt_pool`（共 6 表、6 upsert）。如果你确认昨涨停池不需要落库，我可以把这俩删掉、改为 fetch 里采集 yzt 但不入库。
+
+其余全部严格遵守简报约束：东财四池串行走私有 `_em_get`（`_throttle` 限流 + UA/Referer + 会话复用），JSON 键一律 `dict.get`，price/limit_price 已 ÷1000，`fbt/lbt` 用 `zfill(6)` 切片转 `HH:MM:SS`，`first_limit_up_time` 用 `datetime.fromtimestamp`；无 `__main__`、未执行、未联网、UTF-8 编码。

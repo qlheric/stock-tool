@@ -1,0 +1,14 @@
+# 行尾统一：文本文件自动转 LF 入库、CRLF 检出（Windows）
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

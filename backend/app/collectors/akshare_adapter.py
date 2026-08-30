@@ -1,0 +1,251 @@
+"""AkShare 免费数据源适配器（主源，K线多源容错）。
+
+接口参考：
+- 股票列表:  ak.stock_info_a_code_name()            -> code, name（新浪）
+- 日K线主源: ak.stock_zh_a_daily(symbol, start_date, end_date, adjust)
+              -> date open high low close volume amount ...（新浪）
+  注意：东方财富 stock_zh_a_hist 接口在本环境被服务端断开；新浪单源断网即挂。
+- 日K线备用: 腾讯 web.ifzq.gtimg.cn（qfqday，2026-08-27 实测可靠）
+              -> [date, open, close, high, low, vol(手)]，无 amount
+
+多源容错：主源新浪失败/空 → 自动切腾讯备用源（_get_kline_daily_tx），
+根治断网时单源依赖导致 K 线缺失。腾讯 qfqday 前复权，amount 置 None。
+
+新浪返回字段换算约定：
+- volume 单位是"股"，入库统一为"手"（÷100）
+- pct_chg / pre_close 由 close 序列推算
+"""
+import datetime as dt
+import json
+
+import akshare as ak
+import requests
+
+from app.collectors.base import BaseAdapter, retry
+from app.collectors._timeout_patch import (  # noqa: F401  全局 15s 超时补丁（get/post/Session）
+    _DEFAULT_TIMEOUT,
+)
+from app.core.logging import get_logger
+
+logger = get_logger("akshare", "data")
+
+
+def to_sina_symbol(symbol: str) -> str:
+    """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（新浪接口要求市场前缀）。"""
+    symbol = symbol.zfill(6)
+    if symbol.startswith(("60", "68", "90")):
+        return f"sh{symbol}"
+    if symbol.startswith(("43", "83", "87", "88", "92", "4", "8")):
+        return f"bj{symbol}"
+    return f"sz{symbol}"
+
+
+def to_tx_symbol(symbol: str) -> str:
+    """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（腾讯前缀规则）。"""
+    symbol = symbol.zfill(6)
+    if symbol.startswith(("60", "68", "90")):
+        return f"sh{symbol}"
+    if symbol.startswith(("43", "83", "87", "88", "92", "4", "8")):
+        return f"bj{symbol}"
+    return f"sz{symbol}"
+
+
+class AkshareAdapter(BaseAdapter):
+    name = "akshare"
+
+    def __init__(self, rate_limit_interval: float = 0.8):
+        super().__init__(rate_limit_interval=rate_limit_interval)
+
+    # ---------- 股票列表 ----------
+
+    @retry(max_tries=3)
+    def get_stock_list(self) -> list[dict]:
+        """全量 A 股代码与名称列表。"""
+        self._throttle()
+        df = ak.stock_info_a_code_name()
+        records = []
+        for _, row in df.iterrows():
+            code = str(row["code"]).zfill(6)
+            records.append({"symbol": code, "name": str(row["name"]).strip()})
+        logger.info("AkShare 股票列表获取完成，共 %d 只", len(records))
+        return records
+
+    # ---------- 日K线 ----------
+
+    def _get_kline_daily_sina(
+        self, symbol: str, start_date: str, end_date: str, adjust: str
+    ) -> list[dict]:
+        """新浪源日K线（主源）。"""
+        self._throttle()
+        df = ak.stock_zh_a_daily(
+            symbol=to_sina_symbol(symbol),
+            start_date=start_date.replace("-", ""),
+            end_date=end_date.replace("-", ""),
+            adjust=adjust,
+        )
+        if df is None or df.empty:
+            return []
+        df = df.reset_index(drop=True)
+        records = []
+        prev_close = None
+        for _, row in df.iterrows():
+            close = float(row["close"])
+            rec = {
+                "trade_date": str(row["date"])[:10],
+                "open": float(row["open"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "close": close,
+                "vol": float(row["volume"]) / 100.0,  # 股 -> 手
+                "amount": float(row["amount"]),
+                "pre_close": prev_close,
+                "change": round(close - prev_close, 4) if prev_close is not None else None,
+                "pct_chg": round((close / prev_close - 1) * 100, 4) if prev_close else None,
+            }
+            records.append(rec)
+            prev_close = close
+        return records
+
+    def _get_kline_daily_tx(
+        self, symbol: str, start_date: str, end_date: str, adjust: str = "qfq"
+    ) -> list[dict]:
+        """腾讯源日K线（备用源，2026-08-27 实测可靠）。qfqday 前复权。
+
+        腾讯 qfqday 每行 = [date, open, close, high, low, vol(手)]；无 amount。
+        """
+        self._throttle()
+        tx = to_tx_symbol(symbol)
+        url = (
+            "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+            f"?param={tx},day,{start_date},{end_date},640,qfq"
+        )
+        try:
+            resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+            resp.raise_for_status()
+            data = json.loads(resp.text)
+            k = (data.get("data") or {}).get(tx, {})
+            rows = k.get("qfqday") or k.get("day") or []
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("腾讯备用源日K失败 %s: %s", symbol, exc)
+            return []
+        records = []
+        prev_close = None
+        for r in rows:
+            try:
+                d = str(r[0])[:10]
+                o = float(r[1]); c = float(r[2]); h = float(r[3]); l = float(r[4])
+                v = float(r[5])  # 手（腾讯已是手）
+            except (IndexError, TypeError, ValueError):
+                continue
+            records.append({
+                "trade_date": d,
+                "open": o, "high": h, "low": l, "close": c,
+                "vol": v,  # 腾讯已是手
+                "amount": None,
+                "pre_close": prev_close,
+                "change": round(c - prev_close, 4) if prev_close is not None else None,
+                "pct_chg": round((c / prev_close - 1) * 100, 4) if prev_close else None,
+            })
+            prev_close = c
+        return records
+
+    def get_kline_daily(
+        self,
+        symbol: str,
+        start_date: str,
+        end_date: str | None = None,
+        adjust: str = "qfq",
+    ) -> list[dict]:
+        """单只股票日K线（前复权）。**多源容错**：主源新浪 → 失败/空切腾讯备用源。
+
+        根治断网时新浪单源导致 K 线缺失（进化数据链脆弱）。
+        """
+        if end_date is None:
+            end_date = dt.date.today().strftime("%Y%m%d")
+        # 主源：新浪
+        try:
+            recs = self._get_kline_daily_sina(symbol, start_date, end_date, adjust)
+            if recs:
+                return recs
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("新浪主源失败 %s，切腾讯备用源: %s", symbol, str(exc)[:80])
+        # 备用源：腾讯
+        recs = self._get_kline_daily_tx(symbol, start_date, end_date, adjust)
+        if recs:
+            logger.info("K线用腾讯备用源 %s: %d 条", symbol, len(recs))
+        else:
+            logger.warning("K线主源+备用源均失败: %s", symbol)
+        return recs
+
+    # ---------- 指数日线 ----------
+
+    @retry(max_tries=3)
+    def get_index_daily(self, sina_symbol: str, start_date: str, end_date: str | None = None) -> list[dict]:
+        """指数日线（新浪）。sina_symbol 如 sh000300。"""
+        self._throttle()
+        if end_date is None:
+            end_date = dt.date.today().strftime("%Y%m%d")
+        df = ak.stock_zh_index_daily(symbol=sina_symbol)
+        if df is None or df.empty:
+            return []
+        records = []
+        prev_close = None
+        for _, row in df.iterrows():
+            d = str(row["date"])[:10]
+            if not (start_date.replace("-", "") <= d.replace("-", "") <= end_date.replace("-", "")):
+                prev_close = float(row["close"])
+                continue
+            close = float(row["close"])
+            records.append(
+                {
+                    "trade_date": d,
+                    "open": float(row["open"]),
+                    "high": float(row["high"]),
+                    "low": float(row["low"]),
+                    "close": close,
+                    "vol": float(row["volume"]) / 100.0,
+                    "amount": None,
+                    "pre_close": prev_close,
+                    "change": round(close - prev_close, 4) if prev_close else None,
+                    "pct_chg": round((close / prev_close - 1) * 100, 4) if prev_close else None,
+                }
+            )
+            prev_close = close
+        return records
+
+    # ---------- 分钟线 ----------
+
+    @retry(max_tries=3)
+    def get_kline_minute(
+        self,
+        symbol: str,
+        freq: str = "5",
+        adjust: str = "qfq",
+    ) -> list[dict]:
+        """单只股票分钟线（新浪源，仅返回最近约 8 个交易日滚动窗口）。
+
+        freq: 1 / 5 / 15 / 30 / 60（分钟）
+        """
+        self._throttle()
+        df = ak.stock_zh_a_minute(
+            symbol=to_sina_symbol(symbol),
+            period=freq,
+            adjust=adjust,
+        )
+        if df is None or df.empty:
+            return []
+        records = []
+        for _, row in df.iterrows():
+            trade_time = str(row["day"])[:19]
+            records.append(
+                {
+                    "trade_time": trade_time,
+                    "open": float(row["open"]),
+                    "high": float(row["high"]),
+                    "low": float(row["low"]),
+                    "close": float(row["close"]),
+                    "vol": float(row["volume"]) / 100.0,  # 股 -> 手
+                    "amount": float(row["amount"]),
+                }
+            )
+        return records

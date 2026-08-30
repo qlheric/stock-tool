@@ -1,0 +1,1853 @@
+/** 后端 API 客户端与类型定义 */
+
+export interface IndexQuote {
+  code: string
+  name: string
+  close: number
+  change: number
+  pct_chg: number
+  open: number
+  high: number
+  low: number
+  volume: number
+  amount: number
+}
+
+export interface Breadth {
+  up: number
+  down: number
+  flat: number
+  limit_up: number
+  limit_down: number
+  suspended: number
+  activity: number
+  stat_time: string
+}
+
+export interface Temperature {
+  score: number
+  level: string
+  label: string
+  detail: {
+    index_score: number
+    breadth_score: number
+    limit_score: number
+    activity_score: number
+  }
+}
+
+export interface Overview {
+  indexes: IndexQuote[]
+  breadth: Breadth
+  temperature: Temperature
+  /** 今日是否交易日（非交易日主页显示"非交易日"而非过期行情，2026-08-29） */
+  is_trade_day?: boolean
+  /** 最近一个交易日（YYYY-MM-DD） */
+  trade_date?: string
+  /** 下一交易日（YYYY-MM-DD） */
+  next_trade_date?: string
+  ts: string
+}
+
+export interface MarketItem {
+  item_name: string
+  trade_date: string
+  close: number
+  pct_chg: number | null
+  change?: number | null
+  source?: string
+}
+
+export interface FuturesItem {
+  trade_date: string
+  close: number
+  basis: number
+  premium_rate: number
+  open_interest: number
+}
+
+export interface External {
+  market: Record<string, MarketItem>
+  futures: Record<string, FuturesItem>
+  ts?: string
+  source?: string
+  update_time?: string
+}
+
+export interface StockInfo {
+  ts_code: string
+  symbol: string
+  name: string
+  industry: string
+  market: string
+  list_date: string
+  pct_chg?: number | null
+  close?: number | null
+}
+
+export interface Kline {
+  trade_date: string
+  open: number
+  high: number
+  low: number
+  close: number
+  vol: number
+  amount: number
+  pct_chg: number | null
+}
+
+export interface IndicatorRow {
+  trade_date: string
+  ma5: number | null
+  ma10: number | null
+  ma20: number | null
+  ma60: number | null
+  ema12: number | null
+  ema26: number | null
+  boll_mid: number | null
+  boll_upper: number | null
+  boll_lower: number | null
+  macd_dif: number | null
+  macd_dea: number | null
+  macd: number | null
+  kdj_k: number | null
+  kdj_d: number | null
+  kdj_j: number | null
+  rsi6: number | null
+  rsi14: number | null
+  atr: number | null
+  vol_ratio: number | null
+  obv: number | null
+}
+
+export interface FundDeal {
+  trade_time: string
+  price: number
+  vol: number
+  amount: number
+  deal_type: string
+}
+
+export interface MarginRow {
+  trade_date: string
+  margin_balance: number
+  margin_buy: number
+  short_balance: number
+}
+
+export interface TrendPeriod {
+  state: string
+  strength: number
+  close?: number
+  ma20?: number | null
+}
+
+export interface TrendResonance {
+  label: string
+  level: number
+  desc: string
+}
+
+export interface Trend {
+  daily: TrendPeriod
+  weekly: TrendPeriod
+  monthly: TrendPeriod
+  resonance: TrendResonance
+}
+
+export interface StockAnalysis {
+  stock: StockInfo
+  klines: Kline[]
+  indicators: IndicatorRow[]
+  trend: Trend
+  fund: FundDeal[]
+  margin: MarginRow[]
+}
+
+export interface SearchResult {
+  ts_code: string
+  symbol: string
+  name: string
+  industry: string
+}
+
+export interface HorizonInfo {
+  key: string // short / short_mid / mid / mid_long / long
+  label: string // 短线 / 波段/中线 / 长线 ...
+  advice: string
+}
+
+export interface Strategy {
+  id: string
+  name: string
+  desc: string
+  conditions: string[]
+  horizon?: HorizonInfo
+}
+
+export interface ScreenerResult {
+  ts_code: string
+  symbol: string
+  name: string
+  industry: string
+  close: number
+  pct_chg: number
+  trade_date: string
+  hits: string[]
+  score: number
+  // 深度精选字段
+  refine_score?: number
+  signal_score?: number
+  direction?: string
+  confidence?: string
+  trend_label?: string
+  reasons?: string[]
+  board?: string
+  why_pick?: string[]
+}
+
+export interface ScreenerResp {
+  strategy: string
+  results: ScreenerResult[]
+  total: number
+  scanned: number
+  preliminary_count?: number
+  horizon?: HorizonInfo
+  ts: string
+}
+
+export interface IndustryInfo {
+  industry: string
+  count: number
+}
+
+export interface IndustryScreenerResp extends ScreenerResp {
+  industry: string
+}
+
+export interface DimSignal {
+  name: string
+  desc: string
+  points: number
+}
+
+export interface DimDetail {
+  dim: string
+  label: string
+  weight: number
+  score: number
+  signals: DimSignal[]
+}
+
+export interface SignalResult {
+  direction: 'buy' | 'sell' | 'hold'
+  score: number
+  raw_score: number
+  confidence: string
+  multiplier: number
+  dims: DimDetail[]
+  threshold: { buy: number; sell: number }
+}
+
+export interface PriceLevels {
+  entry: number[]
+  stop: number | null
+  targets: number[]
+  support: number | null
+  resistance: number | null
+  ratio: number | null
+}
+
+export interface SignalCard {
+  ts_code: string
+  symbol: string
+  name: string
+  trade_date: string
+  trend: Trend
+  signal: SignalResult
+  levels: PriceLevels
+  invalidate: string
+  ts: string
+}
+
+export interface AlertRule {
+  id: number
+  ts_code: string
+  symbol: string
+  name: string
+  cond_type: string
+  params: Record<string, unknown>
+  channels: string[]
+  cooldown_minutes: number
+  enabled: boolean
+  created_at: string
+  last_triggered_at: string
+}
+
+export interface AlertRecord {
+  id: number
+  rule_id: number
+  ts_code: string
+  content: string
+  triggered_at: string
+  status: string
+}
+
+export interface BacktestTrade {
+  buy_date: string
+  buy_price: number
+  sell_date: string
+  sell_price: number
+  pnl_pct: number
+  hold_days: number
+  reason: string
+}
+
+export interface BacktestStats {
+  total_return: number
+  annualized: number
+  trade_count: number
+  win_rate: number
+  avg_win: number
+  avg_loss: number
+  profit_factor: number
+  max_drawdown: number
+  sharpe: number
+  days: number
+  period: string
+}
+
+export interface BacktestResult {
+  ts_code: string
+  name: string
+  conditions: string[]
+  start: string
+  end: string
+  trades: BacktestTrade[]
+  stats: BacktestStats
+  equity_curve: [string, number][]
+}
+
+export interface ReportSignal {
+  symbol: string
+  name: string
+  ts_code: string
+  strategy: string
+  close: number
+  pct_chg: number
+  direction: string
+  score: number | null
+  trend: string
+  hits: string[]
+  // 精选字段
+  trend_label?: string
+  reasons?: string[]
+  refine_score?: number
+  // 进化权重（强化1.3 / 稳定1.0 / 观察0.8 / 淘汰0.3）
+  weight?: number
+}
+
+export interface ReportWatch {
+  symbol: string
+  name: string
+  ts_code: string
+  close: number
+  pct_chg: number
+  strategy: string
+  hits: string[]
+  reasons?: string[]
+  refine_score?: number
+  trend_label?: string
+  source?: string
+  source_label?: string
+  // 进化权重（强化1.3 / 稳定1.0 / 观察0.8 / 淘汰0.3）
+  weight?: number
+}
+
+export interface ReportStrategyStat {
+  id: string
+  name: string
+  traded: boolean
+  samples?: number
+  avg_win_rate?: number
+  avg_return?: number
+  avg_profit_factor?: number
+  avg_max_drawdown?: number
+  total_trades?: number
+  period_days?: number
+}
+
+export interface DailyReport {
+  date: string
+  generated_at: string
+  is_ready?: boolean // false = 收盘前未生成复盘
+  reason?: string
+  available_time?: string
+  market: Overview | null
+  signals: ReportSignal[]
+  watch: ReportWatch[]
+  strategy_stats: ReportStrategyStat[]
+  forecast?: OperationForecast | null
+}
+
+export interface EvolutionSkillItem {
+  environment: string
+  strategy_type: string
+  skill_name: string
+  description: string
+  sample_count: number
+  win_rate_3d: number | null
+  hit_rate_3d: number | null
+  avg_3d: number | null
+  status: string // 强化/稳定/观察/淘汰
+  weight: number
+  last_updated: string
+}
+
+export interface EvolutionDashboard {
+  skills: EvolutionSkillItem[]
+  total_records: number
+  filled_records: number
+  recent_dates: string[]
+  ts: string
+}
+
+// ---------------- 策略自我进化中枢（终极策略/权重/轮次） ----------------
+
+export interface MasterStrategyItem {
+  environment: string
+  board: string
+  strategy_type: string
+  strategy_name: string
+  sample_count: number
+  win_rate_1d: number | null
+  win_rate_3d: number | null
+  hit_rate_3d: number | null
+  avg_3d: number | null
+  avg_5d: number | null
+  status: string
+  weight: number
+  advice: string
+  last_updated: string
+}
+
+export interface MasterSkillWeight {
+  environment: string
+  strategy_type: string
+  strategy_name: string
+  weight: number
+  status: string
+  sample_count: number
+  win_rate_3d: number | null
+  updated_round: number
+  last_updated: string
+}
+
+export interface MasterRound {
+  round_no: number
+  trade_date: string
+  environment: string
+  total_records: number
+  filled_records: number
+  skill_stats: Record<string, number>
+  strategy_summary: Record<string, { name: string; n: number; win_rate_3d: number; hit_rate_3d: number; avg_3d: number }>
+  weight_changes: Record<string, { from: number; to: number; status: string }>
+  note: string
+  created_at: string
+}
+
+/** 进化中枢 · 胜率达标进度（3日胜率/达标率 vs 目标线） */
+export interface MasterGoalProgress {
+  samples: number
+  win_rate_3d: number | null
+  hit_rate_3d: number | null
+  target_win: number
+  target_hit: number
+  gap_win: number | null
+  gap_hit: number | null
+  status: string // 达标 / 接近达标 / 待提升
+}
+
+export interface MasterDashboard {
+  master_strategies: MasterStrategyItem[]
+  skill_weights: MasterSkillWeight[]
+  rounds: MasterRound[]
+  goal_progress?: MasterGoalProgress | null
+  ts: string
+}
+
+// ---------------- 操作预判（复盘核心） ----------------
+
+export interface OperationForecast {
+  generated_at: string
+  is_ready?: boolean
+  reason?: string
+  available_time?: string
+  market_guide: {    env: string
+    position_multiplier: number
+    position_advice: string
+    emotion_note: string
+    stock_type_advice: { type: string; advice: string }[]
+    summary: string
+  }
+  positions: OperationForecastPosition[]
+  candidates: BuildCandidate[]
+}
+
+export interface OperationForecastPosition {
+  symbol: string
+  name: string
+  source: string
+  close: number | null
+  buy_price: number | null
+  float_pnl_pct: number | null
+  stop: number | null
+  entry: number[] | null
+  operation: string
+  operation_level: string // danger / warn / info / good
+  horizon: HorizonInfo | null
+  signals: string[]
+  signal_score: number | null
+  direction: string
+  confidence: string
+  trend_label: string
+  trend_level: number
+  advice: string
+}
+
+export interface BuildCandidate {
+  source: string // 早盘宝 / 盘尾宝
+  data_date: string // 选股数据日期（区分当天锁定 vs 最近历史）
+  symbol: string
+  name: string
+  refine_score: number | null
+  board: string // 新浪行业
+  market: string // 主板/创业板/科创板/北交所
+  operation: string
+  operation_level: string
+  build_position: boolean
+  build_score: number | null // 建仓质量分（信号+共振+盈亏比+历史回测+维度共振）
+  horizon: HorizonInfo | null // 适配交易周期（短线/波段中线/长线）
+  backtest: {
+    win_rate: number | null
+    trade_count: number
+    profit_factor: number | null
+    max_drawdown: number | null
+    annualized: number | null
+    period: string
+  } | null
+  logic: string[]
+  advice: string
+  entry?: number[] | null
+  stop?: number | null
+}
+
+export interface NewsItem {
+  title: string
+  summary: string
+  source: string
+  publish_time: string
+  sentiment_label: string
+  sentiment_score: number
+}
+
+export interface FinancialItem {
+  report_date: string
+  eps: number | null
+  bps: number | null
+  roe: number | null
+  revenue_yoy: number | null
+  profit_yoy: number | null
+  gross_margin: number | null
+  debt_ratio: number | null
+}
+
+export interface StockAnalysis {
+  stock: StockInfo
+  klines: Kline[]
+  indicators: IndicatorRow[]
+  trend: Trend
+  fund: FundDeal[]
+  margin: MarginRow[]
+  news: NewsItem[]
+  financial: FinancialItem[]
+  valuation: Record<string, { trade_date: string; value: number }>
+  profit_effect?: ProfitEffect | null
+}
+
+export interface ProfitEffect {
+  score: number
+  ret_5d: number
+  ret_20d: number
+  up_ratio: number
+  is_20d_high: boolean
+  is_60d_high: boolean
+  label: string
+  reasons: string[]
+}
+
+export interface WatchItem {
+  id: number
+  ts_code: string
+  symbol: string
+  group_name: string
+  note: string
+  close: number | null
+  pct_chg: number | null
+  trade_date: string | null
+  name: string
+}
+
+// ---------------- 真实持仓（手动录入，主页持仓板块） ----------------
+
+export interface RealPosition {
+  id: number
+  ts_code: string
+  symbol: string
+  name: string
+  qty: number
+  avg_cost: number
+  cost_total: number
+  close: number | null
+  pct_chg: number | null
+  mv: number | null
+  float_pnl: number | null
+  float_pnl_pct: number | null
+  stop_price: number | null
+  note: string
+  updated_at: string
+}
+
+export interface RealTradeItem {
+  id: number
+  symbol: string
+  name: string
+  action: string // buy / sell
+  price: number
+  qty: number
+  amount: number
+  pnl: number | null
+  pnl_pct: number | null
+  trade_date: string
+  reason: string
+}
+
+export interface SimPositionItem {
+  id: number
+  ts_code: string
+  symbol: string
+  name: string
+  strategy: string
+  buy_date: string
+  buy_price: number
+  qty: number
+  status: string
+  stop_price: number | null
+  sell_date: string
+  sell_price: number | null
+  pnl_pct: number | null
+  current: number | null
+  float_pnl_pct: number | null
+}
+
+export interface SimSummary {
+  position_count: number
+  closed_count: number
+  total_mv: number
+  total_cost: number
+  total_pnl: number
+  total_pnl_pct: number
+}
+
+export interface SimData {
+  positions: SimPositionItem[]
+  summary: SimSummary
+}
+
+export interface SimTrade {
+  id: number
+  symbol: string
+  name: string
+  strategy: string
+  action: string
+  price: number
+  qty: number
+  trade_date: string
+  reason: string
+}
+
+export interface MorningItem {
+  symbol: string
+  name: string
+  price: number
+  pct_chg: number
+  score: number
+  reasons: string[]
+  suggestion: string
+  detail: Record<string, number | null>
+  why_pick?: string[]
+}
+
+export interface MorningOverall {
+  samples: number
+  win_1d?: number | null
+  win_3d?: number | null
+  win_5d?: number | null
+  avg_1d?: number | null
+  avg_3d?: number | null
+  avg_5d?: number | null
+}
+
+export interface MorningFactorStat {
+  name: string
+  key: string
+  samples: number
+  win_1d?: number | null
+  win_3d?: number | null
+  win_5d?: number | null
+  avg_3d?: number | null
+  exclusive_samples?: number
+  exclusive_win_3d?: number | null
+  exclusive_win_5d?: number | null
+  verdict?: string
+}
+
+export interface MorningSuggStat {
+  suggestion: string
+  samples: number
+  win_1d?: number | null
+  win_3d?: number | null
+  win_5d?: number | null
+}
+
+export interface MorningStats {
+  samples: number
+  overall: MorningOverall | null
+  by_factor: MorningFactorStat[]
+  by_suggestion: MorningSuggStat[]
+  monitor?: StrategyMonitor | null
+}
+
+export interface MorningDayItem {
+  symbol: string
+  name: string
+  close?: number | null
+  day_close?: number | null
+  day_pct?: number | null
+  suggestion: string
+}
+
+export interface MorningDayResult {
+  date: string
+  picked: number
+  closed: number
+  avg_pct?: number | null
+  win_count: number
+  win_rate?: number | null
+  best?: number | null
+  worst?: number | null
+  items: MorningDayItem[]
+}
+
+export interface MorningResult {
+  date: string
+  generated_at: string
+  is_trade_day?: boolean
+  status?: string // pending = 未到生成时间
+  available_time?: string
+  horizon?: HorizonInfo
+  scanned: number
+  qualified: number
+  results: MorningItem[]
+  suggestion_dist: Record<string, number>
+  stats?: MorningStats | null
+  emotion?: Emotion | null
+  gate?: MoneyGate | null
+}
+
+export interface TailItem {
+  symbol: string
+  ts_code: string
+  name: string
+  snap_score?: number
+  signal_score?: number
+  composite_score?: number
+  direction?: string
+  confidence?: string
+  trend_label?: string
+  reasons?: string[]
+  price?: number
+  pct_chg?: number
+  entry?: number[]
+  stop?: number | null
+  is_value_latent?: boolean
+  upside_reasons?: string[]
+}
+
+export interface TailScoreBand {
+  band: string
+  samples: number
+  win_1d?: number | null
+  win_3d?: number | null
+  win_5d?: number | null
+}
+
+export interface TailStats {
+  samples: number
+  win_1d?: number | null
+  win_3d?: number | null
+  win_5d?: number | null
+  avg_1d?: number | null
+  avg_3d?: number | null
+  avg_5d?: number | null
+  max_5d_avg?: number | null
+  avg_win_3d?: number | null
+  avg_loss_3d?: number | null
+  by_score: TailScoreBand[]
+  monitor?: StrategyMonitor | null
+}
+
+export interface StrategyMonitor {
+  status: string
+  recent_win?: number | null
+  overall_win?: number | null
+  recent_samples: number
+  note: string
+}
+
+export interface PositionAdvice {
+  position_pct: number
+  suggestion: string
+  method: string
+  emotion_note: string
+  max_loss_note: string
+}
+
+export interface MoneyGate {
+  gate: string
+  label: string
+  allow: boolean
+  advice: string
+  emotion_phase?: string
+  prev_limit_up_avg_pct?: number | null
+}
+
+export interface TailResult {
+  date: string
+  generated_at: string
+  is_trade_day?: boolean
+  status?: string
+  available_time?: string
+  horizon?: HorizonInfo
+  scanned: number
+  candidates?: number
+  threshold: number
+  results: TailItem[]
+  stats: TailStats | null
+  emotion?: Emotion | null
+  gate?: MoneyGate | null
+  position?: PositionAdvice | null
+}
+
+export interface EtfPump {
+  pump_level: string
+  pump_score: number
+  pump_reasons: string[]
+}
+
+export interface MicroDragonFin {
+  report_date?: string
+  roe?: number | null
+  gross_margin?: number | null
+  profit_yoy?: number | null
+  revenue_yoy?: number | null
+  debt_ratio?: number | null
+}
+
+export interface MicroDragonItem {
+  symbol: string
+  ts_code: string
+  name: string
+  industry: string
+  total_mv: number
+  score: number
+  margin_trend: string
+  reasons: string[]
+  fin?: MicroDragonFin
+  risk_points: string[]
+  verify_list: string[]
+}
+
+export interface MicroDragonResult {
+  date: string
+  generated_at: string
+  is_trade_day?: boolean
+  status?: string
+  available_time?: string
+  horizon?: HorizonInfo
+  scanned: number
+  mv_funnel: number
+  results: MicroDragonItem[]
+  stats?: DragonStats | null
+}
+
+export interface DragonStats {
+  samples: number
+  overall: {
+    samples: number
+    win_1d?: number | null
+    win_3d?: number | null
+    win_5d?: number | null
+    avg_3d?: number | null
+    avg_5d?: number | null
+  } | null
+  by_trend: {
+    trend: string
+    samples: number
+    win_1d?: number | null
+    win_3d?: number | null
+    win_5d?: number | null
+    avg_5d?: number | null
+  }[]
+}
+
+// ============ A杀反抽战法（观察池模式，独立进化） ============
+export interface ReboundItem {
+  symbol: string
+  ts_code: string
+  name: string
+  status?: string
+  added_date?: string
+  is_new?: boolean
+  close?: number
+  score?: number
+  peak_high?: number
+  cum10_max?: number
+  amount_ratio?: number
+  drawdown?: number
+  max_drawdown?: number
+  drop_days?: number
+  crash_count?: number
+  rsi?: number
+  volume_ratio?: number
+  pattern?: string
+  max_limit_days?: number
+  target_price?: number
+  stop_price?: number
+  trigger_count?: number
+  reasons?: string[] | Record<string, unknown>
+  trigger_date?: string
+  pct_1d?: number | null
+  pct_3d?: number | null
+  pct_5d?: number | null
+}
+
+export interface ReboundSkill {
+  band: string
+  rsi_bucket: string
+  vr_bucket: string
+  skill_name: string
+  description?: string
+  sample_count: number
+  win_3d?: number | null
+  win_5d?: number | null
+  avg_5d?: number | null
+  status: string
+  weight: number
+  last_updated?: string
+}
+
+export interface ReboundStats {
+  samples: number
+  overall: {
+    samples: number
+    win_1d?: number | null
+    win_3d?: number | null
+    win_5d?: number | null
+    avg_3d?: number | null
+    avg_5d?: number | null
+  } | null
+  by_band: {
+    band: string
+    samples: number
+    win_1d?: number | null
+    win_3d?: number | null
+    win_5d?: number | null
+    avg_5d?: number | null
+  }[]
+}
+
+export interface ReboundResult {
+  date: string
+  generated_at: string
+  is_trade_day?: boolean
+  status?: string
+  available_time?: string
+  horizon?: HorizonInfo
+  scanned: number
+  watch_pool: ReboundItem[]
+  today_triggers: ReboundItem[]
+  new_added: ReboundItem[]
+  skills?: ReboundSkill[] | null
+  stats?: ReboundStats | null
+}
+
+export interface EtfItem {
+  symbol: string
+  name: string
+  price?: number
+  nav?: number
+  pct_chg?: number
+  amount?: number
+  total_mv?: number
+  premium_rate?: number
+  turnover_rate?: number
+  ret_1m?: number
+  ret_3m?: number
+  ret_6m?: number
+  ret_1y?: number
+  fee_rate?: number
+  track_index?: string
+  score: number
+  reasons: string[]
+  type: string
+  category?: string
+  pump?: EtfPump
+}
+
+export interface EtfResult {
+  on_market?: EtfItem[]
+  off_market?: EtfItem[]
+}
+
+export interface EtfQualityBlock {
+  on_market?: EtfItem[]
+  off_market?: EtfItem[]
+}
+
+export interface EtfQualityResult {
+  broad?: EtfQualityBlock
+  industry?: EtfQualityBlock
+  strategy?: EtfQualityBlock
+  cross?: EtfQualityBlock
+  commodity?: EtfQualityBlock
+}
+
+export interface EtfCategory {
+  key: string
+  label: string
+  desc: string
+}
+
+interface ApiResp<T> {
+  code: number
+  msg: string
+  data: T | null
+}
+
+// 访问口令：从 localStorage 读；改用 Authorization 头传输（避免 token 明文进 URL，防局域网嗅探/access log 泄露）
+function authHeader(): Record<string, string> {
+  try {
+    const t = localStorage.getItem('stockpulse_token')
+    return t ? { Authorization: `Bearer ${t}` } : {}
+  } catch {
+    return {}
+  }
+}
+
+// 把技术性错误转换成用户可理解的友好提示
+function friendlyMsg(msg: string): string {
+  const m = msg || ''
+  if (/RemoteDisconnected|Connection aborted|ECONNREFUSED|连接失败|Connection reset|timeout|超时/i.test(m)) {
+    return '数据源暂时不可用（网络连接失败），请稍后重试'
+  }
+  if (/401|未授权/.test(m)) {
+    return '访问口令错误或已过期，请重新输入'
+  }
+  if (/404|未知指数|无数据/.test(m)) {
+    return '未找到相关数据，可能代码有误或数据尚未采集'
+  }
+  if (/报告生成失败/.test(m)) {
+    return '报告生成超时，请稍后重试（首次生成约需 1 分钟）'
+  }
+  if (/数据获取失败|获取失败/.test(m)) {
+    return '数据获取失败，请稍后重试'
+  }
+  return m
+}
+
+async function get<T>(path: string): Promise<T> {
+  const resp = await fetch(path, { headers: authHeader() })
+  const body = (await resp.json()) as ApiResp<T>
+  if (body.code !== 0 || body.data === null) {
+    throw new Error(friendlyMsg(body.msg || `请求失败: ${path}`))
+  }
+  return body.data
+}
+
+export const api = {
+  overview: () => get<Overview>('/api/v1/market/overview'),
+  external: () => get<External>('/api/v1/market/external'),
+  search: (q: string) => get<SearchResult[]>(`/api/v1/stock/search?q=${encodeURIComponent(q)}`),
+  analysis: (code: string) => get<StockAnalysis>(`/api/v1/stock/${code}/analysis`),
+  strategies: () => get<Strategy[]>('/api/v1/screener/strategies'),
+  runScreener: (body: { strategy_id?: string; conditions?: string[]; limit?: number }) =>
+    post<ScreenerResp>('/api/v1/screener/run', body),
+  screenerIndustries: () => get<IndustryInfo[]>('/api/v1/screener/industries'),
+  screenerIndustry: (industry: string, limit = 10) =>
+    get<IndustryScreenerResp>(`/api/v1/screener/industry?industry=${encodeURIComponent(industry)}&limit=${limit}`),
+  signal: (code: string) => get<SignalCard>(`/api/v1/signal/${code}`),
+  alertRules: () => get<AlertRule[]>('/api/v1/alerts/rules'),
+  createAlertRule: (body: unknown) => post<{ id: number }>('/api/v1/alerts/rules', body),
+  updateAlertRule: (id: number, body: unknown) => put<AlertRule>(`/api/v1/alerts/rules/${id}`, body),
+  deleteAlertRule: (id: number) => del(`/api/v1/alerts/rules/${id}`),
+  alertRecords: (limit = 50) => get<AlertRecord[]>(`/api/v1/alerts/records?limit=${limit}`),
+  scanAlerts: () => post<{ checked: number; triggered: number }>('/api/v1/alerts/scan', {}),
+  runBacktest: (body: {
+    code: string
+    conditions: string[]
+    start_date?: string
+    end_date?: string
+    stop_loss?: number
+    max_hold_days?: number
+  }) => post<BacktestResult>('/api/v1/backtest/run', body),
+  dailyReport: (date = '') => get<DailyReport>(`/api/v1/reports/daily${date ? `?date=${date}` : ''}`),
+  operationForecast: () => get<OperationForecast>('/api/v1/reports/forecast'),
+  // 策略自我进化
+  evolutionDashboard: () => get<EvolutionDashboard>('/api/v1/evolution/dashboard'),
+  evolutionMaster: () => get<MasterDashboard>('/api/v1/evolution/master'),
+  watchlist: () => get<WatchItem[]>('/api/v1/watchlist'),
+  addWatch: (ts_code: string, group_name = '默认') => post<{ id: number }>('/api/v1/watchlist', { ts_code, group_name }),
+  removeWatch: (id: number) => del(`/api/v1/watchlist/${id}`),
+  // 真实持仓（手动录入，主页持仓板块）
+  realPositions: () => get<RealPosition[]>('/api/v1/real-position/positions'),
+  realTrades: (limit = 50) => get<RealTradeItem[]>(`/api/v1/real-position/trades?limit=${limit}`),
+  realBuy: (body: { ts_code: string; price: number; qty: number; trade_date?: string; stop_price?: number | null; note?: string }) =>
+    post<{ id: number; symbol: string; name: string; qty: number; avg_cost: number }>('/api/v1/real-position/buy', body),
+  realSell: (body: { ts_code: string; price: number; qty: number; trade_date?: string; reason?: string }) =>
+    post<{ closed: boolean; symbol: string; name: string; pnl: number; pnl_pct: number; remain_qty: number }>('/api/v1/real-position/sell', body),
+  realSetStop: (id: number, stop_price: number | null) => post<{ id: number; stop_price: number | null }>(`/api/v1/real-position/${id}/stop`, { stop_price }),
+  realDelete: (id: number) => del(`/api/v1/real-position/${id}`),
+  simPositions: () => get<SimData>('/api/v1/sim/positions'),
+  simOpen: (code: string, strategy = 'manual') => post<{ id: number; price: number }>('/api/v1/sim/open', { code, strategy, stop_loss: 0.08 }),
+  simClose: (id: number) => post<{ id: number; price: number; pnl_pct: number }>(`/api/v1/sim/close/${id}`, { reason: '手动平仓' }),
+  simCheckStop: () => post<{ checked: number; closed: number }>('/api/v1/sim/check-stop', {}),
+  simTrades: (limit = 30) => get<SimTrade[]>(`/api/v1/sim/trades?limit=${limit}`),
+  morningScreen: (limit = 10, date = '') => get<MorningResult>(`/api/v1/morning/screen?limit=${limit}${date ? `&date=${date}` : ''}`),
+  morningDay: () => get<MorningDayResult>(`/api/v1/morning/day`),
+  morningStats: (days = 60) => get<MorningStats>(`/api/v1/morning/stats?days=${days}`),
+  etfScreen: (kind = 'all', limit = 10, category = '') =>
+    get<EtfResult>(`/api/v1/etf/screen?kind=${kind}&limit=${limit}&category=${category}`),
+  etfCategories: () => get<EtfCategory[]>('/api/v1/etf/categories'),
+  etfSearch: (q: string, limit = 20) => get<EtfResult>(`/api/v1/etf/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  etfQuality: (perCategory = 3) => get<EtfQualityResult>(`/api/v1/etf/quality?per_category=${perCategory}`),
+  indexKline: (code: string, days = 250, period = 'daily') =>
+    get<IndexKlineResult>(`/api/v1/index/${code}/kline?days=${days}&period=${period}`),
+  fundOverview: () => get<FundOverview>(`/api/v1/market/fund-overview`),
+  tailScreen: (limit = 10, threshold = 70, date = '') =>
+    get<TailResult>(`/api/v1/tail/screen?limit=${limit}&threshold=${threshold}${date ? `&date=${date}` : ''}`),
+  tailStats: (days = 30) => get<TailStats>(`/api/v1/tail/stats?days=${days}`),
+  microDragon: (limit = 10) => get<MicroDragonResult>(`/api/v1/microdragon/screen?limit=${limit}`),
+  reboundScreen: (limit = 10) => get<ReboundResult>(`/api/v1/rebound/screen?limit=${limit}`),
+  emotion: () => get<Emotion>(`/api/v1/emotion/today`),
+  marketNews: () => get<MarketNews>(`/api/v1/market/news`),
+  dailyBrief: () => get<DailyBrief>('/api/v1/market/daily-brief'),
+  realtimeQuotes: (symbols = '') => get<RealtimeQuotesData>(`/api/v1/market/realtime-quotes${symbols ? `?symbols=${encodeURIComponent(symbols)}` : ''}`),
+  riskDashboard: () => get<RiskDashboard>('/api/v1/risk/dashboard'),
+  riskCapital: () => get<CapitalEntry[]>('/api/v1/risk/capital'),
+  riskAddCapital: (body: { entry_date: string; entry_type: string; amount: number; note?: string }) =>
+    post<{ id: number }>('/api/v1/risk/capital', body),
+  riskSnapshot: (intraday = false) => post<{ trade_date: string; equity: number; daily_pnl_pct: number; drawdown_pct: number; warnings: string[] }>(`/api/v1/risk/snapshot?intraday=${intraday}`, {}),
+  riskIntradayStatus: () => get<IntradayStatus>('/api/v1/risk/intraday-status'),
+  riskPositionSignals: () => get<PositionSignalData>('/api/v1/risk/position-signals'),
+  riskDrawdown: (limit = 30) => get<DrawdownData>(`/api/v1/risk/drawdown?limit=${limit}`),
+  riskPlans: (status = '') => get<TradePlan[]>(`/api/v1/risk/plans${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  riskCreatePlan: (body: {
+    code: string
+    plan_date: string
+    buy_logic?: string
+    entry_price?: number | null
+    stop_price?: number | null
+    target_price?: number | null
+    position_pct?: number | null
+  }) => post<TradePlan>('/api/v1/risk/plans', body),
+  riskUpdatePlan: (id: number, body: Record<string, unknown>) => put<TradePlan>(`/api/v1/risk/plans/${id}`, body),
+  riskDeletePlan: (id: number) => del(`/api/v1/risk/plans/${id}`),
+  riskExecPlan: (id: number, exec_date: string, exec_price: number) =>
+    post<TradePlan>(`/api/v1/risk/plans/${id}/exec`, { exec_date, exec_price }),
+  riskClosePlan: (id: number, exit_date: string, exit_price: number, exit_reason: string) =>
+    post<TradePlan>(`/api/v1/risk/plans/${id}/close`, { exit_date, exit_price, exit_reason }),
+  riskAbandonPlan: (id: number, reason: string) => post<TradePlan>(`/api/v1/risk/plans/${id}/abandon`, { reason }),
+  riskPlanReview: (id: number) => get<TradePlan>(`/api/v1/risk/plans/${id}/review`),
+  riskConcentration: () => get<ConcentrationData>('/api/v1/risk/concentration'),
+  marketLhb: (days = 5) => get<LhbData>(`/api/v1/market-struct/lhb?days=${days}`),
+  marketLhbStats: (days = 60) => get<LhbStatsData>(`/api/v1/market-struct/lhb-stats?days=${days}`),
+  marketConcepts: () => get<ConceptsData>('/api/v1/market-struct/concepts'),
+  marketNorth: (days = 60) => get<NorthData>(`/api/v1/market-struct/north?days=${days}`),
+  marketLadder: () => get<LadderData>('/api/v1/market-struct/ladder'),
+  marketZtPools: (date = '') => get<ZtPoolsData>(`/api/v1/market-struct/zt-pools${date ? `?date=${date}` : ''}`),
+  marketThsHot: () => get<ThsHotData>('/api/v1/market-struct/ths-hot'),
+  trapFinance: (limit = 30) => get<TrapFinanceData>(`/api/v1/trap/finance?limit=${limit}`),
+  trapUnlock: (days = 30) => get<TrapUnlockData>(`/api/v1/trap/unlock?days=${days}`),
+  trapPledge: () => get<TrapPledgeData>('/api/v1/trap/pledge'),
+  knowledge: (category = '') => get<KnowledgeData>(`/api/v1/knowledge${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  journalList: (limit = 100, action = '', days = 90) => get<JournalData>(`/api/v1/journal?limit=${limit}${action ? `&action=${action}` : ''}&days=${days}`),
+  journalLossAttr: (days = 180) => get<LossAttribution>(`/api/v1/journal/loss-attribution?days=${days}`),
+  journalCreate: (body: Record<string, unknown>) => post<{ id: number }>('/api/v1/journal', body),
+  journalUpdate: (id: number, body: Record<string, unknown>) => put<{ id: number }>(`/api/v1/journal/${id}`, body),
+  journalDelete: (id: number) => del(`/api/v1/journal/${id}`),
+  stockCard: (symbol: string) => get<StockCardData>(`/api/v1/stock-card/${encodeURIComponent(symbol)}`),
+}
+
+// ---------------- P1 市场结构类型 ----------------
+
+export interface LhbStockRow {
+  symbol: string
+  name: string
+  trade_date: string
+  close: number | null
+  pct_chg: number | null
+  lhb_net: number
+  lhb_buy: number
+  lhb_sell: number
+  market_amount: number | null
+  net_ratio: number | null
+  amount_ratio: number | null
+  turnover_rate: number | null
+  float_mv: number | null
+  interpret: string
+  reasons: string[]
+}
+
+export interface LhbInstitutionRow {
+  symbol: string
+  name: string
+  trade_date: string
+  reason: string
+  close: number | null
+  pct_chg: number | null
+  jg_buy_count: number | null
+  jg_sell_count: number | null
+  jg_net: number | null
+}
+
+export interface LhbSeatRow {
+  seat_name: string
+  seat_code: string
+  trade_date: string
+  buy_count: number | null
+  sell_count: number | null
+  buy_amount: number | null
+  sell_amount: number | null
+  net_amount: number | null
+  stocks: string
+  youzi: string[]
+  youzi_style: string[]
+  youzi_premium: (string | null)[]
+}
+
+export interface LhbData {
+  days: number
+  trade_dates: string[]
+  stocks: LhbStockRow[]
+  institutions: LhbInstitutionRow[]
+  seats: LhbSeatRow[]
+  seat_disclaimer?: string
+}
+
+export interface LhbStatBucket {
+  samples: number
+  win_1d: number
+  avg_1d: number
+  win_5d: number
+  avg_5d: number
+}
+
+export interface LhbStatsData {
+  days: number
+  stats: {
+    overall: LhbStatBucket | null
+    net_buy: LhbStatBucket | null
+    net_sell: LhbStatBucket | null
+    institution: LhbStatBucket | null
+  }
+}
+
+export interface ConceptHeatRow {
+  concept_code: string
+  concept_name: string
+  trade_date: string
+  close: number
+  pct_chg: number
+  pct_5d: number | null
+  pct_20d: number | null
+}
+
+export interface ConceptEventRow {
+  event_date: string
+  concept_name: string
+  event: string
+  leader: string
+  member_count: number | null
+}
+
+export interface ConceptsData {
+  concept_count: number
+  heat_top: ConceptHeatRow[]
+  heat_bottom: ConceptHeatRow[]
+  events: ConceptEventRow[]
+}
+
+export interface NorthFlowRow {
+  trade_date: string
+  net_buy: number | null
+  buy_amount: number | null
+  sell_amount: number | null
+  cum_net: number | null
+  hold_mv: number | null
+  leader_name: string
+  leader_pct: number | null
+  idx_name: string
+  idx_pct: number | null
+}
+
+export interface NorthData {
+  series: NorthFlowRow[]
+  stats: {
+    latest: NorthFlowRow | null
+    sum_5d: number | null
+    sum_20d: number | null
+    cum_net: number | null
+    hold_mv: number | null
+  }
+  note: string
+}
+
+export interface LadderStock {
+  symbol: string
+  name: string
+  board: string
+  board_type?: string
+  reason?: string
+  break_times?: number | null
+  seal_rate?: number | null
+  first_seal?: string
+}
+
+export interface LadderTier {
+  height: number
+  count: number
+  stocks: LadderStock[]
+}
+
+export interface LadderData {
+  error?: string
+  trade_date?: string
+  source?: string
+  tiers?: LadderTier[]
+  stats?: {
+    limit_up_count: number
+    true_limit_up: number
+    max_height: number
+    first_board_count: number
+    zb_count?: number
+    break_rate?: number
+    dt_count?: number
+    promote_rate?: number | null
+    tier_promotion?: Record<string, { promoted: number; base: number; rate: number }>
+  }
+}
+
+export interface ZtPoolItem {
+  symbol: string
+  name: string
+  pct: number | null
+  limit_days: number
+  first_seal?: string
+  seal_fund?: number | null
+  break_times?: number | null
+  industry?: string
+  turnover?: number | null
+  reason?: string
+  board_type?: string
+  seal_rate?: number | null
+  high_days?: string
+}
+
+export interface ZbPoolItem {
+  symbol: string
+  name: string
+  pct: number | null
+  break_times?: number | null
+  amplitude?: number | null
+  industry?: string
+}
+
+export interface DtPoolItem {
+  symbol: string
+  name: string
+  pct: number | null
+  dt_days?: number | null
+  open_times?: number | null
+  industry?: string
+}
+
+export interface ZtPoolsData {
+  error?: string
+  trade_date?: string
+  zt?: ZtPoolItem[]
+  zb?: ZbPoolItem[]
+  dt?: DtPoolItem[]
+  sentiment?: { zt_count: number; zb_count: number; dt_count: number; break_rate: number; max_height: number; ladder: Record<string, number>; promote_rate: number | null }
+}
+
+export interface ThsHotItem {
+  symbol: string
+  name: string
+  pct: number | null
+  reason: string
+  turnover: number | null
+  amount: number | null
+  dde_net: number | null
+  market: string
+}
+
+export interface ThsHotData {
+  trade_date?: string
+  items: ThsHotItem[]
+}
+
+export interface TrapFinanceSignal {
+  id: string
+  name: string
+  evidence: string
+}
+
+export interface TrapFinanceItem {
+  symbol: string
+  name: string
+  risk_score: number
+  risk_level: string
+  signals: TrapFinanceSignal[]
+  latest_report: string
+}
+
+export interface TrapFinanceData {
+  total_scanned: number
+  risky: TrapFinanceItem[]
+  signal_stats: Record<string, number>
+}
+
+export interface TrapUnlockItem {
+  symbol: string
+  name: string
+  free_date: string
+  free_type: string
+  shares: number | null
+  able_shares: number | null
+  ratio: number | null
+  risk?: string
+}
+
+export interface TrapUnlockData {
+  total: number
+  high_count: number
+  mid_count: number
+  top: TrapUnlockItem[]
+}
+
+export interface TrapPledgeItem {
+  symbol: string
+  name: string
+  industry: string
+  pledge_ratio: number | null
+  pledge_mv: number | null
+  pledge_count: number | null
+  pct_1y: number | null
+  risk?: string
+}
+
+export interface TrapPledgeData {
+  total: number
+  high_count: number
+  mid_count: number
+  top: TrapPledgeItem[]
+  profile: { series: { trade_date: string; total_ratio: number | null; company_count: number | null }[]; latest: Record<string, unknown> | null }
+}
+
+// ---------------- P3 战法知识库 ----------------
+
+export interface KnowledgeItem {
+  id: number
+  key: string
+  name: string
+  category: string
+  env: string
+  trigger: string
+  entry: string
+  stop: string
+  exit: string
+  risk: string
+  source: string
+}
+
+export interface KnowledgeData {
+  items: KnowledgeItem[]
+  categories: string[]
+}
+
+// ---------------- P3 交易日记 / 个股速查卡 ----------------
+
+export interface JournalItem {
+  id: number
+  trade_date: string
+  symbol: string
+  name: string
+  action: string
+  price: number | null
+  qty: number | null
+  pnl_pct: number | null
+  logic: string
+  review: string
+  lesson: string
+  mood: number | null
+  created_at: string
+}
+
+export interface JournalStats {
+  total: number
+  win_count: number
+  loss_count: number
+  win_rate: number
+  avg_pnl: number
+  total_pnl: number
+  best: number
+  worst: number
+  max_loss_streak: number
+  current_streak: number
+}
+
+export interface JournalData {
+  items: JournalItem[]
+  stats: JournalStats
+}
+
+export interface LossAttribution {
+  total: number
+  loss_count: number
+  loss_pct: number
+  total_loss: number
+  avg_loss: number
+  by_action: Record<string, { count: number; avg: number }>
+  by_mood: Record<string, { count: number; avg: number }>
+  loss_size: { small: number; mid: number; big: number }
+  top_lessons: string[]
+}
+
+export interface StockCardData {
+  error?: string
+  basic?: { symbol: string; name: string; industry: string; market: string; list_date: string; total_share: number | null; float_share: number | null }
+  board?: string | null
+  quote?: { trade_date: string; close: number | null; pct_chg: number | null }
+  finance?: { report_date: string; roe: number | null; revenue_yoy: number | null; profit_yoy: number | null; gross_margin: number | null; debt_ratio: number | null }
+  risk?: { risk_score: number; risk_level: string; signals: { id: string; name: string; evidence: string }[]; latest_report: string }
+  valuation?: { pe_ttm: number | null; pb: number | null; trade_date: string }
+  unlock?: { free_date: string; ratio: number | null; risk: string }[]
+  pledge?: { pledge_ratio: number | null; pledge_mv: number | null; pledge_count: number | null; risk?: string }
+  lhb?: { times: number; net: number } | null
+  ths_reason?: string | null
+}
+
+// ---------------- P0 风控类型 ----------------
+
+export interface CapitalEntry {
+  id: number
+  entry_date: string
+  entry_type: string
+  amount: number
+  note: string
+}
+
+export interface RiskGoal {
+  target: number
+  progress: number
+  gap: number
+  reached: boolean
+}
+
+export interface IntradayStatus {
+  trade_date: string
+  base_equity: number | null
+  current_equity: number | null
+  day_pct: number
+  frozen: boolean
+  threshold: number
+}
+
+export interface PositionSignal {
+  symbol: string
+  name: string
+  signal_type: string
+  label: string
+  detail: string
+  level: string
+}
+
+export interface PositionSignalData {
+  signals: PositionSignal[]
+  checked: number
+  emotion_phase: string
+}
+
+export interface RiskDashboard {
+  year: number
+  base_capital: number
+  flows_ytd: number
+  realized_ytd: number
+  float_pnl: number
+  capital: number
+  equity: number
+  ytd_pct: number
+  goals: RiskGoal[]
+  path?: {
+    days_elapsed: number
+    days_total: number
+    days_remaining: number
+    progress_time_pct: number
+    targets: { target: number; required_monthly: number; gap: number }[]
+  }
+  monthly: { period: string; pnl: number }[]
+  weekly: { period: string; pnl: number }[]
+  open_count: number
+  days_elapsed: number
+  days_total: number
+}
+
+export interface EquitySnapRow {
+  trade_date: string
+  equity: number
+  daily_pnl_pct: number
+  peak_equity: number
+  drawdown_pct: number
+}
+
+export interface RiskAlertRow {
+  id: number
+  content: string
+  triggered_at: string
+}
+
+export interface DrawdownData {
+  latest: EquitySnapRow | null
+  series: EquitySnapRow[]
+  status: { daily_warn: boolean; drawdown_warn: boolean }
+  thresholds: { daily_loss: number; drawdown: number }
+  alerts: RiskAlertRow[]
+}
+
+export interface PlanVerdict {
+  exec_ok: boolean | null
+  stop_hit: boolean
+  target_hit: boolean
+  pnl_pct: number | null
+  discipline: string
+}
+
+export interface PlanOdds {
+  risk_reward: number | null
+  expectancy: number | null
+  win_rate: number
+  verdict: string
+}
+
+export interface TradePlan {
+  id: number
+  ts_code: string
+  symbol: string
+  name: string
+  plan_date: string
+  buy_logic: string
+  entry_price: number | null
+  stop_price: number | null
+  target_price: number | null
+  position_pct: number | null
+  status: string
+  exec_date: string
+  exec_price: number | null
+  exit_date: string
+  exit_price: number | null
+  exit_reason: string
+  result_pnl_pct: number | null
+  review: string
+  created_at: string
+  verdict?: PlanVerdict
+  odds?: PlanOdds
+}
+
+export interface RiskPosition {
+  id: number
+  ts_code: string
+  symbol: string
+  name: string
+  qty: number
+  buy_price: number
+  current: number | null
+  mv: number
+  float_pnl: number
+  float_pnl_pct: number
+  industry: string
+}
+
+export interface WeightWarn {
+  symbol?: string
+  name?: string
+  industry?: string
+  weight: number
+}
+
+export interface ConcentrationData {
+  total_mv: number
+  positions: RiskPosition[]
+  stock_warnings: WeightWarn[]
+  industry_warnings: WeightWarn[]
+  max_stock: WeightWarn | null
+  max_industry: WeightWarn | null
+}
+
+export interface IndexKlineResult {
+  info: { code: string; name: string; period?: string }
+  klines: Kline[]
+  indicators: IndicatorRow[]
+  ts: string
+}
+
+export interface FundStock {
+  symbol: string
+  name: string
+  net: number
+  pct_chg?: number
+}
+
+export interface FundIndustry {
+  industry: string
+  net: number
+  pct?: number
+}
+
+export interface MarketNewsItem {
+  symbol: string
+  name: string
+  title: string
+  sentiment_score: number
+  publish_time: string
+}
+
+/** 财经快讯条目（30 分钟实时刷新，板块标注） */
+export interface FlashNewsItem {
+  title: string
+  sector: string // 标注板块（顿号分隔）
+  direction: string // 利好/利空
+  score: number | null
+  important: boolean
+  publish_time: string
+  url: string
+}
+
+export interface MarketNews {
+  bullish: FlashNewsItem[]
+  bearish: FlashNewsItem[]
+  ts: string
+}
+
+export interface DailyBrief {
+  trade_date: string
+  data_date?: string // 数据日期（最近交易日；非交易日沿用）
+  is_trade_day?: boolean // 今天是否交易日
+  environment: { env: string; close: number; ma20: number; reason: string; position_multiplier: number } | null
+  emotion: { trade_date: string; score: number; phase: string; prev_limit_up_avg_pct: number | null } | null
+  money_effect: { trend_3d: number | null; trend_5d: number | null; improving: boolean | null; label: string } | null
+  temperature: { score: number | null; level: string | null; up: number | null; down: number | null } | null
+  position: { position_pct: number; suggestion: string } | null
+  directions: string[]
+  risks: string[]
+  conclusion: string
+}
+
+export interface RealtimeQuote {
+  symbol: string
+  key: string
+  name: string
+  close: number | null
+  pre_close: number | null
+  time: string
+  change: number | null
+  pct_chg: number | null
+}
+
+export interface RealtimeQuotesData {
+  quotes: RealtimeQuote[]
+  ts: string
+}
+
+export interface FundOverview {
+  total_main_inflow: number
+  inflow_count: number
+  outflow_count: number
+  top_inflow: FundStock[]
+  top_outflow: FundStock[]
+  industry_top_in: FundIndustry[]
+  industry_top_out: FundIndustry[]
+  ts: string
+}
+
+export interface Emotion {
+  trade_date: string
+  limit_up_count: number
+  limit_down_count: number
+  true_limit_up: number
+  max_height: number
+  prev_limit_up_count: number
+  prev_limit_up_avg_pct?: number | null
+  prev_limit_up_win_rate?: number | null
+  promotion_rate?: number | null
+  emotion_score: number
+  emotion_phase: string
+  label: string
+  activity?: number | null
+  up_count: number
+  down_count: number
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const resp = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(body),
+  })
+  const result = (await resp.json()) as ApiResp<T>
+  if (result.code !== 0 || result.data === null) {
+    throw new Error(friendlyMsg(result.msg || `请求失败: ${path}`))
+  }
+  return result.data
+}
+
+async function put<T>(path: string, body: unknown): Promise<T> {
+  const resp = await fetch(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(body),
+  })
+  const result = (await resp.json()) as ApiResp<T>
+  if (result.code !== 0 || result.data === null) {
+    throw new Error(friendlyMsg(result.msg || `请求失败: ${path}`))
+  }
+  return result.data
+}
+
+async function del(path: string): Promise<void> {
+  const resp = await fetch(path, { method: 'DELETE', headers: authHeader() })
+  const result = (await resp.json()) as ApiResp<null>
+  if (result.code !== 0) {
+    throw new Error(friendlyMsg(result.msg || `请求失败: ${path}`))
+  }
+}

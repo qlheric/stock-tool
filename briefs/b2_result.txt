@@ -1,0 +1,7 @@
+﻿老大，任务 B2 已完成。
+
+**创建的文件**：`backend/app/services/finance_risk_service.py`、`backend/tests/test_finance_risk.py`
+
+**detect_finance_risk 支持的 7 个信号 id**：`revenue_decline`、`gross_margin_decline`、`profit_decline`、`roe_decline`、`high_debt`、`cashflow_turn_negative`、`receivable_inventory_abnormal`
+
+**测试函数数**：6（全健康、营收下滑+高负债、5 信号封顶 100、字段全缺失、单期数据、空列表）

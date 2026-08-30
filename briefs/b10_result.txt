@@ -1,0 +1,20 @@
+﻿老大，任务 B10 已全部完成，严格遵守了"只改指定文件、禁 Bash、禁联网"的约束。
+
+## 完成情况
+
+**修改文件（2 个）**
+- `backend/app/services/risk_service.py`：新增纯函数 `plan_odds`，并在 `_plan_to_dict` 顶层加 `"odds"` 键、在 `get_plan_review` 的 `verdict` 中补 `"odds"` 键（保持原结构）。
+- `backend/tests/test_risk.py`：新增 `TestPlanOdds` 测试类。
+
+**`plan_odds` 返回键数：4 个**
+`risk_reward` / `expectancy` / `win_rate` / `verdict`
+
+**新增测试函数数：9 个**
+覆盖 rr=2.0 / rr=1.0 / rr=1.5 / stop>=entry / 全 None / 高胜率期望更高 / win_rate 钳制 0→0.01 / `_plan_to_dict` 含 odds / review verdict 含 odds。
+
+## 关键实现说明
+- 盈亏比 `rr = (target-entry)/(entry-stop)`，任一价缺失或 `risk<=0`、`reward<=0` 时 `rr=None`。
+- 期望值 `expectancy = win_rate*rr - (1-win_rate)`，用 R 为单位；胜率越界钳制到 `[0.01, 0.99]`。
+- verdict 三档：`rr>=2` → "赔率高可做"，`1.5<=rr<2` → "赔率一般"，`rr<1.5` 或 None → "赔率不足建议不做"；全 None 独立提示 "未设置止损/目标价"。
+
+未运行任何命令（按任务要求），未改动 `main.py` / `models/__init__.py`。
