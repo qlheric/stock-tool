@@ -11,9 +11,13 @@ class TestConstants:
 
 
 class TestNextKline:
-    """_next_kline 边界（需要 DB，构造临时数据，用专属测试代码避免与其他测试冲突）。"""
+    """_next_kline 边界（需要 DB，构造临时数据，用专属测试代码避免与其他测试冲突）。
 
-    CODE = "603999.SH"
+    注意：必须用生产库不存在的 ts_code（曾用 603999.SH 被新股入库撞车——8-29 股票列表
+    刷新新增该股真实 K 线后断言失败）。TEST00.SH 为专用合成代码。
+    """
+
+    CODE = "TEST00.SH"
 
     @pytest.fixture(autouse=True)
     def _cleanup(self):
