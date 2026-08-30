@@ -182,6 +182,18 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
         </div>
       )}
 
+      {/* 情绪闸门拦截（D8①：冰点/退潮不选股，空仓即最大止损） */}
+      {active?.status === 'emotion_blocked' && (
+        <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(255,107,107,.5)' }}>
+          <h3 className="panel-title">早盘宝 · {active.date} · 情绪闸门</h3>
+          <p className="muted" style={{ padding: 10 }}>
+            🛑 今日市场情绪「{active.emotion_phase || '退潮'}」（{active.emotion_score != null ? `${active.emotion_score} 分` : '数据缺失'}），
+            情绪闸门拦截选股——退潮/冰点期任何模式胜率 &lt;30%，空仓即最大止损。
+            等待情绪修复（涨停家数回升、炸板率下降、昨日涨停溢价转正）后再出手。
+          </p>
+        </div>
+      )}
+
       {/* 赚钱效应闸门（选股前必看） */}
       {active?.gate && (
         <div className="panel" style={{ marginBottom: 16 }}>

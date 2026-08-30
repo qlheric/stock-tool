@@ -610,10 +610,19 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
     except Exception as exc:  # noqa: BLE001
         logger.warning("情绪计算失败: %s", exc)
 
-    # 8. 仓位建议（凯利公式 + 情绪调节）
+    # 8. 仓位建议（凯利公式 + 情绪调节 + 波动率目标 D8③）
     position = None
     try:
         from app.services.position_service import suggest_position
+
+        # 市场 20 日已实现波动率（D8③：波动大 → 仓位自动收敛，亏钱轻仓）
+        market_vol = None
+        try:
+            from app.services.market_environment_service import get_market_environment
+
+            market_vol = get_market_environment().get("realized_vol")
+        except Exception as exc2:  # noqa: BLE001
+            logger.warning("市场波动率获取失败（跳过波动率目标）: %s", exc2)
 
         win_3d = stats.get("win_3d")
         position = suggest_position(
@@ -623,6 +632,7 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
             samples=stats.get("samples", 0),
             emotion_score=emotion.get("emotion_score") if emotion else None,
             emotion_phase=emotion.get("emotion_phase") if emotion else None,
+            market_vol=market_vol,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("仓位建议失败: %s", exc)

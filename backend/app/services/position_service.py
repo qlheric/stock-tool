@@ -46,6 +46,9 @@ def suggest_position(
     samples: int = 0,
     emotion_score: float | None = None,
     emotion_phase: str | None = None,
+    market_vol: float | None = None,
+    pct_chg: float | None = None,
+    limit_pct: float = 10.0,
 ) -> dict:
     """给出建议仓位（百分比）。
 
@@ -53,12 +56,16 @@ def suggest_position(
     - win_rate/avg_win/avg_loss：策略历史胜率与盈亏比（无数据则 None）
     - samples：样本数（决定置信度）
     - emotion_score/emotion_phase：市场情绪（用于仓位调节乘数）
+    - market_vol：市场 20 日已实现波动率%（D8③ 波动率目标乘数，波动大自动降仓）
+    - pct_chg / limit_pct：现价涨幅与涨跌停幅度（D8③ T+1 流动性约束：接近涨停买不进）
 
     逻辑：
     1. 无数据 → 默认保守仓位 15%
     2. 有数据 → 半凯利公式计算
     3. 情绪调节：高潮/回暖 ×1.2，震荡 ×1.0，退潮 ×0.5，冰点 ×0（空仓）
-    4. 上限：单票 ≤30%
+    4. 波动率目标：仓位 × min(1, 目标2%/实际波动)（波动大自动收敛，亏钱轻仓）
+    5. T+1 约束：接近涨停 → 提示可能买不进，仓位减半（保守）
+    6. 上限：单票 ≤30%
     """
     # 1. 基础仓位
     if win_rate is None or avg_win is None or avg_loss is None or samples < 5:
@@ -89,16 +96,31 @@ def suggest_position(
         emo_mult = 1.0
         emo_note = "情绪回暖，正常仓位"
 
-    position = base * emo_mult
+    # 3. 波动率目标乘数（D8③）：波动大 → 自动收敛（Moreira & Muir 2017；A股下行波动管理实证）
+    VOL_TARGET = 2.0  # 目标日波动 2%
+    vol_mult = 1.0
+    vol_note = ""
+    if market_vol is not None and market_vol > 0:
+        vol_mult = min(1.0, VOL_TARGET / max(market_vol, VOL_TARGET))
+        if vol_mult < 0.999:
+            vol_note = f"市场20日波动{market_vol:.1f}%高于目标{VOL_TARGET:.0f}%，仓位×{vol_mult:.2f}（波动率目标）"
 
-    # 3. 上限约束
+    position = base * emo_mult * vol_mult
+
+    # 4. T+1 流动性约束（D8③）：接近涨停买不进 → 提示 + 仓位减半（保守）
+    t1_note = ""
+    if pct_chg is not None and limit_pct and pct_chg >= limit_pct - 0.5:
+        t1_note = f"现价{pct_chg:+.1f}%接近涨停({limit_pct:.0f}%)，可能买不进（T+1流动性约束），仓位减半"
+        position *= 0.5
+
+    # 5. 上限约束
     if position > MAX_SINGLE_POSITION:
         position = MAX_SINGLE_POSITION
         emo_note += "（受单票30%上限约束）"
 
     position_pct = round(position * 100, 1)
 
-    # 4. 生成建议
+    # 6. 生成建议
     if position_pct <= 0:
         suggestion = "空仓"
     elif position_pct < 10:
@@ -115,5 +137,7 @@ def suggest_position(
         "suggestion": suggestion,
         "method": method,
         "emotion_note": emo_note,
+        "vol_note": vol_note,
+        "t1_note": t1_note,
         "max_loss_note": f"单笔最大亏损控制在本金的 {MAX_LOSS_PER_TRADE*100:.0f}%（1%铁律）",
     }

@@ -34,6 +34,7 @@ def judge_environment(closes: list[float], amounts: list[float] | None = None) -
             "volume_trend": None,
             "reason": "数据不足，无法判定市场环境",
             "position_multiplier": 0.8,
+            "realized_vol": None,
         }
 
     close_raw = float(closes[-1])
@@ -50,6 +51,18 @@ def judge_environment(closes: list[float], amounts: list[float] | None = None) -
 
     ma20 = round(ma20_now, 2)
     close = round(close_raw, 2)
+
+    # 20 日已实现波动率（日收益率总体标准差 %，D8③ 波动率目标仓位用：
+    # 波动大 → 仓位自动收敛，落实"亏钱轻仓"；Moreira & Muir 2017 波动率目标）
+    realized_vol = None
+    if len(closes) >= 21:
+        import statistics
+
+        rets = [
+            (closes[i] / closes[i - 1] - 1) * 100
+            for i in range(len(closes) - 20, len(closes))
+        ]
+        realized_vol = round(statistics.pstdev(rets), 2)
 
     # 量能趋势：近 5 日均量 / 近 20 日均量（amounts 缺失或有空值则 None）
     volume_trend = None
@@ -82,6 +95,7 @@ def judge_environment(closes: list[float], amounts: list[float] | None = None) -
         "volume_trend": volume_trend,
         "reason": reason,
         "position_multiplier": multiplier,
+        "realized_vol": realized_vol,
     }
 
 

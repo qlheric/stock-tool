@@ -90,6 +90,41 @@ def _save_locked_result(today: str, result: dict) -> None:
         logger.warning("早盘宝锁定结果落盘失败: %s", exc)
 
 
+def _emotion_gate(today: str) -> dict | None:
+    """情绪闸门（D8①，2026-08-30 投资理论落地）：冰点/退潮 → 返回拦截响应，正常 → None。
+
+    依据：游资共识"退潮期任何模式胜率<30%，唯一正确操作是空仓"（investment-theory-study 主题四，
+    claude 交叉验证：冰点=亏钱效应极致出清、退潮=赚转亏向冰点回归）。对齐"少亏>选股"：
+    情绪差的日子不出手就是最大的止损。闸门取最近可用情绪数据（9:26 生成时=昨日收盘情绪）。
+    异常时放行（记日志），不因情绪服务故障阻断选股。
+    """
+    try:
+        from app.services.emotion_service import calc_emotion
+
+        emo = calc_emotion()
+        phase = (emo or {}).get("emotion_phase") or ""
+        score = (emo or {}).get("emotion_score")
+        if phase in ("冰点", "退潮"):
+            return {
+                "date": today,
+                "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "is_trade_day": True,
+                "status": "emotion_blocked",
+                "emotion_phase": phase,
+                "emotion_score": score,
+                "reason": f"市场情绪{phase}（{score}分），空仓即最大止损。退潮/冰点期任何模式胜率<30%，今日不选股。",
+                "horizon": {"key": "short", "label": "短线", "advice": "情绪退潮/冰点期暂停竞价选股：空仓等待情绪修复（涨停家数回升、炸板率下降、昨日涨停溢价转正）。"},
+                "scanned": 0,
+                "qualified": 0,
+                "preliminary_count": 0,
+                "results": [],
+                "suggestion_dist": {},
+            }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("早盘宝情绪闸门读取失败（放行继续选股）: %s", exc)
+    return None
+
+
 def run_morning_screen(limit: int = TOP_N) -> dict:
     """运行早盘宝（盘前宝）：竞价初选 → 六维信号深度精选（≤10）。
 
@@ -160,6 +195,15 @@ def run_morning_screen(limit: int = TOP_N) -> dict:
             "results": [],
             "suggestion_dist": {},
         }
+
+    # 情绪闸门（D8①，2026-08-30 投资理论落地）：冰点/退潮 → 当日不选股（见 _emotion_gate）。
+    gate = _emotion_gate(today)
+    if gate is not None:
+        logger.info(
+            "早盘宝：情绪闸门拦截——%s（%s 分），今日不选股（宁缺毋滥）",
+            gate.get("emotion_phase"), gate.get("emotion_score"),
+        )
+        return gate
 
     spot = _fetch_spot()
     logger.info("早盘宝：采集 %d 只竞价快照", len(spot))
