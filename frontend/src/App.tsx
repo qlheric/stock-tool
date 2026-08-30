@@ -693,29 +693,35 @@ function MarketOverview({
       {/* 每日决策摘要（今日结论） */}
       {brief && (
         <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(212,175,55,.45)' }}>
-          <div className="panel-title-row">
-            <h3 className="panel-title">
-              今日结论 · {brief.data_date || brief.trade_date}
-              {brief.is_trade_day === false && (
-                <span className="muted" style={{ fontSize: 11, marginLeft: 8, fontWeight: 400 }}>
-                  （今日非交易日，沿用最近交易日数据）
-                </span>
+          {brief.is_trade_day === false ? (
+            <>
+              <div className="panel-title-row">
+                <h3 className="panel-title">今日结论 · 非交易日（周{weekdayName}）</h3>
+              </div>
+              <p className="brief-conclusion" style={{ color: 'var(--muted)' }}>
+                🏖️ 今日休市，无新结论。最近交易日 <b>{brief.data_date || brief.trade_date}</b> 的结论仅供复盘参考。
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="panel-title-row">
+                <h3 className="panel-title">今日结论 · {brief.data_date || brief.trade_date}</h3>
+                {brief.position && (
+                  <span className={`money-gate-label ${brief.position.position_pct >= 50 ? 'up' : brief.position.position_pct <= 20 ? 'down' : ''}`} style={{ fontSize: 14 }}>
+                    建议仓位 {brief.position.position_pct}% · {brief.position.suggestion}
+                  </span>
+                )}
+              </div>
+              <p className="brief-conclusion">{brief.conclusion}</p>
+              {brief.directions.length > 0 && (
+                <div className="ladder-chips" style={{ marginTop: 8 }}>
+                  {brief.directions.map((d) => <span key={d} className="ladder-chip base" style={{ cursor: 'default' }}>{d}</span>)}
+                </div>
               )}
-            </h3>
-            {brief.position && (
-              <span className={`money-gate-label ${brief.position.position_pct >= 50 ? 'up' : brief.position.position_pct <= 20 ? 'down' : ''}`} style={{ fontSize: 14 }}>
-                建议仓位 {brief.position.position_pct}% · {brief.position.suggestion}
-              </span>
-            )}
-          </div>
-          <p className="brief-conclusion">{brief.conclusion}</p>
-          {brief.directions.length > 0 && (
-            <div className="ladder-chips" style={{ marginTop: 8 }}>
-              {brief.directions.map((d) => <span key={d} className="ladder-chip base" style={{ cursor: 'default' }}>{d}</span>)}
-            </div>
-          )}
-          {brief.risks.length > 0 && (
-            <div className="strategy-monitor fail" style={{ marginTop: 10, marginBottom: 0 }}>⚠ {brief.risks.join('；')}</div>
+              {brief.risks.length > 0 && (
+                <div className="strategy-monitor fail" style={{ marginTop: 10, marginBottom: 0 }}>⚠ {brief.risks.join('；')}</div>
+              )}
+            </>
           )}
         </div>
       )}
