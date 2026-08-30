@@ -531,7 +531,7 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
             ts_code = resolve_ts_code(c.symbol)
             if ts_code is None:
                 continue
-            card = get_signal(ts_code)
+            card = get_signal(ts_code, horizon="short_mid")  # 尾盘宝=短线/波段 → 2×ATR 分档止损（D8④）
         except Exception as exc:  # noqa: BLE001
             logger.warning("盘尾宝融合 %s 失败: %s", c.symbol, exc)
             continue
@@ -589,7 +589,7 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
     try:
         from app.services.stop_loss_service import auto_create_stop_rules
 
-        auto_create_stop_rules(results, source="tail")
+        auto_create_stop_rules(results, source="tail", trail_type="chandelier")  # D8④ 吊灯移动止损
     except Exception as exc:  # noqa: BLE001
         logger.warning("止损规则创建失败: %s", exc)
     # 5. 回填历史结果（更新历史选股的 1/3/5 日涨跌幅）

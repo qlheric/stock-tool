@@ -43,6 +43,11 @@ class StrategyEvolution(Base):
     max_5d = Column(Float)  # 5 日内最高涨幅
     win_3d = Column(Integer, default=0)  # 3 日为正
     hit_3d = Column(Integer, default=0)  # 3 日 ≥3% 达标
+    # R-multiple 期望值评估（D8⑤，2026-08-30）：风险 = |入场-止损|/入场
+    entry_price = Column(Float)  # 入场参考价（选股时）
+    stop_price = Column(Float)   # 止损价（选股时）
+    risk_pct = Column(Float)     # 单笔风险%（(入场-止损)/入场×100）
+    r_1d = Column(Float)         # 1 日收益的 R 倍数（pct_1d/risk_pct，回填时算）
     created_at = Column(String(19), default="")
 
 

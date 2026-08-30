@@ -118,7 +118,20 @@ def _rule_to_dict(r: AlertRule) -> dict:
 # ---------------- 触发判定 ----------------
 
 def check_alerts() -> dict:
-    """扫描全部启用规则并判定触发。返回触发数量。"""
+    """扫描全部启用规则并判定触发。返回触发数量。
+
+    扫描前先做吊灯移动止损更新（D8④：HH(22)−3×ATR(22) 只上移不下移，
+    防坐电梯；更新失败不影响正常预警扫描）。
+    """
+    try:
+        from app.services.stop_loss_service import update_trailing_stops
+
+        n_up = update_trailing_stops()
+        if n_up:
+            logger.info("吊灯移动止损更新 %d 条", n_up)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("移动止损更新失败（跳过）: %s", exc)
+
     rules = list_rules(enabled_only=True)
     now = dt.datetime.now()
     triggered = 0

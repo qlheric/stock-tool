@@ -96,6 +96,7 @@ def record_daily_strategies() -> dict:
                         "trend_level": it.get("trend_level"),
                         "signal_score": it.get("signal_score"),
                         "factors": json.dumps({"morning_dims": dims}, ensure_ascii=False),
+                        **_risk_fields(it),
                     }
                 )
         except Exception as exc:  # noqa: BLE001
@@ -119,6 +120,7 @@ def record_daily_strategies() -> dict:
                         "trend_level": it.get("trend_level"),
                         "signal_score": it.get("signal_score"),
                         "factors": json.dumps({"tail_dims": dims}, ensure_ascii=False),
+                        **_risk_fields(it),
                     }
                 )
         except Exception as exc:  # noqa: BLE001
@@ -280,6 +282,9 @@ def record_daily_strategies() -> dict:
                     trend_level=rec.get("trend_level") or 0,
                     signal_score=rec.get("signal_score"),
                     factors=rec.get("factors") or json.dumps({}, ensure_ascii=False),
+                    entry_price=rec.get("entry_price"),
+                    stop_price=rec.get("stop_price"),
+                    risk_pct=rec.get("risk_pct"),
                     created_at=_now(),
                 )
             )
@@ -307,6 +312,28 @@ def _load_locked(name: str, today: str):
     except Exception:  # noqa: BLE001
         return {}
     return {}
+
+
+def _risk_fields(it: dict) -> dict:
+    """从选股条目提取 R-multiple 字段（D8⑤）：入场参考/止损/单笔风险%。
+
+    entry 为 [lo, hi] 列表时取下沿；止损必须低于入场且两者为正才有效。
+    """
+    out = {"entry_price": None, "stop_price": None, "risk_pct": None}
+    try:
+        entry = it.get("entry")
+        if isinstance(entry, (list, tuple)) and entry:
+            entry = entry[0]
+        stop = it.get("stop")
+        e = float(entry) if entry else None
+        s = float(stop) if stop else None
+        if e and s and 0 < s < e:
+            out["entry_price"] = round(e, 2)
+            out["stop_price"] = round(s, 2)
+            out["risk_pct"] = round((e - s) / e * 100, 2)
+    except (TypeError, ValueError):
+        pass
+    return out
 
 
 def _morning_dims(db, symbol: str, pick_date: str) -> dict:
@@ -435,6 +462,9 @@ def backfill_evolution() -> int:
             k5 = _next_kline(db, ts, ev.trade_date, 5)
             if k1 and k1.close:
                 ev.pct_1d = round((k1.close - sel_close) / sel_close * 100, 2)
+                # R 倍数（D8⑤）：1 日收益 / 单笔风险%（风险=入场与止损的距离）
+                if ev.pct_1d is not None and ev.risk_pct and ev.risk_pct > 0:
+                    ev.r_1d = round(ev.pct_1d / ev.risk_pct, 2)
             if k3 and k3.close:
                 ev.pct_3d = round((k3.close - sel_close) / sel_close * 100, 2)
                 ev.win_3d = 1 if ev.pct_3d > 0 else 0
@@ -499,8 +529,8 @@ def refine_skills() -> dict:
     try:
         updated = 0
 
-        def _eval_items(items: list[StrategyEvolution], stype: str) -> tuple[int, float, float, float] | None:
-            """按周期窗口评估，返回 (n, win_rate, hit_rate, avg3)；窗口未积累返回 None。"""
+        def _eval_items(items: list[StrategyEvolution], stype: str) -> tuple[int, float, float, float, list] | None:
+            """按周期窗口评估，返回 (n, win_rate, hit_rate, avg3, items_e)；窗口未积累返回 None。"""
             from app.services.trading_style import eval_window
 
             win_meta = eval_window(stype)
@@ -514,7 +544,23 @@ def refine_skills() -> dict:
             wins = sum(1 for x in items_e if (getattr(x, eval_field, None) or 0) > 0)
             hits = sum(1 for x in items_e if (getattr(x, hit_field, None) or 0) >= hit_thr)
             avg3 = sum((x.pct_3d or 0) for x in items_e) / n
-            return n, round(wins / n * 100, 1), round(hits / n * 100, 1), avg3
+            return n, round(wins / n * 100, 1), round(hits / n * 100, 1), avg3, items_e
+
+        def _expectancy(items_e: list[StrategyEvolution]) -> float | None:
+            """E(R) 期望值（D8⑤，2026-08-30）：胜率×平均盈利R − 败率×1R。
+
+            R-multiple（Van Tharp）：每笔结果以初始风险 1R 计。E(R)<0 = 负期望，
+            任何仓位管理都救不活——"胜率会骗人，期望R不会"。r_1d 样本≥5 才计算。
+            """
+            rs = [x.r_1d for x in items_e if getattr(x, "r_1d", None) is not None]
+            if len(rs) < 5:
+                return None
+            wins = [r for r in rs if r > 0]
+            losses = [abs(r) for r in rs if r <= 0] or [1.0]
+            win_rate = len(wins) / len(rs)
+            avg_win = sum(wins) / len(wins) if wins else 0.0
+            avg_loss = sum(losses) / len(losses)
+            return round(win_rate * avg_win - (1 - win_rate) * avg_loss, 3)
 
         def _write_skill(env: str, stype: str, skill_key: str, items: list[StrategyEvolution],
                          min_samples: int = 0) -> int:
@@ -524,7 +570,7 @@ def refine_skills() -> dict:
             ev = _eval_items(items, stype)
             if ev is None:
                 return 0
-            n, win_rate_3d, hit_rate, avg3 = ev
+            n, win_rate_3d, hit_rate, avg3, items_e = ev
             if n < min_samples:
                 return 0
             if stype in INDEPENDENT_TACTICS or (stype in INDEPENDENT_FUNCTIONS and skill_key == "all"):
@@ -541,10 +587,19 @@ def refine_skills() -> dict:
                     status, weight = "观察", 0.8
             else:
                 status, weight = "观察", 0.8
+            # E(R) 期望值评估（D8⑤，2026-08-30）：负期望强制降为观察——胜率会骗人、期望R不会。
+            # 只降不升（保守）：E(R)≥0.15 的强化判定等数据积累后按回测固化（宁缺毋滥）。
+            er_note = ""
+            er = _expectancy(items_e)
+            if er is not None:
+                er_note = f" / E(R)={er:+.2f}R"
+                if er < 0 and status in ("强化", "稳定"):
+                    status, weight = "观察", 0.8
+                    er_note += "（负期望，强制观察）"
             skill_name = f"{env}市 · {stype}" + (f" · {skill_key}" if skill_key != "all" else "")
             desc = (
                 f"环境={env}，策略={stype}，技能={skill_key}，样本 {n}："
-                f"3日胜率 {win_rate_3d}% / 达标率 {hit_rate}% / 均收益 {avg3:+.2f}%"
+                f"3日胜率 {win_rate_3d}% / 达标率 {hit_rate}% / 均收益 {avg3:+.2f}%{er_note}"
             )
             exist = (
                 db.query(EvolutionSkill)

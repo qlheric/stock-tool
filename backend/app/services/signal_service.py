@@ -21,8 +21,11 @@ from app.signals.trend import analyze_trends
 logger = get_logger("signal_service", "calc")
 
 
-def get_signal(ts_code: str, market_temp: float | None = None) -> dict | None:
-    """生成个股信号卡片。返回 None 表示股票不存在或无数据。"""
+def get_signal(ts_code: str, market_temp: float | None = None, horizon: str | None = None) -> dict | None:
+    """生成个股信号卡片。返回 None 表示股票不存在或无数据。
+
+    horizon: 持仓周期（short/short_mid/mid/mid_long/long）→ 止损 ATR 倍数分档（D8④）。
+    """
     db = SessionLocal()
     try:
         stock = db.execute(select(StockBasic).where(StockBasic.ts_code == ts_code)).scalar_one_or_none()
@@ -201,7 +204,7 @@ def get_signal(ts_code: str, market_temp: float | None = None) -> dict | None:
         fused = fuse(dims, market_temp=market_temp)
 
         # ---- 参考价位 ----
-        levels = calc_price_levels(klines, latest_ind)
+        levels = calc_price_levels(klines, latest_ind, horizon=horizon or "mid")
 
         # ---- 失效条件 ----
         invalidate = _build_invalidate(klines, levels)

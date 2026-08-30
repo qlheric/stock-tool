@@ -9,10 +9,17 @@
 from __future__ import annotations
 
 
-def calc_price_levels(klines: list, indicator: dict) -> dict:
-    """计算参考价位。klines: 日K列表（升序），indicator: 最新指标行。"""
+def calc_price_levels(klines: list, indicator: dict, horizon: str = "mid") -> dict:
+    """计算参考价位。klines: 日K列表（升序），indicator: 最新指标行。
+
+    horizon: 持仓周期（short/short_mid/mid/mid_long/long），决定止损 ATR 倍数分档
+    （D8④，2026-08-30 投资理论落地：短线 1.5×/波段 2×/长线 3×，止损宽度匹配周期，
+    避免正常波动洗损）；20 日波动率 >5% 时自动放宽一档（波动异常放大时不被洗出）。
+    """
+    import statistics
+
     if len(klines) < 25:
-        return {"entry": [], "stop": None, "targets": [], "support": None, "resistance": None, "ratio": None}
+        return {"entry": [], "stop": None, "targets": [], "support": None, "resistance": None, "ratio": None, "atr_mult": None}
 
     closes = [k.close for k in klines if k.close is not None]
     highs = [k.high for k in klines if k.high is not None]
@@ -57,9 +64,18 @@ def calc_price_levels(klines: list, indicator: dict) -> dict:
         entry_lo, entry_hi = entry_hi, entry_lo
     entry = [round(entry_lo, 2), round(entry_hi, 2)]
 
-    # 止损：买入下沿 - 2×ATR（确保低于买入下沿）
+    # 止损：买入下沿 - N×ATR（N 按周期分档；20日波动>5% 自动放宽一档，防正常波动洗损）
     atr = indicator.atr if indicator and indicator.atr else (recent_high - recent_low) * 0.05
-    stop = round(entry_lo - 2 * atr, 2)
+    atr_mult = {"short": 1.5, "short_mid": 2.0, "mid": 2.0, "mid_long": 2.5, "long": 3.0}.get(horizon, 2.0)
+    if len(closes) >= 21:
+        rets = [
+            (closes[i] / closes[i - 1] - 1) * 100
+            for i in range(len(closes) - 20, len(closes))
+        ]
+        vol20 = statistics.pstdev(rets)
+        if vol20 > 5.0:
+            atr_mult = min(atr_mult + 0.5, 3.5)  # 高波动放宽一档，上限 3.5×
+    stop = round(entry_lo - atr_mult * atr, 2)
 
     # 目标：确保高于买入上沿
     t1 = round(resistance, 2)
@@ -81,4 +97,5 @@ def calc_price_levels(klines: list, indicator: dict) -> dict:
         "support": round(support, 2),
         "resistance": round(resistance, 2),
         "ratio": ratio,
+        "atr_mult": atr_mult,
     }

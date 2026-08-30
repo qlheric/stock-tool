@@ -64,6 +64,7 @@
 | 8-27 进化正常完成（K线补全后 round2，morning稳定） | `evolutions/2026-08-27-evol-complete.md` |
 | b19 两级架构启动执行记录（Phase0-4+双核+D6③ 上线） | `evolutions/2026-08-28-two-level-launch.md` |
 | 8-29 遗留工作执行（D7 watchdog活性/D3 industry权重/D6① tail_dim/Phase4门槛/Phase5隔离回归） | `evolutions/2026-08-29-d7-d3-d6-leftover.md` |
+| 8-30 D8 投资理论落地（情绪闸门/波动率仓位/止损分档+吊灯/E(R)期望值进化） | `evolutions/2026-08-30-d8-theory-batch.md` |
 
 ### 排期 / 待办
 
