@@ -31,8 +31,10 @@ def chandelier_stop(klines: list) -> float | None:
     """
     if not klines or len(klines) < 23:
         return None
-    highs = [k.high for k in klines[-22:]]
-    hh = max(h for h in highs if h is not None)
+    highs = [k.high for k in klines[-22:] if k.high is not None]
+    if not highs:
+        return None  # Claude 审查 #2：high 全 None 时 max() 会抛 ValueError，须兜底
+    hh = max(highs)
     trs = []
     for i in range(len(klines) - 22, len(klines)):
         h = klines[i].high

@@ -58,6 +58,9 @@ def suggest_position(
     - emotion_score/emotion_phase：市场情绪（用于仓位调节乘数）
     - market_vol：市场 20 日已实现波动率%（D8③ 波动率目标乘数，波动大自动降仓）
     - pct_chg / limit_pct：现价涨幅与涨跌停幅度（D8③ T+1 流动性约束：接近涨停买不进）
+      说明（Claude 审查 #1 处置，2026-08-30）：当前调用方 tail_service 的候选快照
+      已有 MAX_PCT=8.5 上限过滤（tail_service.py），天然排除接近涨停的标的，故未传
+      pct_chg；该参数保留供未来打板/微龙类调用方（无 8.5% 过滤的场景）接入使用。
 
     逻辑：
     1. 无数据 → 默认保守仓位 15%
@@ -114,9 +117,10 @@ def suggest_position(
         position *= 0.5
 
     # 5. 上限约束
+    cap_note = ""
     if position > MAX_SINGLE_POSITION:
         position = MAX_SINGLE_POSITION
-        emo_note += "（受单票30%上限约束）"
+        cap_note = "受单票30%上限约束"  # Claude 审查 #5：文案不挂情绪备注（语义错位）
 
     position_pct = round(position * 100, 1)
 
@@ -139,5 +143,6 @@ def suggest_position(
         "emotion_note": emo_note,
         "vol_note": vol_note,
         "t1_note": t1_note,
+        "cap_note": cap_note,
         "max_loss_note": f"单笔最大亏损控制在本金的 {MAX_LOSS_PER_TRADE*100:.0f}%（1%铁律）",
     }
