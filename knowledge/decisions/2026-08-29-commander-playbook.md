@@ -39,12 +39,18 @@ related: [memory-design, evolution-philosophy]
 - 服务部署：删 logs/scheduler_alive.txt → watchdog 60 秒内自动重启（D7 自愈通道，注意 30 分钟冷却：重启前先查 watchdog_stall_restart.txt 时间）
 - 测试：make_test_db_20260829.py 制隔离库 → DATABASE_URL 指向测试库跑 pytest（绝不碰生产库）
 - 数据修复：见 stock-tool-recovery 技能
+- **git 版本控制（2026-08-29 建立，仓库根=stock-tool/）**：
+  - 铁律：**每批改动前先 git status 确认干净 → 改完测试通过 → commit（信息写清改了什么+验证结果）→ 再部署**；重大里程碑打 tag（如 v0.2.0-beta2-20260829）
+  - 提交信息格式：`<type>: <简述>`（feat/fix/refactor/docs/chore），正文写验证结果（如"342 测试全过"）
+  - 回滚：代码改坏 → `git checkout -- <文件>` 或 `git revert <commit>`；想回看历史 → `git log --oneline` / `git diff <commit>`；整个目录回退 → `git reset --hard <commit>`
+  - 排除规则见 .gitignore（data/backups/logs/venv/node_modules/dist/.env 不入库）；**数据库回滚靠每日 03:30 的 db 备份，代码回滚靠 git，两者合起来=完整恢复**
 
 ## 二、发令者操作约定（用户 2026-08-26 确认 + 8-29 强化）
 1. 主动发起：遇到新问题/新功能先调研再实现，不等待指令。
 2. 本机工具直接用：子代理/claude/Guide Dog/搜索，哪个合适用哪个。
 3. 需要外部资源（GitHub 库/因子库/理论资料）自行获取。
 4. **学习闭环**：持续学习投资理财炒股理论 → 沉淀 knowledge/decisions → 映射到进化策略（因子/条件/维度/仓位）→ 全量回归后上线。周末（非交易日）= 最佳学习窗口。
+5. **改前留痕**：任何改动前保证 git 基线干净，出问题随时 `git diff` 看清改动、`git checkout` 秒级复原。
 
 ## 三、学习闭环机制（2026-08-29 启动）
 - **输入**：web_search/x_search 研报与论文、A股情绪周期/游资生态资料、行为金融经典理论（凯利公式/处置效应/动量因子等）
