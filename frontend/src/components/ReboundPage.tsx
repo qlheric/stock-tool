@@ -72,7 +72,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 非交易日提示 */}
       {result?.is_trade_day === false && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">A杀反抽 · {result.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             📅 今日非交易日（周末/节假日），不产生新数据。观察池保留，下一交易日继续跟踪。
@@ -82,7 +82,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 未到生成时间提示 */}
       {result?.status === 'pending' && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">A杀反抽 · {result.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             ⏰ 今日为交易日，但扫描数据尚未就绪（{result.available_time || '9:25'} 前快照为上一交易日数据）。观察池保留，请在 {result.available_time || '9:25'} 后刷新查看最新时机。
@@ -93,7 +93,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
       {result && !loading && (
         <>
           {/* 战法逻辑说明 */}
-          <div className="panel dragon-method" style={{ marginBottom: 16 }}>
+          <div className="panel dragon-method panel-spaced">
             <h3 className="panel-title">⚡ 战法逻辑 · 观察池模式</h3>
             <div className="dragon-steps">
               <span>① 主升认证：近60日连板≥8板或10日涨幅≥150%（含涨停池佐证）</span>
@@ -108,7 +108,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
           </div>
 
           {/* 概览 */}
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">今日扫描 · {result.date} {result.generated_at.slice(11, 19)}</h3>
             <div className="bt-stats">
               <div className="bt-stat">
@@ -128,7 +128,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
           {/* 今日可布局 */}
           {triggers.length > 0 && (
-            <div className="panel" style={{ marginBottom: 16, borderColor: '#7dffb0' }}>
+            <div className="panel panel-spaced" style={{ borderColor: 'var(--down)' }}>
               <h3 className="panel-title">🟢 今日可布局（{triggers.length}）—— 买点已触发</h3>
               <div className="dragon-list">
                 {triggers.map((d, idx) => (
@@ -140,7 +140,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
           {/* 新入池 */}
           {newAdded.length > 0 && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">✨ 新入池（{newAdded.length}）—— 今日新满足主升认证</h3>
               <div className="dragon-list">
                 {newAdded.slice(0, 5).map((d, idx) => (
@@ -151,7 +151,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
           )}
 
           {/* 观察池（等待中） */}
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">
               观察池 · 等待时机（{displayPool.length}）
               {watchPool.length > 0 && (
@@ -173,7 +173,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
           {/* 独立进化：时机优化 */}
           {result.skills && result.skills.length > 0 && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">🧬 独立进化 · 布局时机优化（选股认证策略不变）</h3>
               <div className="screener-table">
                 <div className="srow thead">
@@ -209,7 +209,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
 
           {/* 胜率统计 */}
           {result.stats && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">反抽胜率验证（近 120 日，持续积累中）</h3>
               {result.stats.samples === 0 ? (
                 <p className="muted">暂无回填样本 —— 每次"可布局"自动记录，之后统计真实反抽胜率。</p>

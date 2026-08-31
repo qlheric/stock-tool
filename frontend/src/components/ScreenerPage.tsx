@@ -307,7 +307,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
           {result.results.length > showCount && (
             <button
               className="run-btn"
-              style={{ width: '100%', marginTop: 12, padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-glow)' }}
+              style={{ width: '100%', marginTop: 12, padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
               onClick={() => setShowCount((c) => c + 20)}
             >
               加载更多（已显示 {Math.min(showCount, result.results.length)} / {result.results.length}）

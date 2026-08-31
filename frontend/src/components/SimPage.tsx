@@ -107,7 +107,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
 
       {/* 组合摘要 */}
       {s && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">组合概览</h3>
           <div className="bt-stats">
             <div className="bt-stat">
@@ -133,7 +133,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
       )}
 
       {/* 开仓 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="add-row">
           <input
             value={openCode}
@@ -147,7 +147,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
       </div>
 
       {/* 持仓 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">持仓（{livePositions.length}）</h3>
         <div className="screener-table">
           <div className="srow thead">
@@ -183,7 +183,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
 
       {/* 已平仓 */}
       {data && data.positions.filter((p) => p.status === 'closed').length > 0 && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">已平仓</h3>
           <div className="screener-table">
             <div className="srow thead">

@@ -92,7 +92,7 @@ function DashboardTab() {
       {error && <div className="error-banner">⚠ {error}</div>}
 
       {/* 资金设置 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">资金账本（收益率基准）</h3>
         <div className="form-grid">
           <label>
@@ -302,7 +302,7 @@ function DrawdownTab() {
     <>
       {error && <div className="error-banner">⚠ {error}</div>}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">回撤状态</h3>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -610,7 +610,7 @@ function PlansTab({ onPick }: { onPick: (code: string) => void }) {
     <>
       {error && <div className="error-banner">⚠ {error}</div>}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">新建交易计划（买入前先写清：为什么买 / 止损 / 止盈 / 仓位）</h3>
         <div className="form-grid">
           <label>
@@ -706,7 +706,7 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
     <>
       {error && <div className="error-banner">⚠ {error}</div>}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">集中度状态（阈值：单票&gt;30% · 单行业&gt;50%）</h3>
         <div className="bt-stats">
           <div className="bt-stat">
@@ -828,7 +828,7 @@ export default function RiskPage({ onBack, onPick }: { onBack: () => void; onPic
         </div>
       </header>
 
-      <div className="cat-tabs" style={{ marginBottom: 16 }}>
+      <div className="cat-tabs mb-4">
         {tabs.map(([k, label]) => (
           <button key={k} className={`cat-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
             {label}

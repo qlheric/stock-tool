@@ -199,7 +199,7 @@ export default function AlertPage({ onBack }: { onBack: () => void }) {
       )}
 
       {/* 规则列表 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">预警规则（{rules.length}）</h3>
         {rules.length === 0 && <p className="muted">暂无规则，点击右上角"新建规则"创建</p>}
         <div className="alert-rules">

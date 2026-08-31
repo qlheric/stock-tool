@@ -74,7 +74,7 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
 
       {/* 上榜后胜率（回测统计） */}
       {stats && stats.stats.overall && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">上榜后胜率（近 {stats.days} 日回测）</h3>
             <span className="risk-note" style={{ margin: 0 }}>基于东财"上榜后1/5日涨跌幅"字段</span>
@@ -100,7 +100,7 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
         </div>
       )}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">上榜日期 {data.trade_dates.length > 0 ? data.trade_dates.join(' · ') : '（近5日无数据）'}</h3>
           <span className="muted" style={{ fontSize: 12 }}>数据源：东财龙虎榜</span>
@@ -325,7 +325,7 @@ function NorthTab() {
         <div className="loading"><div className="loader" /></div>
       ) : (
         <>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">北向资金（沪深股通）</h3>
             <div className="bt-stats">
               <div className="bt-stat">
@@ -422,7 +422,7 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
         <>
           {/* 情绪速算卡 */}
           {s && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <div className="panel-title-row">
                 <h3 className="panel-title">涨停情绪速算 · {data.trade_date || '--'}</h3>
               </div>
@@ -575,7 +575,7 @@ function LadderTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="panel"><p className="muted">暂无 K 线数据，无法计算连板梯队。</p></div>
       ) : (
         <>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <div className="panel-title-row">
               <h3 className="panel-title">连板梯队 · {data.trade_date}</h3>
               <span className="muted" style={{ fontSize: 12 }}>
@@ -678,7 +678,7 @@ export default function MarketStructPage({ onBack, onPick }: { onBack: () => voi
         </div>
       </header>
 
-      <div className="cat-tabs" style={{ marginBottom: 16 }}>
+      <div className="cat-tabs mb-4">
         {tabs.map(([k, label]) => (
           <button key={k} className={`cat-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
             {label}

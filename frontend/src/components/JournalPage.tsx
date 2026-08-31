@@ -143,7 +143,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
 
       {/* 统计 */}
       {s && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">近 90 天统计</h3>
           <div className="bt-stats">
             <div className="bt-stat"><span className="bt-label">记录笔数</span><span className="bt-value">{s.total}</span></div>
@@ -161,7 +161,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
 
       {/* 亏损归因 */}
       {attr && attr.loss_count > 0 && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">亏损归因（近 180 天 · {attr.loss_count} 笔亏损 / {fmt(attr.loss_pct, 0)}%）</h3>
           <div className="risk-grid">
             <div>
@@ -210,7 +210,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
       )}
 
       {/* 新建 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">记一笔</h3>
         <div className="form-grid">
           <label>日期<input value={form.trade_date} onChange={(e) => setForm({ ...form, trade_date: e.target.value })} /></label>
@@ -255,7 +255,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
           {data.items.length > showCount && (
             <button
               className="run-btn"
-              style={{ width: '100%', padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-glow)' }}
+              style={{ width: '100%', padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
               onClick={() => setShowCount((c) => c + 30)}
             >
               加载更多（已显示 {Math.min(showCount, data.items.length)} / {data.items.length}）

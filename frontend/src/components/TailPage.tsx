@@ -141,7 +141,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
   )
 
   const renderHistoryBar = (
-    <div className="panel" style={{ marginBottom: 16, padding: '10px 14px' }}>
+    <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
       <div className="history-bar">
         <span className="muted" style={{ fontSize: 13 }}>📜 历史盘尾宝</span>
         <input type="date" value={pickDate} onChange={(e) => setPickDate(e.target.value)} />
@@ -201,7 +201,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
       {/* 非交易日提示 */}
       {active?.is_trade_day === false && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">盘尾宝 · {active.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日 14:30 自动生成并推送。
@@ -211,7 +211,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
       {/* 未到生成时间提示 */}
       {active?.status === 'pending' && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">盘尾宝 · {active.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             ⏰ 今日为交易日，但未到尾盘选股时间（{active.available_time || '14:30'}）——盘中数据不代表尾盘结论，不生成"今日"选股。请在 {active.available_time || '14:30'} 后刷新查看（14:30 自动生成并推送）。
@@ -223,7 +223,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
         <>
           {/* 胜率统计（验证选股能力） */}
           {active.stats && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">历史胜率验证（近 30 日）</h3>
               {active.stats.samples === 0 ? (
                 <p className="muted">暂无足够历史样本，运行数日后自动统计。</p>
@@ -278,7 +278,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
           {/* 仓位建议（凯利公式 + 情绪调节） */}
           {active.position && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">仓位建议</h3>
               <div className="position-main">
                 <span className={`position-pct ${active.position.position_pct >= 20 ? 'up' : active.position.position_pct <= 0 ? 'down' : 'flat'}`}>
@@ -296,7 +296,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
           {/* 赚钱效应闸门（选股前必看） */}
           {active.gate && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">赚钱效应闸门</h3>
               <div className={`money-gate money-gate-${active.gate.gate}`}>
                 <span className="money-gate-dot" />
@@ -309,7 +309,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
           )}
 
           {/* 今日扫描概览 */}
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">
               今日综合选股 · {active.date} {active.generated_at.slice(11, 19)}
             </h3>

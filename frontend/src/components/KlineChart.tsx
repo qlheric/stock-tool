@@ -65,8 +65,8 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
       timeScale: { borderColor: 'rgba(90,120,160,0.2)', timeVisible: false },
       crosshair: {
         mode: 0,
-        vertLine: { color: '#4da3ff', width: 1, style: 3 },
-        horzLine: { color: '#4da3ff', width: 1, style: 3 },
+        vertLine: { color: '#6ba8e8', width: 1, style: 3 },
+        horzLine: { color: '#6ba8e8', width: 1, style: 3 },
       },
       height: 460,
     })
@@ -76,12 +76,12 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
 
     // ---- 主图：蜡烛 + 叠加指标 ----
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: '#ff4d5e',
-      downColor: '#26d07c',
-      borderUpColor: '#ff4d5e',
-      borderDownColor: '#26d07c',
-      wickUpColor: '#ff4d5e',
-      wickDownColor: '#26d07c',
+      upColor: '#e85d6e',
+      downColor: '#2dd4a0',
+      borderUpColor: '#e85d6e',
+      borderDownColor: '#2dd4a0',
+      wickUpColor: '#e85d6e',
+      wickDownColor: '#2dd4a0',
     })
     candleSeries.setData(
       klines.map((k) => ({
@@ -108,13 +108,13 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
     }
 
     if (main === 'ma') {
-      addLine('ma5', '#f59e0b')
-      addLine('ma10', '#e879f9')
-      addLine('ma20', '#4da3ff')
-      addLine('ma60', '#b197fc')
+      addLine('ma5', '#e8a84d')
+      addLine('ma10', '#c9a962')
+      addLine('ma20', '#6ba8e8')
+      addLine('ma60', '#c9a962')
     } else if (main === 'ema') {
-      addLine('ema12', '#f59e0b')
-      addLine('ema26', '#4da3ff')
+      addLine('ema12', '#e8a84d')
+      addLine('ema26', '#6ba8e8')
     } else if (main === 'boll') {
       addLine('boll_upper', 'rgba(150,170,200,0.4)', 1)
       addLine('boll_mid', 'rgba(150,170,200,0.55)', 1)
@@ -142,12 +142,12 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
         .map((k) => {
           const v = idx.get(k.trade_date)?.macd
           if (typeof v !== 'number' || Number.isNaN(v)) return null
-          return { time: toTs(k.trade_date), value: v, color: v >= 0 ? '#ff4d5e' : '#26d07c' }
+          return { time: toTs(k.trade_date), value: v, color: v >= 0 ? '#e85d6e' : '#2dd4a0' }
         })
         .filter((d) => d !== null) as HistogramData[]
       h.setData(histData)
-      const dif = line('#f59e0b')
-      const dea = line('#4da3ff')
+      const dif = line('#e8a84d')
+      const dea = line('#6ba8e8')
       dif.setData(
         klines
           .map((k) => {
@@ -165,9 +165,9 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
           .filter((d) => d !== null) as LineData[],
       )
     } else if (sub === 'kdj') {
-      const k = line('#f59e0b')
-      const d = line('#4da3ff')
-      const j = line('#b197fc')
+      const k = line('#e8a84d')
+      const d = line('#6ba8e8')
+      const j = line('#c9a962')
       k.setData(
         klines
           .map((x) => {
@@ -193,8 +193,8 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
           .filter((d) => d !== null) as LineData[],
       )
     } else if (sub === 'rsi') {
-      const r6 = line('#f59e0b')
-      const r14 = line('#4da3ff')
+      const r6 = line('#e8a84d')
+      const r14 = line('#6ba8e8')
       r6.setData(
         klines
           .map((x) => {

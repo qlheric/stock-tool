@@ -213,7 +213,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
 
       {/* 优质罗列：搜索协助板块（非搜索模式显示，按板块聚合非炒作优质ETF） */}
       {!searchMode && quality && (
-        <div className="panel quality-panel" style={{ marginBottom: 16 }}>
+        <div className="panel quality-panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">✨ 优质 ETF 罗列（已甄别炒作）</h3>
             <span className="muted" style={{ fontSize: 11 }}>各板块非炒作优质标的 · 点击板块 Tab 查看详情</span>
@@ -261,7 +261,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
               </div>
             )}
           </div>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <div className="screener-mode">
               <button className={`chart-tab ${kind === 'all' ? 'active' : ''}`} onClick={() => setKind('all')}>全部</button>
               <button className={`chart-tab ${kind === 'on' ? 'active' : ''}`} onClick={() => setKind('on')}>场内 ETF</button>
@@ -293,7 +293,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
           ) : (
             <>
               {(kind === 'all' || kind === 'on') && (
-                <div className="panel" style={{ marginBottom: 16 }}>
+                <div className="panel panel-spaced">
                   <h3 className="panel-title">场内 ETF（{onList.length}）</h3>
                   <div className="etf-list">
                     {onList.map((e) => <EtfRow key={e.symbol} item={e} livePct={rt[stripPrefix(e.symbol)]?.pct_chg} />)}

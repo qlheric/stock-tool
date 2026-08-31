@@ -49,7 +49,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
 
       {/* 非交易日提示 */}
       {result?.is_trade_day === false && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">微龙战法 · {result.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日自动扫描。
@@ -59,7 +59,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
 
       {/* 未到生成时间提示 */}
       {result?.status === 'pending' && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">微龙战法 · {result.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             ⏰ 今日为交易日，但扫描数据尚未就绪（{result.available_time || '9:25'} 前快照为上一交易日数据）。请在 {result.available_time || '9:25'} 后刷新查看。
@@ -70,7 +70,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
       {result && !loading && (
         <>
           {/* 方法论说明 */}
-          <div className="panel dragon-method" style={{ marginBottom: 16 }}>
+          <div className="panel dragon-method panel-spaced">
             <h3 className="panel-title">🐉 战法逻辑</h3>
             <div className="dragon-steps">
               <span>① BOM 拆解锁瓶颈环节</span>
@@ -85,7 +85,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
           </div>
 
           {/* 概览 */}
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">今日扫描 · {result.date} {result.generated_at.slice(11, 19)}</h3>
             <div className="bt-stats">
               <div className="bt-stat">
@@ -105,7 +105,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
 
           {/* 胜率验证（按财务拐点分组） */}
           {result.stats && (
-            <div className="panel" style={{ marginBottom: 16 }}>
+            <div className="panel panel-spaced">
               <h3 className="panel-title">胜率验证（近 90 日，持续积累中）</h3>
               {result.stats.samples === 0 ? (
                 <p className="muted">暂无回填样本 —— 每日选股自动记录，之后自动统计真实胜率。</p>

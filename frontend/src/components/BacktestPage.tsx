@@ -68,7 +68,7 @@ export default function BacktestPage({ onBack }: { onBack: () => void }) {
       {error && <div className="error-banner">⚠ {error}</div>}
 
       {/* 参数区 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">回测参数</h3>
         <div className="form-grid">
           <label>
@@ -116,7 +116,7 @@ export default function BacktestPage({ onBack }: { onBack: () => void }) {
       {/* 结果 */}
       {result && (
         <>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">
               {result.name} · {result.stats.period}
             </h3>

@@ -63,7 +63,7 @@ export default function WatchPage({ onBack, onPick }: { onBack: () => void; onPi
 
       {error && <div className="error-banner">⚠ {error}</div>}
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="add-row">
           <input
             value={addCode}

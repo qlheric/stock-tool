@@ -90,7 +90,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
   )
 
   const renderHistoryBar = (
-    <div className="panel" style={{ marginBottom: 16, padding: '10px 14px' }}>
+    <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
       <div className="history-bar">
         <span className="muted" style={{ fontSize: 13 }}>📜 历史早盘宝</span>
         <input type="date" value={pickDate} onChange={(e) => setPickDate(e.target.value)} />
@@ -151,7 +151,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 非交易日提示 */}
       {active?.is_trade_day === false && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日 9:26 自动生成并推送。
@@ -161,7 +161,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 集合竞价未开始提示 */}
       {active?.status === 'pending' && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             ⏰ 今日为交易日，但集合竞价尚未开始（{active.available_time || '9:25'} 前无有效竞价数据）——
@@ -172,7 +172,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 错过竞价窗口提示（宁缺毋滥：竞价数据不可回放，不补生成） */}
       {active?.status === 'missed' && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
           <p className="muted" style={{ padding: 10 }}>
             🚫 今日错过竞价生成窗口（{active.available_time || '09:25-09:45'}）——当日服务未在窗口期运行
@@ -184,7 +184,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 情绪闸门拦截（D8①：冰点/退潮不选股，空仓即最大止损） */}
       {active?.status === 'emotion_blocked' && (
-        <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(255,107,107,.5)' }}>
+        <div className="panel panel-spaced" style={{ borderColor: 'rgba(255,107,107,.5)' }}>
           <h3 className="panel-title">早盘宝 · {active.date} · 情绪闸门</h3>
           <p className="muted" style={{ padding: 10 }}>
             🛑 今日市场情绪「{active.emotion_phase || '退潮'}」（{active.emotion_score != null ? `${active.emotion_score} 分` : '数据缺失'}），
@@ -196,7 +196,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 赚钱效应闸门（选股前必看） */}
       {active?.gate && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">赚钱效应闸门</h3>
           <div className={`money-gate money-gate-${active.gate.gate}`}>
             <span className="money-gate-dot" />
@@ -210,7 +210,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 概览 */}
       {active && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">
             今日扫描 · {active.date} {active.generated_at.slice(11, 19)}
           </h3>
@@ -242,7 +242,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 当日收盘表现（15:00 自动统计；历史视图不显示） */}
       {day && !isHistory && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">当日收盘表现 · {day.date}</h3>
           {day.closed === 0 ? (
             <p className="muted">
@@ -304,7 +304,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 胜率验证（保留高胜率能力，清理低胜率能力） */}
       {active?.stats && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">胜率验证（近 60 日，持续积累中）</h3>
           {active.stats.samples === 0 ? (
             <p className="muted">暂无回填样本 —— 每日选股自动记录，之后自动统计真实胜率。</p>

@@ -42,7 +42,7 @@ export default function KnowledgePage({ onBack }: { onBack: () => void }) {
       {error && <div className="error-banner">⚠ {error}</div>}
 
       {data && (
-        <div className="cat-tabs" style={{ marginBottom: 16 }}>
+        <div className="cat-tabs mb-4">
           <button key="all" className={`cat-tab ${cat === 'all' ? 'active' : ''}`} onClick={() => setCat('all')}>全部</button>
           {data.categories.map((c) => (
             <button key={c} className={`cat-tab ${cat === c ? 'active' : ''}`} onClick={() => setCat(c)}>{c}</button>
@@ -58,7 +58,7 @@ export default function KnowledgePage({ onBack }: { onBack: () => void }) {
         data.items.map((k) => (
           <div className="panel" key={k.key} style={{ marginBottom: 14 }}>
             <div className="plan-head">
-              <span className="stock-name" style={{ fontSize: 17 }}>{k.name}</span>
+              <span className="stock-name" style={{ fontSize: 16 }}>{k.name}</span>
               <span className={`plan-badge ${catColor(k.category)}`}>{k.category}</span>
               {k.source && <span className="muted" style={{ fontSize: 11 }}>{k.source}</span>}
             </div>

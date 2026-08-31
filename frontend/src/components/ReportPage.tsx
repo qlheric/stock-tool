@@ -135,7 +135,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
   )
 
   const renderHistoryBar = (
-    <div className="panel" style={{ marginBottom: 16, padding: '10px 14px' }}>
+    <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
       <div className="history-bar">
         <span className="muted" style={{ fontSize: 13 }}>📜 历史复盘</span>
         <input
@@ -232,7 +232,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
 
       {/* ============ 操作预判（复盘核心：信号 → 操作，收盘后生成；历史视图有内嵌 forecast 才显示） ============ */}
       {activeForecast && activeForecast.is_ready !== false && (
-        <div className="panel forecast-panel" style={{ marginBottom: 16 }}>
+        <div className="panel forecast-panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">🎯 操作预判 · 信号出现时该做什么</h3>
             <span className="muted" style={{ fontSize: 11 }}>
@@ -388,7 +388,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
 
       {/* 市场概览 */}
       {m && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">市场概览</h3>
           <div className="bt-stats">
             <div className="bt-stat">
@@ -427,7 +427,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
 
       {/* 早盘宝胜率（能力验证） */}
       {(morningStats || morningDay) && (
-        <div className="panel" style={{ marginBottom: 16 }}>
+        <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝胜率验证</h3>
           {morningDay && morningDay.closed > 0 && (
             <div className="bt-stats" style={{ marginBottom: 10 }}>
@@ -487,7 +487,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
       )}
 
       {/* 今日信号 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">今日信号（{signals.length}）</h3>
         {signals.length === 0 && <p className="muted">今日无突出信号（市场环境偏弱）</p>}
         <div className="screener-table">
@@ -517,7 +517,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
       </div>
 
       {/* 明日关注（多源组合：趋势/反转/动能） */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">明日关注（{watch.length}）</h3>
           <button className="mini-btn" onClick={onTail}>盘尾宝 →</button>

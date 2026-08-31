@@ -77,7 +77,7 @@ export default function StockCardPage({ onBack }: { onBack: () => void }) {
         </div>
       </header>
 
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <div className="add-row">
           <input
             value={code}

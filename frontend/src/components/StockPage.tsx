@@ -207,7 +207,7 @@ export default function StockPage({ code, onBack }: { code: string; onBack: () =
         </div>
       </div>
 
-      {msg && <div className="error-banner" style={{ borderColor: 'rgba(125,255,176,0.4)', color: '#7dffb0' }}>{msg}</div>}
+      {msg && <div className="error-banner" style={{ borderColor: 'rgba(125,255,176,0.4)', color: 'var(--down)' }}>{msg}</div>}
 
       {error && <div className="error-banner">⚠ {error}</div>}
 
@@ -288,7 +288,7 @@ export default function StockPage({ code, onBack }: { code: string; onBack: () =
       </div>
 
       {/* 估值 + 财务 */}
-      <div className="panel" style={{ marginBottom: 16 }}>
+      <div className="panel panel-spaced">
         <h3 className="panel-title">估值与财务</h3>
         <div className="val-fin-grid">
           <div className="val-cell">

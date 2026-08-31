@@ -114,7 +114,7 @@ function UnlockTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="loading"><div className="loader" /></div>
       ) : (
         <>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">未来 30 天解禁概况</h3>
             <div className="bt-stats">
               <div className="bt-stat">
@@ -189,7 +189,7 @@ function PledgeTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="loading"><div className="loader" /></div>
       ) : (
         <>
-          <div className="panel" style={{ marginBottom: 16 }}>
+          <div className="panel panel-spaced">
             <h3 className="panel-title">市场质押概况</h3>
             <div className="bt-stats">
               <div className="bt-stat">
@@ -260,7 +260,7 @@ export default function TrapPage({ onBack, onPick }: { onBack: () => void; onPic
         </div>
       </header>
 
-      <div className="cat-tabs" style={{ marginBottom: 16 }}>
+      <div className="cat-tabs mb-4">
         {tabs.map(([k, label]) => (
           <button key={k} className={`cat-tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
             {label}

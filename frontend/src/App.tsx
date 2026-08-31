@@ -138,7 +138,7 @@ function EmotionPanel({ emotion }: { emotion: Emotion }) {
     : emotion.emotion_phase === '退潮' ? 'emotion-cold'
     : 'emotion-flat'
   return (
-    <div className="panel emotion-panel" style={{ marginBottom: 16 }}>
+    <div className="panel emotion-panel panel-spaced">
       <div className="panel-title-row">
         <h3 className="panel-title">市场情绪周期</h3>
         <span className={`emotion-phase ${phaseCls}`}>{emotion.emotion_phase}</span>
@@ -692,7 +692,7 @@ function MarketOverview({
 
       {/* 每日决策摘要（今日结论） */}
       {brief && (
-        <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(212,175,55,.45)' }}>
+        <div className="panel panel-spaced" style={{ borderColor: 'rgba(212,175,55,.45)' }}>
           {brief.is_trade_day === false ? (
             <>
               <div className="panel-title-row">
@@ -950,7 +950,7 @@ function MarketOverview({
                     })
                   ) : <span className="muted">今日无入选</span>}
                   {morningTop.gate && (
-                    <div className="feature-gate" style={{ color: morningTop.gate.gate === 'red' ? '#ff6b6b' : morningTop.gate.gate === 'green' ? '#7dffb0' : '#ffd98a' }}>
+                    <div className="feature-gate" style={{ color: morningTop.gate.gate === 'red' ? 'var(--up)' : morningTop.gate.gate === 'green' ? 'var(--down)' : '#ffd98a' }}>
                       {morningTop.gate.label}
                     </div>
                   )}
