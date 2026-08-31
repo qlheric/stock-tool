@@ -388,9 +388,9 @@ body {
 }
 
 .index-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-1px);
   border-color: var(--card-border-hover);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), 0 0 20px rgba(212, 175, 55, 0.12);
+  box-shadow: var(--shadow-glow-gold);
 }
 
 .index-name {
@@ -902,9 +902,9 @@ body {
 }
 
 .strategy-card:hover {
-  border-color: rgba(212, 175, 55, 0.5);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 16px rgba(212, 175, 55, 0.1);
+  border-color: var(--card-border-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glow-gold);
 }
 
 .strategy-card.active {
@@ -1260,11 +1260,13 @@ body {
   border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 12px 14px;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .candidate-card:hover {
-  border-color: var(--accent);
+  border-color: var(--card-border-hover);
+  box-shadow: var(--shadow-glow-gold);
+  transform: translateY(-1px);
 }
 
 .candidate-build {
@@ -1840,6 +1842,22 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 关键数字入场：淡入上移（fade-up），同组统计块 50ms 依次（stagger） */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.bt-value,
+.morning-score,
+.emotion-gauge-score {
+  animation: fade-up 0.4s var(--ease-out) both;
+}
+.bt-stats .bt-stat:nth-child(2) .bt-value { animation-delay: 50ms; }
+.bt-stats .bt-stat:nth-child(3) .bt-value { animation-delay: 100ms; }
+.bt-stats .bt-stat:nth-child(4) .bt-value { animation-delay: 150ms; }
+.bt-stats .bt-stat:nth-child(5) .bt-value { animation-delay: 200ms; }
+.bt-stats .bt-stat:nth-child(6) .bt-value { animation-delay: 250ms; }
+
 /* ---------- 早盘宝 ---------- */
 .morning-list {
   display: flex;
@@ -1863,7 +1881,7 @@ body {
 .morning-item:hover {
   border-color: var(--card-border-hover);
   transform: translateX(3px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 12px rgba(212, 175, 55, 0.1);
+  box-shadow: var(--shadow-glow-gold);
 }
 
 .morning-rank {
@@ -2188,7 +2206,7 @@ body {
 /* ---------- ETF 筛选 ---------- */
 .etf-list { display: flex; flex-direction: column; gap: 8px; }
 .etf-item { display: flex; align-items: center; gap: 12px; background: rgba(20,28,40,0.4); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 14px; transition: all 0.15s ease; }
-.etf-item:hover { border-color: var(--card-border-hover); box-shadow: 0 4px 14px rgba(0,0,0,0.3), 0 0 10px rgba(212,175,55,0.08); }
+.etf-item:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-1px); }
 .etf-rank { font-size: 16px; opacity: 0.6; min-width: 22px; text-align: center; }
 .etf-main { flex: 1; min-width: 0; }
 .etf-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
@@ -2243,7 +2261,7 @@ body {
 .quality-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 @media (max-width: 760px) { .quality-grid { grid-template-columns: 1fr 1fr; } }
 .quality-col { background: rgba(20,28,40,0.4); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 12px; cursor: pointer; transition: all 0.15s ease; }
-.quality-col:hover { border-color: var(--card-border-hover); box-shadow: 0 0 12px rgba(212,175,55,0.12); }
+.quality-col:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-1px); }
 .quality-col-label { font-size: 12px; color: var(--accent); letter-spacing: 1px; margin-bottom: 6px; font-weight: 600; }
 .quality-item { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; font-size: 12px; }
 .quality-name { flex: 1; white-space: normal; }
@@ -2671,8 +2689,8 @@ body {
   overflow: hidden;
 }
 .dragon-card:hover {
-  border-color: rgba(240,200,95,0.5);
-  box-shadow: 0 0 18px rgba(212,175,55,0.15);
+  border-color: var(--card-border-hover);
+  box-shadow: var(--shadow-glow-gold);
   transform: translateY(-1px);
 }
 .dragon-rank {
@@ -2979,8 +2997,9 @@ body {
   transition: all 0.16s ease;
 }
 .screen-result-item:hover {
-  border-color: rgba(240,200,95,0.45);
-  box-shadow: 0 0 12px rgba(212,175,55,0.12);
+  border-color: var(--card-border-hover);
+  box-shadow: var(--shadow-glow-gold);
+  transform: translateY(-1px);
 }
 .sr-left {
   display: flex;
@@ -3196,31 +3215,64 @@ body {
 .pe-reasons { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .pe-reason { font-size: 11px; color: var(--muted); }
 
-/* 市场情绪周期 */
+/* 市场情绪周期（圆环仪表盘） */
 .emotion-panel { }
-.emotion-phase {
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 12px;
-  padding: 2px 12px;
-  border: 1px solid currentColor;
-}
+/* 复用：KnowledgePage 战法分类标签（打板/低吸） */
 .emotion-hot { color: var(--up); background: rgba(255,93,110,0.1); }
 .emotion-warm { color: #ffa94d; background: rgba(255,169,77,0.1); }
-.emotion-flat { color: var(--flat); background: rgba(160,150,120,0.08); }
-.emotion-cold { color: var(--down); background: rgba(46,224,138,0.1); }
-.emotion-score-row {
+.emotion-body {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: var(--space-5);
 }
-.emotion-score {
-  font-size: 30px;
-  font-weight: 800;
+.emotion-gauge {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex-shrink: 0;
+}
+.emotion-ring-svg {
+  width: 120px;
+  height: 120px;
+}
+.emotion-ring {
+  transition: stroke-dashoffset 0.8s var(--ease-out);
+}
+.emotion-ring-up { stroke: var(--up); }
+.emotion-ring-down { stroke: var(--down); }
+.emotion-ring-flat { stroke: var(--flat); }
+.emotion-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.emotion-gauge-score {
+  font-size: var(--fs-3xl);
+  font-weight: 300;
+  color: var(--accent-2);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
-.emotion-label { font-size: 13px; color: var(--fg-soft); font-weight: 500; }
+.emotion-gauge-phase {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--fg-soft);
+}
+.emotion-gauge-phase.up { color: var(--up); }
+.emotion-gauge-phase.down { color: var(--down); }
+.emotion-gauge-phase.flat { color: var(--flat); }
+.emotion-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.emotion-label { font-size: var(--fs-md); color: var(--fg-soft); font-weight: 500; margin: 0; }
 .emotion-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -3585,6 +3637,7 @@ body {
   border-color: var(--card-border-hover);
   background: rgba(212, 175, 55, 0.08);
   transform: translateX(2px);
+  box-shadow: var(--shadow-glow-gold);
 }
 .watch-row.up { border-left-color: var(--up); }
 .watch-row.down { border-left-color: var(--down); }

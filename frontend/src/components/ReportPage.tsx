@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type DailyReport, type EvolutionDashboard, type MasterDashboard, type MorningDayResult, type MorningStats, type OperationForecast } from '../api/client'
 import { SkeletonCard, SkeletonList } from './Skeleton'
+import { EmptyState } from './EmptyState'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -165,10 +166,11 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
         {renderHeader}
         {renderHistoryBar}
         <div className="panel mt-4">
-          <h3 className="panel-title">历史复盘 · {viewDate}</h3>
-          <p className="muted p-3">
-            📭 该日期无复盘数据（非交易日或该日复盘尚未生成）。
-          </p>
+          <EmptyState
+            icon="📭"
+            title={`历史复盘 · ${viewDate}`}
+            desc="该日期无复盘数据（非交易日或该日复盘尚未生成）。"
+          />
         </div>
       </div>
     )

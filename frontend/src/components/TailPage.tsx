@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type TailItem, type TailResult } from '../api/client'
 import { stripPrefix, useRealtimeQuotes } from '../hooks/useRealtimeQuotes'
 import { SkeletonCard, SkeletonList } from './Skeleton'
+import { EmptyState } from './EmptyState'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -174,10 +175,11 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
         {renderHeader}
         {renderHistoryBar}
         <div className="panel mt-4">
-          <h3 className="panel-title">盘尾宝 · {viewDate}</h3>
-          <p className="muted p-3">
-            📭 该日期无盘尾宝数据（非交易日，或当日 14:30 服务未运行导致未生成）。每日 14:30 自动生成后落盘锁定，可随时回看。
-          </p>
+          <EmptyState
+            icon="📭"
+            title={`盘尾宝 · ${viewDate}`}
+            desc="该日期无盘尾宝数据（非交易日，或当日 14:30 服务未运行导致未生成）。每日 14:30 自动生成后落盘锁定，可随时回看。"
+          />
         </div>
       </div>
     )

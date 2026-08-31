@@ -132,44 +132,66 @@ function WatchColumn({ items, onPick, onWatch }: { items: WatchItem[]; onPick: (
 }
 
 function EmotionPanel({ emotion }: { emotion: Emotion }) {
-  const phaseCls =
-    emotion.emotion_phase === '高潮' ? 'emotion-hot'
-    : emotion.emotion_phase === '回暖' ? 'emotion-warm'
-    : emotion.emotion_phase === '退潮' ? 'emotion-cold'
-    : 'emotion-flat'
+  // 情绪语义色：冰点/退潮=绿(down)、震荡=灰(flat)、回暖/高潮=红(up)——A股红=好绿=坏
+  const tone =
+    emotion.emotion_phase === '冰点' || emotion.emotion_phase === '退潮' ? 'down'
+    : emotion.emotion_phase === '震荡' ? 'flat'
+    : 'up'
+  // 圆环进度：分数 0~100 映射为圆周长比例（SVG stroke-dashoffset）
+  const score = Math.min(100, Math.max(0, emotion.emotion_score))
+  const R = 56
+  const CIRC = 2 * Math.PI * R
+  const offset = CIRC * (1 - score / 100)
   return (
     <div className="panel emotion-panel panel-spaced">
       <div className="panel-title-row">
         <h3 className="panel-title">市场情绪周期</h3>
-        <span className={`emotion-phase ${phaseCls}`}>{emotion.emotion_phase}</span>
       </div>
-      <div className="emotion-score-row">
-        <span className={`emotion-score ${emotion.emotion_score >= 55 ? 'up' : 'down'}`}>{emotion.emotion_score}</span>
-        <span className="emotion-label">{emotion.label}</span>
-      </div>
-      <div className="emotion-metrics">
-        <div className="emotion-cell">
-          <span className="emotion-k">涨停 / 跌停</span>
-          <span className="emotion-v"><span className="up">{emotion.limit_up_count}</span> / <span className="down">{emotion.limit_down_count}</span></span>
+      <div className="emotion-body">
+        {/* 圆环仪表盘：中心分数 + 阶段标签 */}
+        <div className="emotion-gauge">
+          <svg viewBox="0 0 120 120" className="emotion-ring-svg">
+            <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(201,169,98,0.1)" strokeWidth="8" />
+            <circle
+              cx="60" cy="60" r={R} fill="none" strokeWidth="8" strokeLinecap="round"
+              strokeDasharray={CIRC} strokeDashoffset={offset}
+              transform="rotate(-90 60 60)"
+              className={`emotion-ring emotion-ring-${tone}`}
+            />
+          </svg>
+          <div className="emotion-gauge-center">
+            <span className="emotion-gauge-score">{emotion.emotion_score}</span>
+            <span className={`emotion-gauge-phase ${tone}`}>{emotion.emotion_phase}</span>
+          </div>
         </div>
-        <div className="emotion-cell">
-          <span className="emotion-k">连板高度</span>
-          <span className="emotion-v">{emotion.max_height} 板</span>
-        </div>
-        <div className="emotion-cell">
-          <span className="emotion-k">昨日涨停今日表现</span>
-          <span className={`emotion-v ${(emotion.prev_limit_up_avg_pct ?? 0) >= 0 ? 'up' : 'down'}`}>
-            {emotion.prev_limit_up_avg_pct != null && emotion.prev_limit_up_avg_pct > 0 ? '+' : ''}
-            {emotion.prev_limit_up_avg_pct ?? '--'}%
-          </span>
-        </div>
-        <div className="emotion-cell">
-          <span className="emotion-k">晋级率</span>
-          <span className="emotion-v">{emotion.promotion_rate ?? '--'}%</span>
-        </div>
-        <div className="emotion-cell">
-          <span className="emotion-k">上涨 / 下跌</span>
-          <span className="emotion-v">{emotion.up_count} / {emotion.down_count}</span>
+        {/* 右侧：操作建议 + 5 指标 */}
+        <div className="emotion-side">
+          <p className="emotion-label">{emotion.label}</p>
+          <div className="emotion-metrics">
+            <div className="emotion-cell">
+              <span className="emotion-k">涨停 / 跌停</span>
+              <span className="emotion-v"><span className="up">{emotion.limit_up_count}</span> / <span className="down">{emotion.limit_down_count}</span></span>
+            </div>
+            <div className="emotion-cell">
+              <span className="emotion-k">连板高度</span>
+              <span className="emotion-v">{emotion.max_height} 板</span>
+            </div>
+            <div className="emotion-cell">
+              <span className="emotion-k">昨日涨停今日表现</span>
+              <span className={`emotion-v ${(emotion.prev_limit_up_avg_pct ?? 0) >= 0 ? 'up' : 'down'}`}>
+                {emotion.prev_limit_up_avg_pct != null && emotion.prev_limit_up_avg_pct > 0 ? '+' : ''}
+                {emotion.prev_limit_up_avg_pct ?? '--'}%
+              </span>
+            </div>
+            <div className="emotion-cell">
+              <span className="emotion-k">晋级率</span>
+              <span className="emotion-v">{emotion.promotion_rate ?? '--'}%</span>
+            </div>
+            <div className="emotion-cell">
+              <span className="emotion-k">上涨 / 下跌</span>
+              <span className="emotion-v">{emotion.up_count} / {emotion.down_count}</span>
+            </div>
+          </div>
         </div>
       </div>
       <div className="hint muted mt-2">
