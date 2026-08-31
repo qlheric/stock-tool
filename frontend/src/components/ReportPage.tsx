@@ -137,7 +137,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
   const renderHistoryBar = (
     <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
       <div className="history-bar">
-        <span className="muted" style={{ fontSize: 13 }}>📜 历史复盘</span>
+        <span className="muted text-md">📜 历史复盘</span>
         <input
           type="date"
           value={pickDate}
@@ -152,7 +152,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
           </button>
         )}
         {isHistory && !historyLoading && !historyEmpty && (
-          <span className="muted" style={{ fontSize: 11 }}>正在查看 {viewDate} 复盘 · 进化面板为最新数据</span>
+          <span className="muted text-sm">正在查看 {viewDate} 复盘 · 进化面板为最新数据</span>
         )}
       </div>
     </div>
@@ -164,9 +164,9 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
       <div className="page">
         {renderHeader}
         {renderHistoryBar}
-        <div className="panel" style={{ marginTop: 16 }}>
+        <div className="panel mt-4">
           <h3 className="panel-title">历史复盘 · {viewDate}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📭 该日期无复盘数据（非交易日或该日复盘尚未生成）。
           </p>
         </div>
@@ -204,9 +204,9 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
       <div className="page">
         {renderHeader}
         {renderHistoryBar}
-        <div className="panel" style={{ marginTop: 16 }}>
+        <div className="panel mt-4">
           <h3 className="panel-title">每日复盘 · {report.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             {report.reason === '非交易日'
               ? '📅 今日非交易日，不生成复盘。'
               : '⏰ 复盘在收盘后（15:00）生成，盘中不展示复盘数据，保证内容准确。收盘后刷新即可查看。'}
@@ -235,7 +235,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
         <div className="panel forecast-panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">🎯 操作预判 · 信号出现时该做什么</h3>
-            <span className="muted" style={{ fontSize: 11 }}>
+            <span className="muted text-sm">
               生成于 {(activeForecast.generated_at || '').slice(11, 19) || '--'} · 结合六维信号/趋势共振/持仓信号/环境乘数
             </span>
           </div>
@@ -271,7 +271,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                 </div>
                 {activeForecast.positions.map((p) => (
                   <div key={p.symbol} className="srow" style={{ cursor: 'pointer' }} onClick={() => onPick(p.symbol)}>
-                    <span className="sname">{p.name} <span className="muted" style={{ fontSize: 10 }}>{p.symbol}</span></span>
+                    <span className="sname">{p.name} <span className="muted text-xs">{p.symbol}</span></span>
                     <span className="muted">{fmt(p.close)} / {fmt(p.buy_price)}</span>
                     <span className={cls(p.float_pnl_pct)}>{p.float_pnl_pct != null && p.float_pnl_pct > 0 ? '+' : ''}{fmt(p.float_pnl_pct)}%</span>
                     <span>
@@ -280,7 +280,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                     <span>
                       {p.horizon && <span className={`hz-badge hz-${p.horizon.key}`}>{p.horizon.label}</span>}
                     </span>
-                    <span className="shits muted" style={{ whiteSpace: 'normal' }}>
+                    <span className="shits muted ws-normal">
                       {(p.signals || []).length > 0 && <span className="op-signal-tag">{p.signals.join('、')}</span>}
                       {' '}{p.advice}
                     </span>
@@ -323,7 +323,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                             <span className="candidate-group-name">🏭 {board}</span>
                             <span className="candidate-group-meta muted">
                               {arr.length} 只 · 最佳质量分 {bestScore >= 0 ? fmt(bestScore) : '--'}
-                              {buildCount > 0 && <span className="op-badge op-build" style={{ marginLeft: 8, fontSize: 11 }}>⭐建仓 {buildCount}</span>}
+                              {buildCount > 0 && <span className="op-badge op-build ml-2 text-sm">⭐建仓 {buildCount}</span>}
                             </span>
                           </div>
                           <div className="candidate-list">
@@ -350,7 +350,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                                     </span>
                                   )}
                                 </div>
-                                {c.horizon && <div className="hz-advice" style={{ marginTop: 6 }}>📅 {c.horizon.advice}</div>}
+                                {c.horizon && <div className="hz-advice mt-2">📅 {c.horizon.advice}</div>}
                                 {c.backtest && c.backtest.trade_count >= 3 && (
                                   <div className="candidate-bt">
                                     <span className={`bt-chip ${(c.backtest.win_rate ?? 0) >= 50 ? 'bt-good' : (c.backtest.win_rate ?? 0) >= 40 ? 'bt-mid' : 'bt-bad'}`}>
@@ -379,7 +379,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                 )
               })()
             )}
-            <div className="hint muted" style={{ marginTop: 8 }}>
+            <div className="hint muted mt-2">
               ⭐建议建仓 = 建仓质量分≥62（六维信号 + 趋势共振 + 盈亏比 + <b>个股历史回测胜率</b> + 技术/资金双确认 五维证据融合，熊市自动提高门槛）；历史回测胜率&lt;40% 的候选直接排除；无合适标的时宁可空仓。仅供参考，不构成投资建议。
             </div>
           </div>
@@ -411,14 +411,14 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
               <span className="bt-label">上证指数</span>
               <span className={`bt-value ${cls(m.indexes[0]?.pct_chg)}`}>
                 {fmt(m.indexes[0]?.close)}
-                <span style={{ fontSize: 12 }}> ({m.indexes[0]?.pct_chg ?? 0}%)</span>
+                <span className="text-base"> ({m.indexes[0]?.pct_chg ?? 0}%)</span>
               </span>
             </div>
             <div className="bt-stat">
               <span className="bt-label">创业板指</span>
               <span className={`bt-value ${cls(m.indexes[2]?.pct_chg)}`}>
                 {fmt(m.indexes[2]?.close)}
-                <span style={{ fontSize: 12 }}> ({m.indexes[2]?.pct_chg ?? 0}%)</span>
+                <span className="text-base"> ({m.indexes[2]?.pct_chg ?? 0}%)</span>
               </span>
             </div>
           </div>
@@ -430,7 +430,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
         <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝胜率验证</h3>
           {morningDay && morningDay.closed > 0 && (
-            <div className="bt-stats" style={{ marginBottom: 10 }}>
+            <div className="bt-stats mb-2">
               <div className="bt-stat">
                 <span className="bt-label">当日入选/收盘</span>
                 <span className="bt-value">{morningDay.picked} / {morningDay.closed}</span>
@@ -480,7 +480,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
           {(!morningStats || morningStats.samples === 0) && (!morningDay || morningDay.closed === 0) && (
             <p className="muted">暂无样本 —— 早盘宝每日选股自动记录，收盘后自动统计，持续积累胜率数据。</p>
           )}
-          <div className="hint muted" style={{ marginTop: 8 }}>
+          <div className="hint muted mt-2">
             📊 3日胜率 ≥55% 的能力保留加强；&lt;45% 降权清理。数据每日自动积累。
           </div>
         </div>
@@ -510,7 +510,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                 {DIR_LABEL[s.direction] || s.direction}
               </span>
               <span className="score-badge">{s.refine_score ?? '--'}</span>
-              <span className="muted" style={{ fontSize: 12 }}>{s.trend_label || s.trend}</span>
+              <span className="muted text-base">{s.trend_label || s.trend}</span>
               <span className="shits muted">{((s.reasons || s.hits) || []).slice(0, 2).join(' · ')}</span>            </div>
           ))}
         </div>
@@ -547,7 +547,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
             </div>
           ))}
         </div>
-        <div className="hint muted" style={{ marginTop: 8 }}>
+        <div className="hint muted mt-2">
           📌 明日关注 = 趋势组（突破/低吸/跟随）· 反转组（底部/超跌）· 动能组（涨停梯队/放量强势），收盘后多源生成，随每日复盘更新并记录验证胜率。
         </div>
       </div>
@@ -564,34 +564,34 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                   <span className={`bt-value ${(s.avg_return ?? 0) >= 0 ? 'up' : 'down'}`}>
                     {fmt(s.avg_win_rate)}% 胜率
                   </span>
-                  <span className="muted" style={{ fontSize: 11 }}>
+                  <span className="muted text-sm">
                     均收益 {s.avg_return}% · 盈亏比 {fmt(s.avg_profit_factor)} · 交易 {s.total_trades} 笔
                   </span>
-                  <span className="muted" style={{ fontSize: 11 }}>
+                  <span className="muted text-sm">
                     回撤 {fmt(s.avg_max_drawdown)}% · {s.period_days} 天抽样
                   </span>
                 </>
               ) : (
-                <span className="muted" style={{ fontSize: 12 }}>样本无交易</span>
+                <span className="muted text-base">样本无交易</span>
               )}
             </div>
           ))}
         </div>
-        <div className="hint muted" style={{ marginTop: 10 }}>
+        <div className="hint muted mt-3">
           ⚠ 回测结果仅为历史统计，不构成投资建议。点击任意股票行进入个股分析。
         </div>
       </div>
 
       {/* 策略自我进化 */}
-      <div className="panel" style={{ marginTop: 16 }}>
+      <div className="panel mt-4">
         <div className="panel-title-row">
           <h3 className="panel-title">🧬 策略自我进化</h3>
-          <span className="muted" style={{ fontSize: 11 }}>
+          <span className="muted text-sm">
             每日记录选股 → 回填实际表现 → 提炼胜率/达标率（收盘后自动运行）
           </span>
         </div>
         {evolution && (
-          <div className="bt-stats" style={{ marginBottom: 10 }}>
+          <div className="bt-stats mb-2">
             <div className="bt-stat">
               <span className="bt-label">累计选股记录</span>
               <span className="bt-value">{evolution.total_records}</span>
@@ -646,16 +646,16 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
             </div>
           </>
         ) : (
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             技能样本积累中（每日收盘后自动记录，约 10 个交易日可形成有效提炼）。已记录 {evolution?.total_records ?? 0} 条选股。
           </p>
         )}
         {/* 🧠 策略进化中枢：终极策略（环境×板块）+ 权重下发 + 进化轮次 */}
         {master && (master.master_strategies.length > 0 || master.rounds.length > 0 || !!master.goal_progress) && (
           <>
-            <div className="panel-title-row" style={{ marginTop: 16 }}>
+            <div className="panel-title-row mt-4">
               <h3 className="panel-title">🧠 策略进化中枢 · 终极策略</h3>
-              <span className="muted" style={{ fontSize: 11 }}>
+              <span className="muted text-sm">
                 {master.rounds.length > 0 ? `已进化 ${master.rounds.length} 轮` : ''}
               </span>
             </div>
@@ -712,7 +712,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                     <span className={cls(m.hit_rate_3d)}>{fmt(m.hit_rate_3d)}%</span>
                     <span>
                       <span className={`evo-status evo-${m.status}`}>{m.status}</span>{' '}
-                      <span className="muted" style={{ fontSize: 11 }}>×{m.weight}</span>
+                      <span className="muted text-sm">×{m.weight}</span>
                     </span>
                   </div>
                 ))}
@@ -721,7 +721,7 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
             {/* 权重下发表（返回选股功能的闭环） */}
             {master.skill_weights.length > 0 && (
               <>
-                <div className="hint muted" style={{ marginTop: 10, marginBottom: 6 }}>
+                <div className="hint muted mt-3 mb-2">
                   ⚖️ 已下发下一轮选股的权重（选股器/明日关注读取应用）
                 </div>
                 <div className="screener-table">
@@ -750,13 +750,13 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
             )}
             {/* 进化轮次 */}
             {master.rounds.length > 0 && (
-              <div className="hint muted" style={{ marginTop: 10 }}>
+              <div className="hint muted mt-3">
                 🔄 最近轮次：{master.rounds[0].note}
               </div>
             )}
           </>
         )}
-        <div className="hint muted" style={{ marginTop: 8 }}>
+        <div className="hint muted mt-2">
           🧬 进化机制：按"市场环境 × 策略"分组统计 3 日胜率与达标率（3日≥3%）——样本≥10 且胜率≥55%+达标率≥40% → <span className="evo-status evo-强化">强化</span>；胜率≥45% → 稳定；&lt;40% → 淘汰。高胜率组合将指导后续选股权重（持续自我进化）。
         </div>
       </div>

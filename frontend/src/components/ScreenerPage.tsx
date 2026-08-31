@@ -148,7 +148,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
               >
                 <div className="strategy-name">
                   {s.name}
-                  {s.horizon && <span className={`hz-badge hz-${s.horizon.key}`} style={{ marginLeft: 8 }}>{s.horizon.label}</span>}
+                  {s.horizon && <span className={`hz-badge hz-${s.horizon.key} ml-2`}>{s.horizon.label}</span>}
                 </div>
                 <div className="strategy-desc">{s.desc}</div>
                 <div className="strategy-conds">{s.conditions.join(' + ')}</div>
@@ -174,7 +174,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
 
         {mode === 'industry' && (
           <div className="industry-panel">
-            <div className="hint muted" style={{ marginBottom: 10 }}>
+            <div className="hint muted mb-2">
               🎯 按行业分类选股：点击行业 → 行业内按<b>获胜潜质</b>精选（均线多头 / 站上MA20 / MACD金叉 / 突破60日新高 / 回踩低吸 / 放量确认，≥2条命中进初选，再经六维信号+趋势共振深度精选）。<b>拒绝追高炒作</b>（涨停/连板/高换手），符合"少亏 &gt; 选股"。<span className="hz-badge hz-mid" style={{ marginLeft: 6 }}>波段/中线</span>
             </div>
             <div className="industry-grid">
@@ -242,7 +242,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
         <div className="panel">
           <h3 className="panel-title">
             {result.strategy} · 精选结果（{result.results.length}）
-            {result.preliminary_count ? <span className="muted" style={{ fontSize: 11, marginLeft: 8 }}>初选 {result.preliminary_count} 只 → 深度精选</span> : null}
+            {result.preliminary_count ? <span className="muted text-sm ml-2">初选 {result.preliminary_count} 只 → 深度精选</span> : null}
           </h3>          <div className="screen-result-list">
             {result.results.slice(0, showCount).map((r) => {
               const live = rt[stripPrefix(r.symbol)]
@@ -306,8 +306,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
           </div>
           {result.results.length > showCount && (
             <button
-              className="run-btn"
-              style={{ width: '100%', marginTop: 12, padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
+              className="run-btn w-full mt-3 pad-9-0 text-md" style={{ background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
               onClick={() => setShowCount((c) => c + 20)}
             >
               加载更多（已显示 {Math.min(showCount, result.results.length)} / {result.results.length}）

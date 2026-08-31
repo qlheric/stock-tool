@@ -28,11 +28,11 @@ export function SkeletonList({ rows = 5 }: { rows?: number }) {
   return (
     <div className="panel skeleton-card">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="skeleton-row" style={{ marginBottom: 12 }}>
+        <div key={i} className="skeleton-row mb-3">
           <div className="skeleton skeleton-circle" />
           <div className="skeleton-flex-1">
             <div className="skeleton skeleton-line" style={{ width: '60%' }} />
-            <div className="skeleton skeleton-line" style={{ width: '35%', marginTop: 8, height: 11 }} />
+            <div className="skeleton skeleton-line mt-2" style={{ width: '35%', height: 11 }} />
           </div>
         </div>
       ))}

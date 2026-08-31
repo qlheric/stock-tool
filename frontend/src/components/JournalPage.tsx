@@ -42,16 +42,16 @@ function JournalRow({ item, onChanged }: { item: JournalData['items'][0]; onChan
       <div className="plan-head">
         <span className="plan-stock">{item.name || item.symbol}</span>
         <span className={`plan-badge ${item.action === 'buy' ? 'executed' : item.action === 'sell' ? 'closed' : 'abandoned'}`}>{ACTION_NAMES[item.action] || item.action}</span>
-        <span className="muted" style={{ fontSize: 12 }}>{item.trade_date}</span>
+        <span className="muted text-base">{item.trade_date}</span>
         {item.pnl_pct != null && (
           <span className={cls(item.pnl_pct)} style={{ fontWeight: 700 }}>{item.pnl_pct > 0 ? '+' : ''}{fmt(item.pnl_pct)}%</span>
         )}
-        <span className="muted" style={{ fontSize: 11 }}>情绪 {MOOD_NAMES[item.mood ?? 3]}</span>
+        <span className="muted text-sm">情绪 {MOOD_NAMES[item.mood ?? 3]}</span>
       </div>
       <div className="plan-meta">
         {item.price != null && <span>价格 <em>{fmt(item.price)}</em></span>}
         {item.qty != null && <span>股数 <em>{fmt(item.qty, 0)}</em></span>}
-        {item.logic && <span className="plan-logic" style={{ margin: 0 }}>逻辑：{item.logic}</span>}
+        {item.logic && <span className="plan-logic m-0">逻辑：{item.logic}</span>}
       </div>
       <div className="plan-actions">
         <button className="mini-btn" onClick={() => setOpen((v) => !v)}>{open ? '收起' : '复盘/编辑'}</button>
@@ -64,7 +64,7 @@ function JournalRow({ item, onChanged }: { item: JournalData['items'][0]; onChan
         <div className="plan-inline-form" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
           <textarea value={form.review} onChange={(e) => setForm({ ...form, review: e.target.value })} placeholder="复盘结论（结果 vs 预期）" rows={2} />
           <textarea value={form.lesson} onChange={(e) => setForm({ ...form, lesson: e.target.value })} placeholder="教训（纪律问题）" rows={2} />
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="flex gap-2 flex-wrap">
             <select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })}>
               <option value="buy">买入</option>
               <option value="sell">卖出</option>
@@ -75,7 +75,7 @@ function JournalRow({ item, onChanged }: { item: JournalData['items'][0]; onChan
             <select value={form.mood} onChange={(e) => setForm({ ...form, mood: e.target.value })}>
               {[1, 2, 3, 4, 5].map((m) => <option key={m} value={m}>{MOOD_NAMES[m]}</option>)}
             </select>
-            <button className="run-btn" style={{ padding: '6px 16px', fontSize: 12 }} onClick={save}>保存</button>
+            <button className="run-btn pad-6-16 text-base" onClick={save}>保存</button>
           </div>
         </div>
       )}
@@ -154,7 +154,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
             <div className="bt-stat"><span className="bt-label">当前连亏</span><span className={`bt-value ${s.current_streak > 0 ? 'up' : ''}`}>{s.current_streak > 0 ? `${s.current_streak} 笔` : '无'}</span></div>
           </div>
           {s.max_loss_streak >= 3 && (
-            <p className="strategy-monitor fail" style={{ marginTop: 10, marginBottom: 0 }}>⚠ 出现 {s.max_loss_streak} 笔连亏——按纪律应降档：暂停交易或减半仓位，复盘找原因。</p>
+            <p className="strategy-monitor fail mt-3 mb-0">⚠ 出现 {s.max_loss_streak} 笔连亏——按纪律应降档：暂停交易或减半仓位，复盘找原因。</p>
           )}
         </div>
       )}
@@ -165,10 +165,10 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
           <h3 className="panel-title">亏损归因（近 180 天 · {attr.loss_count} 笔亏损 / {fmt(attr.loss_pct, 0)}%）</h3>
           <div className="risk-grid">
             <div>
-              <p className="ms-sub-title" style={{ marginTop: 0 }}>按操作类型</p>
+              <p className="ms-sub-title mt-0">按操作类型</p>
               <div className="screener-table">
                 {Object.entries(attr.by_action).map(([a, v]) => (
-                  <div className="srow" key={a} style={{ gridTemplateColumns: '80px 80px 1fr' }}>
+                  <div className="srow gcol-80-80-1fr" key={a}>
                     <span>{ACTION_NAMES[a] || a}</span>
                     <span className="up">{v.count} 笔</span>
                     <span className="muted">{fmt(v.avg)}%</span>
@@ -177,16 +177,16 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
               </div>
               <p className="ms-sub-title">亏损幅度分布</p>
               <div className="ladder-chips">
-                <span className="ladder-chip base" style={{ cursor: 'default' }}>小亏 {attr.loss_size.small}</span>
-                <span className="ladder-chip mid" style={{ cursor: 'default' }}>中亏 {attr.loss_size.mid}</span>
-                <span className="ladder-chip high" style={{ cursor: 'default' }}>大亏 {attr.loss_size.big}</span>
+                <span className="ladder-chip base">小亏 {attr.loss_size.small}</span>
+                <span className="ladder-chip mid">中亏 {attr.loss_size.mid}</span>
+                <span className="ladder-chip high">大亏 {attr.loss_size.big}</span>
               </div>
             </div>
             <div>
-              <p className="ms-sub-title" style={{ marginTop: 0 }}>亏损时情绪分布</p>
+              <p className="ms-sub-title mt-0">亏损时情绪分布</p>
               <div className="screener-table">
                 {Object.entries(attr.by_mood).map(([m, v]) => (
-                  <div className="srow" key={m} style={{ gridTemplateColumns: '80px 80px 1fr' }}>
+                  <div className="srow gcol-80-80-1fr" key={m}>
                     <span>{MOOD_NAMES[Number(m)] || m}</span>
                     <span className="up">{v.count} 笔</span>
                     <span className="muted">{fmt(v.avg)}%</span>
@@ -196,7 +196,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
               {attr.top_lessons.length > 0 && (
                 <>
                   <p className="ms-sub-title">高频教训</p>
-                  <div className="plan-verdict warn" style={{ marginTop: 0 }}>
+                  <div className="plan-verdict warn mt-0">
                     {attr.top_lessons.slice(0, 3).map((t, i) => <div key={i}>· {t}</div>)}
                   </div>
                 </>
@@ -204,7 +204,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
             </div>
           </div>
           {attr.by_mood['4'] && attr.by_mood['5'] && (attr.by_mood['4'].count + attr.by_mood['5'].count) >= attr.loss_count * 0.5 && (
-            <p className="strategy-monitor fail" style={{ marginBottom: 0, marginTop: 10 }}>⚠ 半数以上亏损发生在积极/贪婪情绪下——提示：追高和满仓冲动是最大亏损源。</p>
+            <p className="strategy-monitor fail mb-0 mt-3">⚠ 半数以上亏损发生在积极/贪婪情绪下——提示：追高和满仓冲动是最大亏损源。</p>
           )}
         </div>
       )}
@@ -230,17 +230,17 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
           </label>
           <label>买入逻辑/理由<input value={form.logic} onChange={(e) => setForm({ ...form, logic: e.target.value })} /></label>
         </div>
-        <label style={{ display: 'block', marginBottom: 10 }}>复盘结论
+        <label className="mb-2 block">复盘结论
           <textarea value={form.review} onChange={(e) => setForm({ ...form, review: e.target.value })} rows={2} style={{ width: '100%', marginTop: 4 }} />
         </label>
-        <label style={{ display: 'block', marginBottom: 10 }}>教训
+        <label className="mb-2 block">教训
           <textarea value={form.lesson} onChange={(e) => setForm({ ...form, lesson: e.target.value })} rows={2} style={{ width: '100%', marginTop: 4 }} />
         </label>
-        <button className="run-btn" style={{ padding: '8px 22px', fontSize: 13 }} onClick={create}>保存日记</button>
+        <button className="run-btn pad-8-22 text-md" onClick={create}>保存日记</button>
       </div>
 
       {/* 列表 */}
-      <div className="cat-tabs" style={{ marginBottom: 14 }}>
+      <div className="cat-tabs mb-3">
         {[['', '全部'], ['buy', '买入'], ['sell', '卖出'], ['observe', '观察']].map(([k, label]) => (
           <button key={k} className={`cat-tab ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}>{label}</button>
         ))}
@@ -254,8 +254,7 @@ export default function JournalPage({ onBack }: { onBack: () => void }) {
           {data.items.slice(0, showCount).map((it) => <JournalRow key={it.id} item={it} onChanged={() => load(filter)} />)}
           {data.items.length > showCount && (
             <button
-              className="run-btn"
-              style={{ width: '100%', padding: '9px 0', fontSize: 13, background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
+              className="run-btn w-full pad-9-0 text-md" style={{ background: 'transparent', color: 'var(--accent)', border: '1px solid var(--card-border-hover)' }}
               onClick={() => setShowCount((c) => c + 30)}
             >
               加载更多（已显示 {Math.min(showCount, data.items.length)} / {data.items.length}）

@@ -77,7 +77,7 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">上榜后胜率（近 {stats.days} 日回测）</h3>
-            <span className="risk-note" style={{ margin: 0 }}>基于东财"上榜后1/5日涨跌幅"字段</span>
+            <span className="risk-note m-0">基于东财"上榜后1/5日涨跌幅"字段</span>
           </div>
           <div className="bt-stats">
             {statLabels.map(([k, label]) => {
@@ -89,21 +89,21 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
                   <span className={`bt-value ${cls(b.avg_1d)}`}>
                     1日 {b.avg_1d > 0 ? '+' : ''}{fmt(b.avg_1d)}% · 胜 {fmt(b.win_1d, 1)}%
                   </span>
-                  <span className="muted" style={{ fontSize: 11 }}>
+                  <span className="muted text-sm">
                     5日 {b.avg_5d > 0 ? '+' : ''}{fmt(b.avg_5d)}% · 胜 {fmt(b.win_5d, 1)}%
                   </span>
                 </div>
               )
             })}
           </div>
-          <p className="risk-note" style={{ marginBottom: 0 }}>样本为近 60 日内上榜个股；机构净买榜详见下方。数据仅供研究，不构成建议。</p>
+          <p className="risk-note mb-0">样本为近 60 日内上榜个股；机构净买榜详见下方。数据仅供研究，不构成建议。</p>
         </div>
       )}
 
       <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">上榜日期 {data.trade_dates.length > 0 ? data.trade_dates.join(' · ') : '（近5日无数据）'}</h3>
-          <span className="muted" style={{ fontSize: 12 }}>数据源：东财龙虎榜</span>
+          <span className="muted text-base">数据源：东财龙虎榜</span>
         </div>
         {isEmpty && <p className="muted">近 5 日暂无龙虎榜数据（数据回补后展示，每日 16:20 自动采集）。</p>}
       </div>
@@ -113,25 +113,25 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="panel">
           <h3 className="panel-title">龙虎榜个股 · 净买额</h3>
           <div className="screener-table">
-            <div className="srow thead" style={{ gridTemplateColumns: '90px 70px 1fr 90px' }}>
+            <div className="srow thead gcol-90-70-1fr-90">
               <span>名称</span>
               <span>涨跌</span>
               <span>解读/原因</span>
               <span>净买额</span>
             </div>
             {data.stocks.slice(0, 15).map((s) => (
-              <div className="srow" key={`${s.symbol}-${s.trade_date}`} style={{ gridTemplateColumns: '90px 70px 1fr 90px' }}>
-                <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(s.symbol)}>
-                  {s.name}<span className="muted" style={{ fontSize: 10 }}> {s.symbol}</span>
+              <div className="srow gcol-90-70-1fr-90" key={`${s.symbol}-${s.trade_date}`}>
+                <span className="sname clickable" onClick={() => onPick(s.symbol)}>
+                  {s.name}<span className="muted text-xs"> {s.symbol}</span>
                 </span>
                 <span className={cls(s.pct_chg)}>{s.pct_chg != null && s.pct_chg > 0 ? '+' : ''}{fmt(s.pct_chg)}%</span>
-                <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }} title={s.reasons.join('；')}>
+                <span className="muted text-sm ws-normal" title={s.reasons.join('；')}>
                   {s.interpret || s.reasons.join('、')}
                 </span>
                 <span className={cls(s.lhb_net)}>{s.lhb_net > 0 ? '+' : ''}{yi(s.lhb_net)}</span>
               </div>
             ))}
-            {data.stocks.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+            {data.stocks.length === 0 && <p className="muted p-2">暂无数据</p>}
           </div>
         </div>
 
@@ -139,38 +139,38 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="panel">
           <h3 className="panel-title">机构买卖 · 净买额</h3>
           <div className="screener-table">
-            <div className="srow thead" style={{ gridTemplateColumns: '90px 60px 1fr 80px' }}>
+            <div className="srow thead gcol-90-60-1fr-80">
               <span>名称</span>
               <span>机构</span>
               <span>上榜原因</span>
               <span>机构净买</span>
             </div>
             {data.institutions.slice(0, 15).map((s, i) => (
-              <div className="srow" key={`j${i}-${s.symbol}-${s.reason}`} style={{ gridTemplateColumns: '90px 60px 1fr 80px' }}>
-                <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(s.symbol)}>
-                  {s.name}<span className="muted" style={{ fontSize: 10 }}> {s.symbol}</span>
+              <div className="srow gcol-90-60-1fr-80" key={`j${i}-${s.symbol}-${s.reason}`}>
+                <span className="sname clickable" onClick={() => onPick(s.symbol)}>
+                  {s.name}<span className="muted text-xs"> {s.symbol}</span>
                 </span>
-                <span className="muted" style={{ fontSize: 11 }}>
+                <span className="muted text-sm">
                   {s.jg_buy_count != null && s.jg_buy_count > 0 ? `买${s.jg_buy_count}` : ''}
                   {s.jg_sell_count != null && s.jg_sell_count > 0 ? `卖${s.jg_sell_count}` : ''}
                 </span>
-                <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{s.reason}</span>
+                <span className="muted text-sm ws-normal">{s.reason}</span>
                 <span className={cls(s.jg_net)}>{s.jg_net != null && s.jg_net > 0 ? '+' : ''}{yi(s.jg_net)}</span>
               </div>
             ))}
-            {data.institutions.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+            {data.institutions.length === 0 && <p className="muted p-2">暂无数据</p>}
           </div>
         </div>
       </div>
 
       {/* 活跃席位 */}
-      <div className="panel" style={{ marginTop: 16 }}>
+      <div className="panel mt-4">
         <div className="panel-title-row">
           <h3 className="panel-title">活跃游资席位 · 总买卖净额</h3>
-          {data.seat_disclaimer && <span className="risk-note" style={{ margin: 0 }}>{data.seat_disclaimer}</span>}
+          {data.seat_disclaimer && <span className="risk-note m-0">{data.seat_disclaimer}</span>}
         </div>
         <div className="screener-table">
-          <div className="srow thead" style={{ gridTemplateColumns: '1fr 70px 70px 1fr 100px' }}>
+          <div className="srow thead gcol-1fr-70-70-1fr-100">
             <span>营业部</span>
             <span>买股数</span>
             <span>卖股数</span>
@@ -178,7 +178,7 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
             <span>净额</span>
           </div>
           {data.seats.slice(0, 15).map((s, i) => (
-            <div className="srow" key={`s${i}-${s.seat_name}-${s.trade_date}`} style={{ gridTemplateColumns: '1fr 70px 70px 1fr 100px' }}>
+            <div className="srow gcol-1fr-70-70-1fr-100" key={`s${i}-${s.seat_name}-${s.trade_date}`}>
               <span className="sname">
                 {s.seat_name}
                 {s.youzi.length > 0 && (
@@ -194,11 +194,11 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
               </span>
               <span className="up">{s.buy_count ?? '--'}</span>
               <span className="down">{s.sell_count ?? '--'}</span>
-              <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{s.stocks}</span>
+              <span className="muted text-sm ws-normal">{s.stocks}</span>
               <span className={cls(s.net_amount)}>{s.net_amount != null && s.net_amount > 0 ? '+' : ''}{yi(s.net_amount)}</span>
             </div>
           ))}
-          {data.seats.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+          {data.seats.length === 0 && <p className="muted p-2">暂无数据</p>}
         </div>
       </div>
     </>
@@ -235,10 +235,10 @@ function ConceptsTab() {
             <div className="panel">
               <div className="panel-title-row">
                 <h3 className="panel-title">概念热度榜（当日涨跌）</h3>
-                {data.concept_count > 0 && <span className="muted" style={{ fontSize: 12 }}>已覆盖 {data.concept_count} 个概念</span>}
+                {data.concept_count > 0 && <span className="muted text-base">已覆盖 {data.concept_count} 个概念</span>}
               </div>
               <div className="screener-table">
-                <div className="srow thead" style={{ gridTemplateColumns: '40px 1fr 70px 70px 70px' }}>
+                <div className="srow thead gcol-40-1fr-70-70-70">
                   <span>#</span>
                   <span>概念</span>
                   <span>当日</span>
@@ -246,7 +246,7 @@ function ConceptsTab() {
                   <span>20日</span>
                 </div>
                 {data.heat_top.map((h, i) => (
-                  <div className="srow" key={h.concept_code} style={{ gridTemplateColumns: '40px 1fr 70px 70px 70px' }}>
+                  <div className="srow gcol-40-1fr-70-70-70" key={h.concept_code}>
                     <span className="muted">{i + 1}</span>
                     <span className="sname">{h.concept_name}</span>
                     <span className={cls(h.pct_chg)}>{h.pct_chg > 0 ? '+' : ''}{fmt(h.pct_chg)}%</span>
@@ -254,13 +254,13 @@ function ConceptsTab() {
                     <span className={cls(h.pct_20d)}>{h.pct_20d != null && h.pct_20d > 0 ? '+' : ''}{fmt(h.pct_20d)}%</span>
                   </div>
                 ))}
-                {data.heat_top.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据（概念指数回补后展示）</p>}
+                {data.heat_top.length === 0 && <p className="muted p-2">暂无数据（概念指数回补后展示）</p>}
               </div>
               {data.heat_bottom.length > 0 && (
                 <>
                   <h4 className="ms-sub-title">跌幅靠前</h4>
                   {data.heat_bottom.map((h) => (
-                    <div className="srow" key={`b${h.concept_code}`} style={{ gridTemplateColumns: '40px 1fr 70px' }}>
+                    <div className="srow gcol-40-1fr-70" key={`b${h.concept_code}`}>
                       <span className="muted">↓</span>
                       <span className="sname">{h.concept_name}</span>
                       <span className={cls(h.pct_chg)}>{h.pct_chg > 0 ? '+' : ''}{fmt(h.pct_chg)}%</span>
@@ -274,22 +274,22 @@ function ConceptsTab() {
               <h3 className="panel-title">概念驱动事件（同花顺概览）</h3>
               <div className="screener-table">
                 {data.events.slice(0, 15).map((e, i) => (
-                  <div className="srow" key={`e${i}`} style={{ gridTemplateColumns: '1fr', alignItems: 'start' }}>
+                  <div className="srow gcol-1fr items-start" key={`e${i}`}>
                     <span>
                       <span className="sname">{e.concept_name}</span>
                       {e.leader && e.leader !== '--' && <span className="muted"> · 龙头 {e.leader}</span>}
                       {e.member_count != null && <span className="muted"> · {e.member_count} 成分</span>}
                       <span className="muted"> · {e.event_date}</span>
                     </span>
-                    <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{e.event}</span>
+                    <span className="muted text-sm ws-normal">{e.event}</span>
                   </div>
                 ))}
-                {data.events.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无驱动事件</p>}
+                {data.events.length === 0 && <p className="muted p-2">暂无驱动事件</p>}
               </div>
             </div>
           </div>
 
-          <div style={{ marginTop: 16 }}>
+          <div className="mt-4">
             <ThsHotPanel />
           </div>
         </>
@@ -351,13 +351,13 @@ function NorthTab() {
                 <span className="bt-value">{s?.hold_mv != null ? `${fmt(s.hold_mv, 0)}亿` : '--'}</span>
               </div>
             </div>
-            <p className="risk-note" style={{ marginBottom: 0 }}>⚠ {data.note}</p>
+            <p className="risk-note mb-0">⚠ {data.note}</p>
           </div>
 
           <div className="panel">
             <h3 className="panel-title">北向资金近期序列</h3>
             <div className="screener-table">
-              <div className="srow thead" style={{ gridTemplateColumns: '110px 90px 100px 100px 1fr 80px' }}>
+              <div className="srow thead gcol-110-90-100-100-1fr-80">
                 <span>日期</span>
                 <span>净买(亿)</span>
                 <span>累计(亿)</span>
@@ -366,18 +366,18 @@ function NorthTab() {
                 <span>{s?.latest?.idx_name || '指数'}</span>
               </div>
               {data.series.slice(-15).reverse().map((r) => (
-                <div className="srow" key={r.trade_date} style={{ gridTemplateColumns: '110px 90px 100px 100px 1fr 80px' }}>
+                <div className="srow gcol-110-90-100-100-1fr-80" key={r.trade_date}>
                   <span className="muted">{r.trade_date}</span>
                   <span className={cls(r.net_buy)}>{r.net_buy != null && r.net_buy > 0 ? '+' : ''}{fmt(r.net_buy)}</span>
                   <span>{fmt(r.cum_net, 0)}</span>
                   <span>{r.hold_mv != null ? fmt(r.hold_mv, 0) : '--'}</span>
-                  <span className="muted" style={{ fontSize: 12 }}>
+                  <span className="muted text-base">
                     {r.leader_name}{r.leader_pct != null && r.leader_pct > 0 ? ` +${fmt(r.leader_pct)}%` : ''}
                   </span>
                   <span className={cls(r.idx_pct)}>{r.idx_pct != null && r.idx_pct > 0 ? '+' : ''}{fmt(r.idx_pct)}%</span>
                 </div>
               ))}
-              {data.series.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+              {data.series.length === 0 && <p className="muted p-2">暂无数据</p>}
             </div>
           </div>
         </>
@@ -447,7 +447,7 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
                 </div>
               </div>
               {ladderEntries.length > 0 && (
-                <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="mt-3 flex gap-2 flex-wrap">
                   {ladderEntries.map(([n, c]) => (
                     <span key={n} className="ladder-chip base" style={{ cursor: 'default' }}>
                       {n}板<em>×{c}</em>
@@ -463,7 +463,7 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
             <div className="panel">
               <h3 className="panel-title">涨停池</h3>
               <div className="screener-table">
-                <div className="srow thead" style={{ gridTemplateColumns: '110px 60px 50px 70px 60px 70px 1fr' }}>
+                <div className="srow thead gcol-110-60-50-70-60-70-1fr">
                   <span>名称</span>
                   <span>涨跌</span>
                   <span>板数</span>
@@ -473,21 +473,21 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
                   <span>题材</span>
                 </div>
                 {zt.map((z) => (
-                  <div className="srow" key={z.symbol} style={{ gridTemplateColumns: '110px 60px 50px 70px 60px 70px 1fr' }}>
-                    <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(z.symbol)}>
-                      {z.name}<span className="muted" style={{ fontSize: 10 }}> {z.symbol}</span>
+                  <div className="srow gcol-110-60-50-70-60-70-1fr" key={z.symbol}>
+                    <span className="sname clickable" onClick={() => onPick(z.symbol)}>
+                      {z.name}<span className="muted text-xs"> {z.symbol}</span>
                     </span>
                     <span className={cls(z.pct)}>{z.pct != null && z.pct > 0 ? '+' : ''}{fmt(z.pct)}%</span>
                     <span className="up">{z.limit_days}板</span>
-                    <span className="muted" style={{ fontSize: 11 }}>{z.first_seal || '--'}</span>
+                    <span className="muted text-sm">{z.first_seal || '--'}</span>
                     <span className={z.break_times != null && z.break_times > 0 ? 'down' : 'muted'} style={{ fontSize: 11 }}>
                       {z.break_times != null && z.break_times > 0 ? z.break_times : '--'}
                     </span>
-                    <span className="muted" style={{ fontSize: 11 }}>{z.board_type || '--'}</span>
-                    <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{z.reason || '--'}</span>
+                    <span className="muted text-sm">{z.board_type || '--'}</span>
+                    <span className="muted text-sm ws-normal">{z.reason || '--'}</span>
                   </div>
                 ))}
-                {zt.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+                {zt.length === 0 && <p className="muted p-2">暂无数据</p>}
               </div>
             </div>
 
@@ -495,7 +495,7 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
             <div className="panel">
               <h3 className="panel-title">炸板池</h3>
               <div className="screener-table">
-                <div className="srow thead" style={{ gridTemplateColumns: '110px 60px 70px 70px 1fr' }}>
+                <div className="srow thead gcol-110-60-70-70-1fr">
                   <span>名称</span>
                   <span>涨跌</span>
                   <span>炸板次数</span>
@@ -503,24 +503,24 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
                   <span>行业</span>
                 </div>
                 {zb.map((z) => (
-                  <div className="srow" key={z.symbol} style={{ gridTemplateColumns: '110px 60px 70px 70px 1fr' }}>
-                    <span className="sname">{z.name}<span className="muted" style={{ fontSize: 10 }}> {z.symbol}</span></span>
+                  <div className="srow gcol-110-60-70-70-1fr" key={z.symbol}>
+                    <span className="sname">{z.name}<span className="muted text-xs"> {z.symbol}</span></span>
                     <span className={cls(z.pct)}>{z.pct != null && z.pct > 0 ? '+' : ''}{fmt(z.pct)}%</span>
                     <span className={z.break_times != null && z.break_times > 0 ? 'down' : 'muted'} style={{ fontSize: 11 }}>{z.break_times ?? '--'}</span>
                     <span className={cls(z.amplitude)}>{z.amplitude != null ? `${fmt(z.amplitude)}%` : '--'}</span>
-                    <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{z.industry || '--'}</span>
+                    <span className="muted text-sm ws-normal">{z.industry || '--'}</span>
                   </div>
                 ))}
-                {zb.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+                {zb.length === 0 && <p className="muted p-2">暂无数据</p>}
               </div>
             </div>
           </div>
 
           {/* 跌停池 */}
-          <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel mt-4">
             <h3 className="panel-title">跌停池</h3>
             <div className="screener-table">
-              <div className="srow thead" style={{ gridTemplateColumns: '110px 60px 70px 70px 1fr' }}>
+              <div className="srow thead gcol-110-60-70-70-1fr">
                 <span>名称</span>
                 <span>涨跌</span>
                 <span>连续跌停</span>
@@ -528,15 +528,15 @@ function ZtPoolTab({ onPick }: { onPick: (code: string) => void }) {
                 <span>行业</span>
               </div>
               {dt.map((z) => (
-                <div className="srow" key={z.symbol} style={{ gridTemplateColumns: '110px 60px 70px 70px 1fr' }}>
-                  <span className="sname">{z.name}<span className="muted" style={{ fontSize: 10 }}> {z.symbol}</span></span>
+                <div className="srow gcol-110-60-70-70-1fr" key={z.symbol}>
+                  <span className="sname">{z.name}<span className="muted text-xs"> {z.symbol}</span></span>
                   <span className={cls(z.pct)}>{z.pct != null && z.pct > 0 ? '+' : ''}{fmt(z.pct)}%</span>
                   <span className="down">{z.dt_days != null ? `${z.dt_days}板` : '--'}</span>
                   <span className={z.open_times != null && z.open_times > 0 ? 'up' : 'muted'} style={{ fontSize: 11 }}>{z.open_times ?? '--'}</span>
-                  <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{z.industry || '--'}</span>
+                  <span className="muted text-sm ws-normal">{z.industry || '--'}</span>
                 </div>
               ))}
-              {dt.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无数据</p>}
+              {dt.length === 0 && <p className="muted p-2">暂无数据</p>}
             </div>
           </div>
         </>
@@ -578,7 +578,7 @@ function LadderTab({ onPick }: { onPick: (code: string) => void }) {
           <div className="panel panel-spaced">
             <div className="panel-title-row">
               <h3 className="panel-title">连板梯队 · {data.trade_date}</h3>
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span className="muted text-base">
                 {data.source === 'kline_fallback' ? 'K线识别兜底（官方池无数据）' : '东财官方涨停池 + 同花顺涨停揭秘'}
               </span>
             </div>
@@ -601,15 +601,15 @@ function LadderTab({ onPick }: { onPick: (code: string) => void }) {
               </div>
             </div>
             {data.stats.tier_promotion && Object.keys(data.stats.tier_promotion).length > 0 && (
-              <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div className="mt-2 flex gap-2 flex-wrap">
                 {Object.entries(data.stats.tier_promotion).map(([n, v]) => (
-                  <span key={n} className="strategy-monitor normal" style={{ marginTop: 0 }}>
+                  <span key={n} className="strategy-monitor normal mt-0">
                     {n}板晋级：{v.promoted}/{v.base}（{fmt(v.rate, 0)}%）
                   </span>
                 ))}
               </div>
             )}
-            <p className="risk-note" style={{ marginBottom: 0 }}>
+            <p className="risk-note mb-0">
               梯队高度 = 市场做多信心：高度板断档 → 情绪退潮信号；高度持续抬升 → 高潮可积极。炸板率 &gt;30% 警惕分歧。
             </p>
           </div>
@@ -618,10 +618,10 @@ function LadderTab({ onPick }: { onPick: (code: string) => void }) {
             <div className="panel"><p className="muted">今日无涨停（情绪冰点信号）。</p></div>
           ) : (
             data.tiers.map((t) => (
-              <div className="panel ladder-tier" key={t.height} style={{ marginBottom: 12 }}>
+              <div className="panel ladder-tier mb-3" key={t.height}>
                 <div className="panel-title-row">
                   <h3 className="panel-title">{heightLabel(t.height)}</h3>
-                  <span className="muted" style={{ fontSize: 12 }}>{t.count} 只</span>
+                  <span className="muted text-base">{t.count} 只</span>
                 </div>
                 <div className="ladder-chips">
                   {t.stocks.map((s) => (

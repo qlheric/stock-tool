@@ -52,7 +52,7 @@ function isTradingTime(): boolean {
 
 function IndexCard({ idx, onPick }: { idx: IndexQuote; onPick: (code: string) => void }) {
   return (
-    <div className="index-card" onClick={() => onPick(idx.code)} style={{ cursor: 'pointer' }} title={`查看 ${idx.name} K线`}>
+    <div className="index-card clickable" onClick={() => onPick(idx.code)} title={`查看 ${idx.name} K线`}>
       <div className="index-name">{idx.name}</div>
       <div className={`index-close ${cls(idx.pct_chg)}`}>{fmt(idx.close)}</div>
       <div className={`index-pct ${cls(idx.pct_chg)}`}>
@@ -107,7 +107,7 @@ function WatchColumn({ items, onPick, onWatch }: { items: WatchItem[]; onPick: (
         <button className="mini-btn" onClick={onWatch}>管理 →</button>
       </div>
       {items.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>暂无自选股，点击「管理」添加关注标的，盘中在此竖列盯盘。</p>
+        <p className="muted m-0">暂无自选股，点击「管理」添加关注标的，盘中在此竖列盯盘。</p>
       ) : (
         <div className="watch-column">
           {items.map((w) => (
@@ -172,7 +172,7 @@ function EmotionPanel({ emotion }: { emotion: Emotion }) {
           <span className="emotion-v">{emotion.up_count} / {emotion.down_count}</span>
         </div>
       </div>
-      <div className="hint muted" style={{ marginTop: 8 }}>
+      <div className="hint muted mt-2">
         择时提示：情绪退潮期（昨日涨停今日闷杀）降低仓位或空仓；高潮期积极做多但防高标炸板。
       </div>
     </div>
@@ -188,9 +188,9 @@ function ExternalPanel({ ext }: { ext: External }) {
     <div className="panel">
       <div className="panel-title-row">
         <h3 className="panel-title">外围市场</h3>
-        <span className={`status-pill ${ext.source === 'realtime' ? '' : 'off'}`} style={{ fontSize: 10, padding: '2px 10px' }}>
+        <span className={`status-pill ${ext.source === 'realtime' ? '' : 'off'} text-xs pad-2-10`}>
           {ext.source === 'realtime' ? '● 实时滚动' : '● 日线收盘'}
-          {ext.update_time && <span style={{ marginLeft: 6, letterSpacing: 0 }}>{ext.update_time}</span>}
+          {ext.update_time && <span style={{ marginLeft: 6 }}>{ext.update_time}</span>}
         </span>
       </div>
       <div className="ext-grid">
@@ -685,7 +685,7 @@ function MarketOverview({
       {error && <div className="error-banner">⚠ {error}</div>}
 
       {intradayFrozen && (
-        <div className="error-banner" style={{ borderColor: 'rgba(255,107,107,.6)', fontSize: 14, fontWeight: 600 }}>
+        <div className="error-banner text-lg fw-600" style={{ borderColor: 'rgba(255, 107, 107, .6)' }}>
           🛑 今日已触发日内熔断（当日亏损 ≥2%）：停止开新仓，持仓按卖出信号处理。
         </div>
       )}
@@ -696,10 +696,10 @@ function MarketOverview({
           {brief.is_trade_day === false ? (
             <>
               <div className="panel-title-row">
-                <h3 className="panel-title">今日结论 · 非交易日（周{weekdayName}）</h3>
+                <h3 className="panel-title">📋 最近交易日结论 · {brief.data_date || brief.trade_date}（仅供复盘参考）</h3>
               </div>
-              <p className="brief-conclusion" style={{ color: 'var(--muted)' }}>
-                🏖️ 今日休市，无新结论。最近交易日 <b>{brief.data_date || brief.trade_date}</b> 的结论仅供复盘参考。
+              <p className="brief-conclusion">
+                {brief.conclusion || `🏖️ 今日休市，最近交易日 ${brief.data_date || brief.trade_date} 的结论仅供复盘参考。`}
               </p>
             </>
           ) : (
@@ -708,25 +708,25 @@ function MarketOverview({
                 <h3 className="panel-title">
                   今日结论 · {brief.data_date || brief.trade_date}
                   {brief.data_date && overview?.trade_date && brief.data_date !== overview.trade_date && (
-                    <span className="muted" style={{ fontSize: 11, marginLeft: 8, fontWeight: 400 }}>
+                    <span className="muted text-sm ml-2 fw-400">
                       （盘前 · 数据截至 {brief.data_date}，开盘后更新）
                     </span>
                   )}
                 </h3>
                 {brief.position && (
-                  <span className={`money-gate-label ${brief.position.position_pct >= 50 ? 'up' : brief.position.position_pct <= 20 ? 'down' : ''}`} style={{ fontSize: 14 }}>
+                  <span className={`money-gate-label ${brief.position.position_pct >= 50 ? 'up' : brief.position.position_pct <= 20 ? 'down' : ''} text-lg`}>
                     建议仓位 {brief.position.position_pct}% · {brief.position.suggestion}
                   </span>
                 )}
               </div>
               <p className="brief-conclusion">{brief.conclusion}</p>
               {brief.directions.length > 0 && (
-                <div className="ladder-chips" style={{ marginTop: 8 }}>
-                  {brief.directions.map((d) => <span key={d} className="ladder-chip base" style={{ cursor: 'default' }}>{d}</span>)}
+                <div className="ladder-chips mt-2">
+                  {brief.directions.map((d) => <span key={d} className="ladder-chip base">{d}</span>)}
                 </div>
               )}
               {brief.risks.length > 0 && (
-                <div className="strategy-monitor fail" style={{ marginTop: 10, marginBottom: 0 }}>⚠ {brief.risks.join('；')}</div>
+                <div className="strategy-monitor fail mt-3 mb-0">⚠ {brief.risks.join('；')}</div>
               )}
             </>
           )}
@@ -885,7 +885,7 @@ function MarketOverview({
             <div className="panel news-panel">
               <div className="panel-title-row">
                 <h3 className="panel-title">实时快讯 · 利好利空</h3>
-                <span className="muted" style={{ fontSize: 11 }}>每 30 分钟更新 · 无用消息自动过滤</span>
+                <span className="muted text-sm">每 30 分钟更新 · 无用消息自动过滤</span>
               </div>
               <div className="news-home-grid">
                 <div className="news-home-col">
@@ -1146,7 +1146,7 @@ function AuthGate({ onAuthed }: { onAuthed: () => void }) {
 
   if (checking) {
     return (
-      <div className="page loading" style={{ paddingTop: 120 }}>
+      <div className="page loading pt-120">
         <div className="loader" />
         <p>正在连接…</p>
       </div>
@@ -1154,10 +1154,10 @@ function AuthGate({ onAuthed }: { onAuthed: () => void }) {
   }
 
   return (
-    <div className="page" style={{ maxWidth: 420, paddingTop: 120 }}>
+    <div className="page maxw-420 pt-120">
       <div className="panel">
         <h3 className="panel-title">🔒 访问口令</h3>
-        <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>
+        <p className="muted text-md mb-3">
           本工具已启用访问保护，请输入访问口令后继续。
         </p>
         <input
@@ -1169,7 +1169,7 @@ function AuthGate({ onAuthed }: { onAuthed: () => void }) {
           onKeyDown={(e) => e.key === 'Enter' && submit()}
           autoFocus
         />
-        <button className="run-btn" style={{ width: '100%', marginTop: 12 }} onClick={submit}>
+        <button className="run-btn mt-3 w-full" onClick={submit}>
           进入
         </button>
       </div>

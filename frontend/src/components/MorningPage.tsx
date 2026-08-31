@@ -79,10 +79,10 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
     <header className="stock-topbar">
       <button className="back-btn" onClick={onBack}>← 大盘</button>
       <div className="stock-title">
-        <span className="stock-name">早盘宝 <span className="muted" style={{ fontSize: 10 }}>(盘前宝)</span></span>
+        <span className="stock-name">早盘宝 <span className="muted text-xs">(盘前宝)</span></span>
         <span className="stock-code">{isHistory ? `历史 · ${viewDate}` : '集合竞价选股 · 每日 09:26 推送 · 盘前结果当日锁定'}</span>
       </div>
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="flex gap-2 items-center ml-auto">
         <span className="hz-badge hz-short">短线</span>
         <span className="status-pill">{isHistory ? '历史回看' : '竞价分析'}</span>
       </div>
@@ -90,9 +90,9 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
   )
 
   const renderHistoryBar = (
-    <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
+    <div className="panel panel-spaced pad-10-14">
       <div className="history-bar">
-        <span className="muted" style={{ fontSize: 13 }}>📜 历史早盘宝</span>
+        <span className="muted text-md">📜 历史早盘宝</span>
         <input type="date" value={pickDate} onChange={(e) => setPickDate(e.target.value)} />
         <button className="mini-btn" disabled={!pickDate || historyLoading} onClick={() => loadHistory(pickDate)}>
           查看
@@ -122,9 +122,9 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       <div className="page">
         {renderHeader}
         {renderHistoryBar}
-        <div className="panel" style={{ marginTop: 16 }}>
+        <div className="panel mt-4">
           <h3 className="panel-title">早盘宝 · {viewDate}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📭 该日期无早盘宝数据（非交易日，或当日 9:26 服务未运行导致未生成）。每日 9:26 自动生成后落盘锁定，可随时回看。
           </p>
         </div>
@@ -153,7 +153,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       {active?.is_trade_day === false && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日 9:26 自动生成并推送。
           </p>
         </div>
@@ -163,7 +163,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       {active?.status === 'pending' && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             ⏰ 今日为交易日，但集合竞价尚未开始（{active.available_time || '9:25'} 前无有效竞价数据）——
             当前快照为上一交易日数据，不生成"今日"选股。请在 {active.available_time || '9:25'} 后刷新查看（9:26 自动生成并推送）。
           </p>
@@ -174,7 +174,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       {active?.status === 'missed' && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">早盘宝 · {active.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             🚫 今日错过竞价生成窗口（{active.available_time || '09:25-09:45'}）——当日服务未在窗口期运行
             （如早晨未开机、下午才开机）。竞价数据不可回放，按"宁缺毋滥"原则**当日不补生成**，无选股结果。
             明日 9:26 将自动生成并推送。
@@ -185,11 +185,12 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       {/* 情绪闸门拦截（D8①：冰点/退潮不选股，空仓即最大止损） */}
       {active?.status === 'emotion_blocked' && (
         <div className="panel panel-spaced" style={{ borderColor: 'rgba(255,107,107,.5)' }}>
-          <h3 className="panel-title">早盘宝 · {active.date} · 情绪闸门</h3>
-          <p className="muted" style={{ padding: 10 }}>
-            🛑 今日市场情绪「{active.emotion_phase || '退潮'}」（{active.emotion_score != null ? `${active.emotion_score} 分` : '数据缺失'}），
-            情绪闸门拦截选股——退潮/冰点期任何模式胜率 &lt;30%，空仓即最大止损。
-            等待情绪修复（涨停家数回升、炸板率下降、昨日涨停溢价转正）后再出手。
+          <h3 className="panel-title">早盘宝 · {active.date} · 今日暂停选股</h3>
+          <p className="muted p-3">
+            🛑 今日市场情绪偏冷（{active.emotion_phase || '退潮'} · {active.emotion_score != null ? `${active.emotion_score} 分` : '数据缺失'}），
+            <b>今日暂停早盘选股</b>。冰点/退潮期出手胜率不足 30%，<b>空仓等待就是最好的防守</b>。
+            参考：昨日涨停 {active.limit_up_count ?? '--'} 只 / 跌停 {active.limit_down_count ?? '--'} 只，昨日涨停今日平均 {active.prev_limit_up_avg_pct != null ? `${active.prev_limit_up_avg_pct}%` : '--'}。
+            建议：今日不建新仓；明日 9:26 早盘宝会自动重新评估，情绪回暖后恢复推送。
           </p>
         </div>
       )}
@@ -234,7 +235,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
               </span>
             </div>
           </div>
-          <div className="hint muted" style={{ marginTop: 10 }}>
+          <div className="hint muted mt-3">
             评分体系：竞价量比(抢筹) + 高开幅度 + 主力资金 + 5日资金趋势(硬门槛) + 多周期涨幅 + 5日启动放量 + 中小市值弹性 + 估值安全垫
           </div>
         </div>
@@ -250,7 +251,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
             </p>
           ) : (
             <>
-              <div className="bt-stats" style={{ marginBottom: 10 }}>
+              <div className="bt-stats mb-2">
                 <div className="bt-stat">
                   <span className="bt-label">入选/已收盘</span>
                   <span className="bt-value">{day.picked} / {day.closed}</span>
@@ -294,7 +295,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
                   </div>
                 ))}
               </div>
-              <div className="hint muted" style={{ marginTop: 8 }}>
+              <div className="hint muted mt-2">
                 📊 当日涨幅 = 当日收盘价 vs 早盘竞价参考价。15:00 收盘后自动统计。
               </div>
             </>
@@ -310,7 +311,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
             <p className="muted">暂无回填样本 —— 每日选股自动记录，之后自动统计真实胜率。</p>
           ) : (
             <>
-              <div className="bt-stats" style={{ marginBottom: 10 }}>
+              <div className="bt-stats mb-2">
                 <div className="bt-stat">
                   <span className="bt-label">回填样本</span>
                   <span className="bt-value">{active.stats.overall?.samples}</span>
@@ -359,7 +360,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
                   ))}
                 </div>
               )}
-              <div className="hint muted" style={{ marginTop: 10 }}>
+              <div className="hint muted mt-3">
                 📊 判定逻辑：某能力的「独有区」= 只命中该能力的股票。独有区 3 日胜率 ≥ 整体+5pt = 真补强；≈整体 = 冗余；&lt;整体-5pt = 向下兼容。
               </div>
             </>
@@ -405,7 +406,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
               </div>
             ))}
           </div>
-          <div className="hint muted" style={{ marginTop: 12 }}>
+          <div className="hint muted mt-3">
             📌 盘前宝：当日 09:25 后选出的股票**当天锁定**，不随盘中数据更新选股（保证盘前选股胜率判定不被盘中选择污染）。现价/涨跌随盘中实时滚动仅供参考。⚠ 不构成投资建议。
           </div>
         </div>

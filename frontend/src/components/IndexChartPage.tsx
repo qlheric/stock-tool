@@ -70,7 +70,7 @@ export default function IndexChartPage({ code, onBack }: { code: string; onBack:
           const livePct = rt[code]?.pct_chg ?? last.pct_chg
           const liveClose = rt[code]?.close ?? last.close
           return (
-            <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+            <div className="ml-auto" style={{ textAlign: 'right' }}>
               <div className="ind-price" style={{ fontSize: 22 }}>
                 {fmt(liveClose)}
               </div>

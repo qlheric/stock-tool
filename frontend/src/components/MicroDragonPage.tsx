@@ -32,7 +32,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
           <span className="stock-name dragon-name">微龙战法</span>
           <span className="stock-code">产业研究 · 细分隐形龙头精选</span>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="ml-auto flex gap-2 items-center">
           <span className="hz-badge hz-long">长线</span>
           <span className="status-pill dragon-pill">🔬 产业研究</span>
         </div>
@@ -51,7 +51,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
       {result?.is_trade_day === false && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">微龙战法 · {result.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日自动扫描。
           </p>
         </div>
@@ -61,7 +61,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
       {result?.status === 'pending' && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">微龙战法 · {result.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             ⏰ 今日为交易日，但扫描数据尚未就绪（{result.available_time || '9:25'} 前快照为上一交易日数据）。请在 {result.available_time || '9:25'} 后刷新查看。
           </p>
         </div>
@@ -79,7 +79,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
               <span>④ 低关注度（量比/涨幅过滤）</span>
               <span>⑤ 利空三维梳理 + 6月验证指标</span>
             </div>
-            <div className="dragon-warn muted" style={{ marginTop: 8 }}>
+            <div className="dragon-warn muted mt-2">
               ⚡ 核心：成本优势明显 + 逻辑存在失效风险（博弈预期差）。验证指标不及预期即清仓。
             </div>
           </div>
@@ -111,7 +111,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
                 <p className="muted">暂无回填样本 —— 每日选股自动记录，之后自动统计真实胜率。</p>
               ) : (
                 <>
-                  <div className="bt-stats" style={{ marginBottom: 10 }}>
+                  <div className="bt-stats mb-2">
                     <div className="bt-stat">
                       <span className="bt-label">回填样本</span>
                       <span className="bt-value">{result.stats.overall?.samples}</span>
@@ -157,7 +157,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
                       ))}
                     </div>
                   )}
-                  <div className="hint muted" style={{ marginTop: 8 }}>
+                  <div className="hint muted mt-2">
                     📊 验证"财务拐点"逻辑：上行拐点组的胜率应显著高于平淡组，否则拐点检测需要加强。
                   </div>
                 </>
@@ -177,7 +177,7 @@ export default function MicroDragonPage({ onBack, onPick }: { onBack: () => void
                 ))}
               </div>
             )}
-            <div className="hint muted" style={{ marginTop: 12 }}>
+            <div className="hint muted mt-3">
               ⚠ 产业研究推断，不构成投资建议。利空与验证清单需结合公司公告与调研人工跟踪。
             </div>
           </div>

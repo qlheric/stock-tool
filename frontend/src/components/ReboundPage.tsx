@@ -55,7 +55,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
           <span className="stock-name dragon-name">A杀反抽</span>
           <span className="stock-code">妖股/龙头 A字杀跌后的反抽博弈</span>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="ml-auto flex gap-2 items-center">
           <span className="hz-badge hz-short">短线</span>
           <span className="status-pill dragon-pill">⚡ 观察池</span>
         </div>
@@ -74,7 +74,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
       {result?.is_trade_day === false && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">A杀反抽 · {result.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📅 今日非交易日（周末/节假日），不产生新数据。观察池保留，下一交易日继续跟踪。
           </p>
         </div>
@@ -84,7 +84,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
       {result?.status === 'pending' && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">A杀反抽 · {result.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             ⏰ 今日为交易日，但扫描数据尚未就绪（{result.available_time || '9:25'} 前快照为上一交易日数据）。观察池保留，请在 {result.available_time || '9:25'} 后刷新查看最新时机。
           </p>
         </div>
@@ -102,7 +102,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
               <span>④ 急跌加速：回撤-40%~-60%，急跌段≤15日</span>
               <span>⑤ 布局时机：止跌K线 + RSI超卖上穿35 + 放量≥50% → 可布局</span>
             </div>
-            <div className="dragon-warn muted" style={{ marginTop: 8 }}>
+            <div className="dragon-warn muted mt-2">
               ⚡ 最终目的：①观察已满足条件的股票（如 一鸣食品）下一次可布局的节点；②新满足条件的股票自动划入观察池。只做第一次反抽，持仓≤5日，破位即止损，不加仓不博弈新高。
             </div>
           </div>
@@ -155,7 +155,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
             <h3 className="panel-title">
               观察池 · 等待时机（{displayPool.length}）
               {watchPool.length > 0 && (
-                <button className="mini-btn" style={{ marginLeft: 8 }} onClick={() => setShowAll(!showAll)}>
+                <button className="mini-btn ml-2" onClick={() => setShowAll(!showAll)}>
                   {showAll ? '只看可布局' : '显示全部'}
                 </button>
               )}
@@ -201,7 +201,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
                   </div>
                 ))}
               </div>
-              <div className="hint muted" style={{ marginTop: 8 }}>
+              <div className="hint muted mt-2">
                 🧬 进化只优化"进入时机"（回撤档位 × RSI × 量比组合的胜率提炼），主升认证等选股条件不做本质改变。样本≥10 且 3日胜率≥55% → 强化（优先按此时机布局）。
               </div>
             </div>
@@ -215,7 +215,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
                 <p className="muted">暂无回填样本 —— 每次"可布局"自动记录，之后统计真实反抽胜率。</p>
               ) : (
                 <>
-                  <div className="bt-stats" style={{ marginBottom: 10 }}>
+                  <div className="bt-stats mb-2">
                     <div className="bt-stat">
                       <span className="bt-label">样本</span>
                       <span className="bt-value">{result.stats.overall?.samples}</span>
@@ -239,7 +239,7 @@ export default function ReboundPage({ onBack, onPick }: { onBack: () => void; on
             </div>
           )}
 
-          <div className="hint muted" style={{ padding: '0 4px' }}>
+          <div className="hint muted pad-0-4">
             ⚠ 短线反抽博弈战法，不构成投资建议。严格纪律：只做第一次反抽 · 持仓≤5日 · 3日未达10%或破买入日低点即止损 · 不加仓不博弈新高。
           </div>
         </>
@@ -294,7 +294,7 @@ function ReboundCard({
           )}
         </div>
         <div className="dragon-actions">
-          <span className="dragon-risk-item" style={{ marginTop: 0 }}>
+          <span className="dragon-risk-item mt-0">
             🎯 目标 <b>{fmt(d.target_price, 2)}</b> · 止损 <b>{fmt(d.stop_price, 2)}</b> · 持仓≤5日 · 3日未达10%即走
           </span>
         </div>

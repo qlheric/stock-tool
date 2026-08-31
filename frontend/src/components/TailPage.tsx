@@ -41,8 +41,7 @@ function TailRow({ r, idx, onPick, livePct }: { r: TailItem; idx: number; onPick
         {r.upside_reasons && r.upside_reasons.length > 0 && (
           <>
             <button
-              className="mini-btn"
-              style={{ marginTop: 6 }}
+              className="mini-btn mt-2"
               onClick={(e) => {
                 e.stopPropagation()
                 setOpen(!open)
@@ -133,7 +132,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
         <span className="stock-name">盘尾宝</span>
         <span className="stock-code">{isHistory ? `历史 · ${viewDate}` : '收盘前综合选股 · 每日 14:30 生成 · 当日结果锁定'}</span>
       </div>
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="ml-auto flex gap-2 items-center">
         <span className="hz-badge hz-short_mid">短线/波段</span>
         <span className="status-pill">{isHistory ? '历史回看' : '尾盘综合'}</span>
       </div>
@@ -141,9 +140,9 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
   )
 
   const renderHistoryBar = (
-    <div className="panel panel-spaced" style={{ padding: '10px 14px' }}>
+    <div className="panel panel-spaced pad-10-14">
       <div className="history-bar">
-        <span className="muted" style={{ fontSize: 13 }}>📜 历史盘尾宝</span>
+        <span className="muted text-md">📜 历史盘尾宝</span>
         <input type="date" value={pickDate} onChange={(e) => setPickDate(e.target.value)} />
         <button className="mini-btn" disabled={!pickDate || historyLoading} onClick={() => loadHistory(pickDate)}>
           查看
@@ -159,7 +158,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
   if (loading || historyLoading) {
     return (
-      <div className="page" style={{ paddingTop: 12 }}>
+      <div className="page pt-3">
         {renderHeader}
         {renderHistoryBar}
         <SkeletonCard rows={4} />
@@ -171,12 +170,12 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
   if (isHistory && historyEmpty) {
     return (
-      <div className="page" style={{ paddingTop: 12 }}>
+      <div className="page pt-3">
         {renderHeader}
         {renderHistoryBar}
-        <div className="panel" style={{ marginTop: 16 }}>
+        <div className="panel mt-4">
           <h3 className="panel-title">盘尾宝 · {viewDate}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📭 该日期无盘尾宝数据（非交易日，或当日 14:30 服务未运行导致未生成）。每日 14:30 自动生成后落盘锁定，可随时回看。
           </p>
         </div>
@@ -186,7 +185,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
 
   if (error && !loading) {
     return (
-      <div className="page" style={{ paddingTop: 12 }}>
+      <div className="page pt-3">
         {renderHeader}
         {renderHistoryBar}
         <div className="error-banner">⚠ {error}</div>
@@ -203,7 +202,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
       {active?.is_trade_day === false && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">盘尾宝 · {active.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             📅 今日非交易日（周末/节假日），不产生选股数据。下一交易日 14:30 自动生成并推送。
           </p>
         </div>
@@ -213,7 +212,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
       {active?.status === 'pending' && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">盘尾宝 · {active.date}</h3>
-          <p className="muted" style={{ padding: 10 }}>
+          <p className="muted p-3">
             ⏰ 今日为交易日，但未到尾盘选股时间（{active.available_time || '14:30'}）——盘中数据不代表尾盘结论，不生成"今日"选股。请在 {active.available_time || '14:30'} 后刷新查看（14:30 自动生成并推送）。
           </p>
         </div>
@@ -257,7 +256,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
                       <span className="bt-value up">{fmt(active.stats.max_5d_avg)}%</span>
                     </div>
                   </div>
-                  <div className="hint muted" style={{ marginTop: 8 }}>
+                  <div className="hint muted mt-2">
                     平均收益：次日 {fmt(active.stats.avg_1d)}% · 3日 {fmt(active.stats.avg_3d)}% · 5日 {fmt(active.stats.avg_5d)}%
                     {active.stats.by_score.length > 0 && (
                       <>
@@ -331,7 +330,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
                 <span className={`bt-value ${active.results.length ? 'up' : 'flat'}`}>{active.results.length} 只</span>
               </div>
             </div>
-            <div className="hint muted" style={{ marginTop: 10 }}>
+            <div className="hint muted mt-3">
               综合维度：盘中资金 + 量价形态 + 六维信号（技术/资金/新闻/期货/市场/基本面）+ 趋势共振，严格门槛宁缺毋滥。
             </div>
           </div>
@@ -350,7 +349,7 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
                 ))}
               </div>
             )}
-            <div className="hint muted" style={{ marginTop: 12 }}>
+            <div className="hint muted mt-3">
               📌 尾盘宝：当日 14:30 选出的结果**当天锁定**，不随数据变化重新选股（保证尾盘选股胜率判定确定性）。现价/涨跌随盘中实时滚动仅供参考。⚠ 不构成投资建议。每日结果自动记录并统计胜率验证选股能力。
             </div>
           </div>

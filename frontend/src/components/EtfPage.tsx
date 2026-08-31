@@ -188,7 +188,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
       {error && <div className="error-banner">⚠ {error}</div>}
 
       {/* 搜索框 */}
-      <div className="panel" style={{ marginBottom: 12 }}>
+      <div className="panel mb-3">
         <div className="add-row">
           <input
             className="add-input"
@@ -197,7 +197,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
             onKeyDown={(e) => e.key === 'Enter' && doSearch(q)}
             placeholder="搜索 ETF 名称或代码，如：通信 / 300 / 黄金 / 红利"
           />
-          <button className="run-btn" style={{ padding: '9px 20px', fontSize: 13 }} onClick={() => doSearch(q)}>
+          <button className="run-btn pad-9-20 text-md" onClick={() => doSearch(q)}>
             搜索
           </button>
           {searchMode && (
@@ -205,7 +205,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
           )}
         </div>
         {searchMode && (
-          <div className="hint muted" style={{ marginTop: 8 }}>
+          <div className="hint muted mt-2">
             搜索附带胜率指标：动量（1/3/6月/1年收益，权威高胜率因子）· 规模 · 流动性 · 溢价/费率
           </div>
         )}
@@ -216,7 +216,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
         <div className="panel quality-panel panel-spaced">
           <div className="panel-title-row">
             <h3 className="panel-title">✨ 优质 ETF 罗列（已甄别炒作）</h3>
-            <span className="muted" style={{ fontSize: 11 }}>各板块非炒作优质标的 · 点击板块 Tab 查看详情</span>
+            <span className="muted text-sm">各板块非炒作优质标的 · 点击板块 Tab 查看详情</span>
           </div>
           <div className="quality-grid">
             {CATEGORY_ORDER.map((key) => {
@@ -246,7 +246,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
       {/* 筛选模式：板块 Tab + 场内/场外 */}
       {!searchMode && (
         <>
-          <div className="panel" style={{ marginBottom: 12 }}>
+          <div className="panel mb-3">
             <div className="cat-tabs">
               <button className={`cat-tab ${cat === '' ? 'active' : ''}`} onClick={() => setCat('')}>全部</button>
               {categories.map((c) => (
@@ -256,7 +256,7 @@ export default function EtfPage({ onBack }: { onBack: () => void }) {
               ))}
             </div>
             {cat && categories.find((c) => c.key === cat) && (
-              <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+              <div className="muted text-base mt-2">
                 {categories.find((c) => c.key === cat)?.desc}
               </div>
             )}

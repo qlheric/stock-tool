@@ -757,6 +757,9 @@ export interface MorningResult {
   available_time?: string
   emotion_phase?: string // 情绪闸门拦截时的情绪周期（冰点/退潮）
   emotion_score?: number | null
+  limit_up_count?: number | null // 情绪明细透传（豆包建议4）：昨日涨停家数
+  limit_down_count?: number | null // 昨日跌停家数
+  prev_limit_up_avg_pct?: number | null // 昨日涨停今日平均涨跌幅
   reason?: string
   horizon?: HorizonInfo
   scanned: number

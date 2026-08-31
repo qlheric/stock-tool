@@ -93,7 +93,7 @@ export default function BacktestPage({ onBack }: { onBack: () => void }) {
           </label>
         </div>
 
-        <h3 className="panel-title" style={{ marginTop: 12 }}>进场条件（全部满足时买入）</h3>
+        <h3 className="panel-title mt-3">进场条件（全部满足时买入）</h3>
         <div className="cond-grid">
           {CONDITIONS.map((c) => (
             <button
@@ -188,7 +188,7 @@ export default function BacktestPage({ onBack }: { onBack: () => void }) {
                 </div>
               ))}
             </div>
-            <div className="hint muted" style={{ marginTop: 10 }}>
+            <div className="hint muted mt-3">
               出场规则：跌破MA20 / 止损{stopLoss}% / 持有{holdDays}天 任一满足即卖出
             </div>
           </div>

@@ -132,12 +132,12 @@ export default function RealPositionPanel({
   const totalPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0
 
   return (
-    <div className="panel real-position-panel" style={{ marginBottom: 14 }}>
+    <div className="panel real-position-panel mb-3">
       <div className="panel-title-row">
         <h3 className="panel-title">💼 真实持仓（{positions.length}）</h3>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="flex gap-2 items-center">
           {positions.length > 0 && (
-            <span className={`bt-value ${cls(totalPnl)}`} style={{ fontSize: 13 }}>
+            <span className={`bt-value ${cls(totalPnl)} text-md`}>
               市值 {fmt(totalMv, 0)} · 浮盈 <span className={cls(totalPnl)}>{totalPnl >= 0 ? '+' : ''}{fmt(totalPnl, 0)}（{totalPct >= 0 ? '+' : ''}{fmt(totalPct)}%）</span>
             </span>
           )}
@@ -151,7 +151,7 @@ export default function RealPositionPanel({
 
       {/* 买入表单 */}
       {buyOpen && (
-        <div className="panel" style={{ marginBottom: 12, padding: 12 }}>
+        <div className="panel mb-3 p-3">
           <div className="form-grid">
             <label>代码<input value={buyForm.code} onChange={(e) => setBuyForm({ ...buyForm, code: e.target.value })} placeholder="如 600519" /></label>
             <label>成交价<input value={buyForm.price} onChange={(e) => setBuyForm({ ...buyForm, price: e.target.value })} type="number" placeholder="如 1500" /></label>
@@ -160,13 +160,13 @@ export default function RealPositionPanel({
             <label>止损价(可选)<input value={buyForm.stop} onChange={(e) => setBuyForm({ ...buyForm, stop: e.target.value })} type="number" placeholder="如 1380" /></label>
             <label>备注(买入逻辑)<input value={buyForm.note} onChange={(e) => setBuyForm({ ...buyForm, note: e.target.value })} placeholder="可选" /></label>
           </div>
-          <button className="run-btn" style={{ padding: '8px 20px', fontSize: 13 }} onClick={doBuy}>记录买入</button>
+          <button className="run-btn pad-8-20 text-md" onClick={doBuy}>记录买入</button>
         </div>
       )}
 
       {/* 卖出表单 */}
       {sellFor && (
-        <div className="panel" style={{ marginBottom: 12, padding: 12 }}>
+        <div className="panel mb-3 p-3">
           <h4 className="forecast-section-title">卖出 {sellFor.name}（持仓 {sellFor.qty} 股 @ {fmt(sellFor.avg_cost)}）</h4>
           <div className="form-grid">
             <label>成交价<input value={sellForm.price} onChange={(e) => setSellForm({ ...sellForm, price: e.target.value })} type="number" placeholder="如 1550" /></label>
@@ -174,8 +174,8 @@ export default function RealPositionPanel({
             <label>日期<input value={sellForm.date} onChange={(e) => setSellForm({ ...sellForm, date: e.target.value })} type="date" /></label>
             <label>原因<input value={sellForm.reason} onChange={(e) => setSellForm({ ...sellForm, reason: e.target.value })} placeholder="如 止损/止盈" /></label>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="run-btn" style={{ padding: '8px 20px', fontSize: 13 }} onClick={doSell}>记录卖出</button>
+          <div className="flex gap-2">
+            <button className="run-btn pad-8-20 text-md" onClick={doSell}>记录卖出</button>
             <button className="back-btn" onClick={() => setSellFor(null)}>取消</button>
           </div>
         </div>
@@ -183,13 +183,13 @@ export default function RealPositionPanel({
 
       {/* 止损表单 */}
       {stopFor && (
-        <div className="panel" style={{ marginBottom: 12, padding: 12 }}>
+        <div className="panel mb-3 p-3">
           <h4 className="forecast-section-title">设置止损 {stopFor.name}</h4>
           <div className="form-grid">
             <label>止损价（留空取消）<input value={stopVal} onChange={(e) => setStopVal(e.target.value)} type="number" placeholder="如 1380" /></label>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="run-btn" style={{ padding: '8px 20px', fontSize: 13 }} onClick={doSetStop}>保存</button>
+          <div className="flex gap-2">
+            <button className="run-btn pad-8-20 text-md" onClick={doSetStop}>保存</button>
             <button className="back-btn" onClick={() => setStopFor(null)}>取消</button>
           </div>
         </div>
@@ -197,7 +197,7 @@ export default function RealPositionPanel({
 
       {/* 持仓列表 */}
       {positions.length === 0 ? (
-        <p className="muted" style={{ padding: 10 }}>
+        <p className="muted p-3">
           暂无真实持仓 —— 点「+ 记买入」录入你的持仓（也可用于同步蜻蜓点金等券商持仓）。盘中 2s 实时盈亏。
         </p>
       ) : (
@@ -218,8 +218,8 @@ export default function RealPositionPanel({
             const pct = close != null && p.avg_cost ? ((close - p.avg_cost) / p.avg_cost) * 100 : null
             return (
               <div className="srow" key={p.id}>
-                <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(p.symbol)}>
-                  {p.name} <span className="muted" style={{ fontSize: 10 }}>{p.symbol}</span>
+                <span className="sname clickable" onClick={() => onPick(p.symbol)}>
+                  {p.name} <span className="muted text-xs">{p.symbol}</span>
                 </span>
                 <span className={cls(live?.pct_chg)}>
                   {fmt(close)} / {fmt(p.avg_cost)}
@@ -230,7 +230,7 @@ export default function RealPositionPanel({
                 <span className={p.stop_price != null && close != null && p.stop_price >= close ? 'down' : 'muted'}>
                   {p.stop_price != null ? fmt(p.stop_price) : '—'}
                 </span>
-                <span style={{ display: 'flex', gap: 6 }}>
+                <span className="flex" style={{ gap: 6 }}>
                   <button className="mini-btn" onClick={() => setSellFor(p)}>卖出</button>
                   <button className="mini-btn" onClick={() => { setStopFor(p); setStopVal(p.stop_price != null ? String(p.stop_price) : '') }}>止损</button>
                   <button className="mini-btn danger" onClick={() => doDelete(p)}>删</button>
@@ -243,7 +243,7 @@ export default function RealPositionPanel({
 
       {/* 流水 */}
       {showTrades && (
-        <div className="screener-table" style={{ marginTop: 10 }}>
+        <div className="screener-table mt-3">
           <div className="srow thead">
             <span>日期</span>
             <span>名称</span>
@@ -253,7 +253,7 @@ export default function RealPositionPanel({
             <span>盈亏</span>
             <span>原因</span>
           </div>
-          {trades.length === 0 && <p className="muted" style={{ padding: 8 }}>暂无流水</p>}
+          {trades.length === 0 && <p className="muted p-2">暂无流水</p>}
           {trades.map((t) => (
             <div className="srow" key={t.id}>
               <span className="muted">{t.trade_date}</span>

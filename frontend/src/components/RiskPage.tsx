@@ -116,11 +116,11 @@ function DashboardTab() {
             <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="可选" />
           </label>
         </div>
-        <button className="run-btn" style={{ padding: '8px 22px', fontSize: 13 }} onClick={add}>记一笔</button>
+        <button className="run-btn pad-8-22 text-md" onClick={add}>记一笔</button>
         {capital.length > 0 && (
-          <div className="screener-table" style={{ marginTop: 12 }}>
+          <div className="screener-table mt-3">
             {capital.map((c) => (
-              <div className="srow" key={c.id} style={{ gridTemplateColumns: '110px 80px 120px 1fr' }}>
+              <div className="srow gcol-110-80-120-1fr" key={c.id}>
                 <span className="muted">{c.entry_date}</span>
                 <span>{CAP_TYPES[c.entry_type] || c.entry_type}</span>
                 <span className={c.entry_type === 'withdraw' ? 'down' : 'up'}>
@@ -163,7 +163,7 @@ function DashboardTab() {
                   <span className={`bt-value ${cls(dash.float_pnl)}`}>{money(dash.float_pnl)}</span>
                 </div>
               </div>
-              <p className="risk-note" style={{ marginBottom: 0 }}>
+              <p className="risk-note mb-0">
                 年初资金 {money(dash.base_capital)} · 年内净出入金 {dash.flows_ytd > 0 ? '+' : ''}{money(dash.flows_ytd)} · 持仓 {dash.open_count} 只 · 年内已过 {dash.days_elapsed}/{dash.days_total} 天
               </p>
             </div>
@@ -187,7 +187,7 @@ function DashboardTab() {
               ))}
               {/* 进度 vs 时间 + 剩余所需月均 */}
               {dash.path && (
-                <div style={{ marginTop: 10 }}>
+                <div className="mt-3">
                   <div className="goal-row" style={{ borderBottom: 'none' }}>
                     <span className="goal-label">时间进度</span>
                     <div className="goal-bar">
@@ -203,32 +203,32 @@ function DashboardTab() {
                     </p>
                   ))}
                   {dash.path.targets[0] && dash.path.targets[0].required_monthly > 10 && (
-                    <p className="strategy-monitor fail" style={{ marginTop: 8, marginBottom: 0 }}>
+                    <p className="strategy-monitor fail mt-2 mb-0">
                       ⚠ 节奏偏慢：达标 80% 需要月均 {fmt(dash.path.targets[0].required_monthly)}%——优先控回撤（少亏）而非追高，等待赚钱效应回升再重仓。
                     </p>
                   )}
                 </div>
               )}
-              <p className="risk-note" style={{ marginTop: 10, marginBottom: 0 }}>
+              <p className="risk-note mt-3 mb-0">
                 少亏优先：亏钱轻仓空仓、赚钱重仓，达标靠控制回撤而非追高。
               </p>
             </div>
           </div>
 
           {/* 月度/周盈亏 */}
-          <div className="risk-grid" style={{ marginTop: 16 }}>
+          <div className="risk-grid mt-4">
             <div className="panel">
               <h3 className="panel-title">月度盈亏（已实现）</h3>
               {dash.monthly.length === 0 ? (
                 <p className="muted">本年度暂无已平仓记录</p>
               ) : (
                 <div className="screener-table">
-                  <div className="srow thead" style={{ gridTemplateColumns: '1fr 120px' }}>
+                  <div className="srow thead gcol-1fr-120">
                     <span>月份</span>
                     <span>盈亏</span>
                   </div>
                   {dash.monthly.map((m) => (
-                    <div className="srow" key={m.period} style={{ gridTemplateColumns: '1fr 120px' }}>
+                    <div className="srow gcol-1fr-120" key={m.period}>
                       <span className="muted">{m.period}</span>
                       <span className={cls(m.pnl)}>{m.pnl > 0 ? '+' : ''}{money(m.pnl)}</span>
                     </div>
@@ -242,12 +242,12 @@ function DashboardTab() {
                 <p className="muted">本年度暂无已平仓记录</p>
               ) : (
                 <div className="screener-table">
-                  <div className="srow thead" style={{ gridTemplateColumns: '1fr 120px' }}>
+                  <div className="srow thead gcol-1fr-120">
                     <span>周</span>
                     <span>盈亏</span>
                   </div>
                   {dash.weekly.slice(-12).reverse().map((w) => (
-                    <div className="srow" key={w.period} style={{ gridTemplateColumns: '1fr 120px' }}>
+                    <div className="srow gcol-1fr-120" key={w.period}>
                       <span className="muted">{w.period}</span>
                       <span className={cls(w.pnl)}>{w.pnl > 0 ? '+' : ''}{money(w.pnl)}</span>
                     </div>
@@ -305,11 +305,11 @@ function DrawdownTab() {
       <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">回撤状态</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="run-btn" style={{ padding: '6px 14px', fontSize: 12 }} onClick={() => snapshot(true)} disabled={busy}>
+          <div className="flex gap-2">
+            <button className="run-btn pad-6-14 text-base" onClick={() => snapshot(true)} disabled={busy}>
               {busy ? '检查中…' : '盘中熔断检查'}
             </button>
-            <button className="run-btn" style={{ padding: '6px 14px', fontSize: 12 }} onClick={() => snapshot(false)} disabled={busy}>
+            <button className="run-btn pad-6-14 text-base" onClick={() => snapshot(false)} disabled={busy}>
               {busy ? '快照中…' : '日级快照'}
             </button>
           </div>
@@ -334,7 +334,7 @@ function DrawdownTab() {
             <span className={`bt-value ${l ? cls(l.drawdown_pct) : ''}`}>{l ? fmt(l.drawdown_pct) : '--'}%</span>
           </div>
         </div>
-        <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="mt-3 flex gap-2 flex-wrap">
           <span className={`strategy-monitor ${data?.status.daily_warn ? 'fail' : 'normal'}`}>
             单日亏损 &gt;{data?.thresholds.daily_loss}% → {data?.status.daily_warn ? '已触发，强制降仓' : '未触发'}
           </span>
@@ -349,11 +349,11 @@ function DrawdownTab() {
           )}
         </div>
         {intraday?.frozen && (
-          <div className="error-banner" style={{ marginTop: 10, marginBottom: 0 }}>
+          <div className="error-banner mt-3 mb-0">
             🛑 今日已触发日内熔断（{fmt(intraday.day_pct)}%）：停止开新仓，持仓按卖出信号处理，明日再战。
           </div>
         )}
-        <p className="risk-note" style={{ marginBottom: 0 }}>
+        <p className="risk-note mb-0">
           每个交易日 15:50 自动日级快照；盘中每 3 分钟检查日内熔断（有持仓时）；触发阈值时写入「预警中心」站内记录。
         </p>
       </div>
@@ -365,14 +365,14 @@ function DrawdownTab() {
             <p className="muted">暂无快照。点击「立即快照」生成第一条（需先设置资金账本）。</p>
           ) : (
             <div className="screener-table">
-              <div className="srow thead" style={{ gridTemplateColumns: '1fr 110px 90px 90px' }}>
+              <div className="srow thead gcol-1fr-110-90-90">
                 <span>日期</span>
                 <span>权益</span>
                 <span>单日</span>
                 <span>回撤</span>
               </div>
               {data.series.slice(-14).reverse().map((s) => (
-                <div className="srow" key={s.trade_date} style={{ gridTemplateColumns: '1fr 110px 90px 90px' }}>
+                <div className="srow gcol-1fr-110-90-90" key={s.trade_date}>
                   <span className="muted">{s.trade_date}</span>
                   <span>{money(s.equity)}</span>
                   <span className={cls(s.daily_pnl_pct)}>{s.daily_pnl_pct > 0 ? '+' : ''}{fmt(s.daily_pnl_pct)}%</span>
@@ -389,9 +389,9 @@ function DrawdownTab() {
           ) : (
             <div className="screener-table">
               {data.alerts.map((a) => (
-                <div className="srow" key={a.id} style={{ gridTemplateColumns: '1fr', fontSize: 12 }}>
+                <div className="srow gcol-1fr text-base" key={a.id}>
                   <span className="up">{a.content}</span>
-                  <span className="muted" style={{ fontSize: 11 }}>{a.triggered_at}</span>
+                  <span className="muted text-sm">{a.triggered_at}</span>
                 </div>
               ))}
             </div>
@@ -486,7 +486,7 @@ function PlanRow({ plan, onPick, onChanged }: { plan: TradePlan; onPick: (code: 
   return (
     <div className="plan-card">
       <div className="plan-head">
-        <span className="plan-stock" onClick={() => onPick(r.symbol)}>{r.name} <span className="muted" style={{ fontWeight: 400 }}>{r.symbol}</span></span>
+        <span className="plan-stock" onClick={() => onPick(r.symbol)}>{r.name} <span className="muted fw-400">{r.symbol}</span></span>
         <span className={`plan-badge ${r.status}`}>{PLAN_STATUS[r.status] || r.status}</span>
         {r.result_pnl_pct != null && <span className={cls(r.result_pnl_pct)} style={{ fontWeight: 700 }}>{r.result_pnl_pct > 0 ? '+' : ''}{fmt(r.result_pnl_pct)}%</span>}
       </div>
@@ -528,7 +528,7 @@ function PlanRow({ plan, onPick, onChanged }: { plan: TradePlan; onPick: (code: 
         <div className="plan-inline-form">
           <input value={execForm.date} onChange={(e) => setExecForm({ ...execForm, date: e.target.value })} />
           <input value={execForm.price} onChange={(e) => setExecForm({ ...execForm, price: e.target.value })} placeholder="实际买入价" type="number" />
-          <button className="run-btn" style={{ padding: '6px 16px', fontSize: 12 }} onClick={doExec} disabled={busy}>确认</button>
+          <button className="run-btn pad-6-16 text-base" onClick={doExec} disabled={busy}>确认</button>
         </div>
       )}
       {closeOpen && (
@@ -541,7 +541,7 @@ function PlanRow({ plan, onPick, onChanged }: { plan: TradePlan; onPick: (code: 
             <option value="破位">破位</option>
             <option value="主动">主动</option>
           </select>
-          <button className="run-btn" style={{ padding: '6px 16px', fontSize: 12 }} onClick={doClose} disabled={busy}>确认</button>
+          <button className="run-btn pad-6-16 text-base" onClick={doClose} disabled={busy}>确认</button>
         </div>
       )}
       {showReview && review && (
@@ -642,10 +642,10 @@ function PlansTab({ onPick }: { onPick: (code: string) => void }) {
             <input value={form.position_pct} onChange={(e) => setForm({ ...form, position_pct: e.target.value })} type="number" placeholder="如 20" />
           </label>
         </div>
-        <button className="run-btn" style={{ padding: '8px 22px', fontSize: 13 }} onClick={create}>创建计划</button>
+        <button className="run-btn pad-8-22 text-md" onClick={create}>创建计划</button>
       </div>
 
-      <div className="cat-tabs" style={{ marginBottom: 14 }}>
+      <div className="cat-tabs mb-3">
         {[
           ['', '全部'],
           ['planned', '计划中'],
@@ -728,19 +728,19 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
         </div>
 
         {data && data.stock_warnings.length > 0 && (
-          <div className="error-banner" style={{ marginTop: 12, marginBottom: 8 }}>
+          <div className="error-banner mt-3 mb-2">
             ⚠ 单票超 30%：{data.stock_warnings.map((w) => `${w.name}(${w.symbol}) ${fmt(w.weight)}%`).join('、')} — 建议分批减仓分散风险
           </div>
         )}
         {data && data.industry_warnings.length > 0 && (
-          <div className="error-banner" style={{ marginTop: 8, marginBottom: 0 }}>
+          <div className="error-banner mt-2 mb-0">
             ⚠ 单行业超 50%：{data.industry_warnings.map((w) => `${w.industry} ${fmt(w.weight)}%`).join('、')} — 行业黑天鹅风险高
           </div>
         )}
         {data && data.stock_warnings.length === 0 && data.industry_warnings.length === 0 && (
-          <p className="strategy-monitor normal" style={{ marginTop: 10, marginBottom: 0 }}>✓ 集中度健康，无超阈值持仓</p>
+          <p className="strategy-monitor normal mt-3 mb-0">✓ 集中度健康，无超阈值持仓</p>
         )}
-        <p className="risk-note" style={{ marginBottom: 0 }}>基于模拟盘持仓计算；真实持仓建议同步到模拟盘以获得准确提醒。</p>
+        <p className="risk-note mb-0">基于模拟盘持仓计算；真实持仓建议同步到模拟盘以获得准确提醒。</p>
       </div>
 
       <div className="panel">
@@ -749,7 +749,7 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
           <p className="muted">暂无持仓（在模拟盘开仓后此处自动汇总）。</p>
         ) : (
           <div className="screener-table">
-            <div className="srow thead" style={{ gridTemplateColumns: '100px 80px 1fr 90px 80px 70px' }}>
+            <div className="srow thead gcol-100-80-1fr-90-80-70">
               <span>名称</span>
               <span>行业</span>
               <span>市值</span>
@@ -758,9 +758,9 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
               <span>现价</span>
             </div>
             {livePositions.map((p) => (
-              <div className="srow" key={p.id} style={{ gridTemplateColumns: '100px 80px 1fr 90px 80px 70px', cursor: 'pointer' }} onClick={() => onPick(p.symbol)}>
+              <div className="srow gcol-100-80-1fr-90-80-70 clickable" key={p.id} onClick={() => onPick(p.symbol)}>
                 <span className="sname">{p.name}</span>
-                <span className="muted" style={{ fontSize: 12 }}>{p.industry || '—'}</span>
+                <span className="muted text-base">{p.industry || '—'}</span>
                 <span>{money(p.mv)}</span>
                 <span className={p.mv / (liveTotalMv || 1) * 100 > 30 ? 'up' : ''} style={{ fontWeight: 700 }}>
                   {fmt(p.mv / (liveTotalMv || 1) * 100)}%
@@ -774,10 +774,10 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
       </div>
 
       {/* 持仓卖出信号 */}
-      <div className="panel" style={{ marginTop: 16 }}>
+      <div className="panel mt-4">
         <div className="panel-title-row">
           <h3 className="panel-title">持仓卖出信号</h3>
-          {signals && <span className="muted" style={{ fontSize: 12 }}>检查 {signals.checked} 只 · 情绪阶段 {signals.emotion_phase || '—'}</span>}
+          {signals && <span className="muted text-base">检查 {signals.checked} 只 · 情绪阶段 {signals.emotion_phase || '—'}</span>}
         </div>
         {!signals ? (
           <p className="muted">暂无信号（加载失败或未检查）。</p>
@@ -785,18 +785,18 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
           <p className="muted">当前无卖出信号（趋势/移动止损/止损价/情绪退潮/临近止盈均未触发）。</p>
         ) : (
           <div className="screener-table">
-            <div className="srow thead" style={{ gridTemplateColumns: '110px 90px 1fr' }}>
+            <div className="srow thead gcol-110-90-1fr">
               <span>股票</span>
               <span>信号</span>
               <span>说明</span>
             </div>
             {signals.signals.map((sg, i) => (
-              <div className="srow" key={`${sg.symbol}-${sg.signal_type}-${i}`} style={{ gridTemplateColumns: '110px 90px 1fr', cursor: 'pointer' }} onClick={() => onPick(sg.symbol)}>
+              <div className="srow gcol-110-90-1fr clickable" key={`${sg.symbol}-${sg.signal_type}-${i}`} onClick={() => onPick(sg.symbol)}>
                 <span className="sname">{sg.name}</span>
                 <span className={`strategy-monitor ${sg.level === 'danger' ? 'fail' : sg.level === 'warn' ? 'decay' : 'normal'}`} style={{ marginTop: 0, padding: '2px 6px', textAlign: 'center' }}>
                   {sg.label}
                 </span>
-                <span className="muted" style={{ fontSize: 11, whiteSpace: 'normal' }}>{sg.detail}</span>
+                <span className="muted text-sm ws-normal">{sg.detail}</span>
               </div>
             ))}
           </div>

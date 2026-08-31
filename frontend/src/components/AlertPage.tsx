@@ -122,9 +122,9 @@ export default function AlertPage({ onBack }: { onBack: () => void }) {
           <span className="stock-name">预警中心</span>
           <span className="stock-code">价格 / 指标 / 资金条件 · 盘中自动扫描</span>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <button className="run-btn" style={{ padding: '8px 18px', fontSize: 12 }} onClick={scanNow}>立即扫描</button>
-          <button className="run-btn" style={{ padding: '8px 18px', fontSize: 12 }} onClick={() => setShowForm(true)}>
+        <div className="ml-auto flex gap-2">
+          <button className="run-btn pad-8-18 text-base" onClick={scanNow}>立即扫描</button>
+          <button className="run-btn pad-8-18 text-base" onClick={() => setShowForm(true)}>
             + 新建规则
           </button>
         </div>

@@ -98,8 +98,8 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
           <span className="stock-name">模拟盘</span>
           <span className="stock-code">每笔100股 · 默认止损8%</span>
         </div>
-        <div style={{ marginLeft: 'auto' }}>
-          <button className="run-btn" style={{ padding: '8px 16px', fontSize: 12 }} onClick={checkStop}>检查止损</button>
+        <div className="ml-auto">
+          <button className="run-btn pad-8-16 text-base" onClick={checkStop}>检查止损</button>
         </div>
       </header>
 
@@ -142,7 +142,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
             placeholder="输入6位代码模拟买入，如 000858"
             className="add-input"
           />
-          <button className="run-btn" style={{ padding: '9px 20px', fontSize: 13 }} onClick={open}>模拟买入</button>
+          <button className="run-btn pad-9-20 text-md" onClick={open}>模拟买入</button>
         </div>
       </div>
 
@@ -160,7 +160,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
           </div>
           {livePositions.map((p) => (
             <div className="srow" key={p.id}>
-              <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(p.symbol)}>
+              <span className="sname clickable" onClick={() => onPick(p.symbol)}>
                 {p.name} <span className="muted">{p.buy_date}</span>
               </span>
               <span>{fmt(p.buy_price)}</span>
@@ -176,7 +176,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
             </div>
           ))}
           {livePositions.length === 0 && (
-            <p className="muted" style={{ padding: 12 }}>暂无持仓</p>
+            <p className="muted p-3">暂无持仓</p>
           )}
         </div>
       </div>

@@ -72,7 +72,7 @@ export default function WatchPage({ onBack, onPick }: { onBack: () => void; onPi
             placeholder="输入6位代码添加自选，如 600519"
             className="add-input"
           />
-          <button className="run-btn" style={{ padding: '9px 20px', fontSize: 13 }} onClick={add}>添加</button>
+          <button className="run-btn pad-9-20 text-md" onClick={add}>添加</button>
         </div>
       </div>
 
@@ -86,15 +86,15 @@ export default function WatchPage({ onBack, onPick }: { onBack: () => void; onPi
             <span>分组</span>
             <span>操作</span>
           </div>
-          {items.length === 0 && <p className="muted" style={{ padding: 12 }}>暂无自选股，输入代码添加</p>}
+          {items.length === 0 && <p className="muted p-3">暂无自选股，输入代码添加</p>}
           {items.map((w) => {
             const live = rt[w.symbol]
             const close = live?.close ?? w.close
             const pct = live?.pct_chg ?? w.pct_chg
             return (
               <div className="srow" key={w.id}>
-                <span className="muted" style={{ cursor: 'pointer' }} onClick={() => onPick(w.symbol)}>{w.symbol}</span>
-                <span className="sname" style={{ cursor: 'pointer' }} onClick={() => onPick(w.symbol)}>{w.name}</span>
+                <span className="muted clickable" onClick={() => onPick(w.symbol)}>{w.symbol}</span>
+                <span className="sname clickable" onClick={() => onPick(w.symbol)}>{w.name}</span>
                 <span className={cls(pct)}>{fmt(close)}</span>
                 <span className={cls(pct)}>
                   {pct && pct > 0 ? '+' : ''}
