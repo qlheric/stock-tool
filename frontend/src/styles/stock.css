@@ -1,0 +1,185 @@
+/* ---------- 个股页 ---------- */
+.stock-page {
+  max-width: 1080px;
+}
+
+.stock-topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 4px;
+  margin-bottom: 6px;
+}
+
+.back-btn {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.back-btn:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.stock-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.stock-name {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.stock-code {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+
+.stock-industry {
+  color: var(--accent);
+  font-size: 12px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 12px;
+  padding: 1px 10px;
+  background: rgba(212, 175, 55, 0.08);
+}
+
+/* 指标汇总 */
+.ind-summary {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 14px 20px;
+  margin-bottom: 14px;
+  backdrop-filter: blur(10px);
+}
+
+.ind-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ind-price {
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ind-pct {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ind-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+}
+
+.ind-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ind-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ind-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 图表 */
+.chart-panel {
+  padding: 14px;
+  margin-bottom: 16px;
+}
+.chart-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chart-tab {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.chart-tab:hover {
+  color: var(--fg);
+}
+
+.chart-tab.active {
+  background: rgba(212, 175, 55, 0.15);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kline-container {
+  width: 100%;
+}
+
+/* 大单 / 融资融券列表 */
+.deal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deal-item {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(160, 135, 75, 0.1);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* 文字截断：最多两行（信息密度控制） */
+.clamp-1 {
+
+}
+.clamp-2 { white-space: normal; }
+
+/* ---------- 导航按钮 ---------- */
+.nav-btn {
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  color: var(--accent);
+  border-radius: 20px;
+  padding: 7px 18px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.nav-btn:hover {
+  background: rgba(212, 175, 55, 0.25);
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.3);
+}
+

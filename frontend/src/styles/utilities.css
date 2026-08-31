@@ -1,0 +1,111 @@
+/* ============================================================
+   设计规范工具类（豆包规范第四节，2026-08-31）
+   注：.gap-2/.gap-3/.grid-2/.grid-3 已存在且值不同，跳过以保布局不变
+   ============================================================ */
+/* ===== 间距工具类 ===== */
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: var(--space-1); }
+.mb-2 { margin-bottom: var(--space-2); }
+.mb-3 { margin-bottom: var(--space-3); }
+.mb-4 { margin-bottom: var(--space-4); }
+.mb-5 { margin-bottom: var(--space-5); }
+.mt-1 { margin-top: var(--space-1); }
+.mt-2 { margin-top: var(--space-2); }
+.mt-3 { margin-top: var(--space-3); }
+.mt-4 { margin-top: var(--space-4); }
+.mx-auto { margin-left: auto; margin-right: auto; }
+
+/* ===== 字号工具类 ===== */
+.text-xs { font-size: var(--fs-xs); }
+.text-sm { font-size: var(--fs-sm); }
+.text-base { font-size: var(--fs-base); }
+.text-md { font-size: var(--fs-md); }
+.text-lg { font-size: var(--fs-lg); }
+.text-xl { font-size: var(--fs-xl); }
+
+/* ===== 面板修饰类 ===== */
+.panel-spaced { margin-bottom: var(--space-4); }
+.panel-compact { padding: var(--space-3); }
+.panel-gold { border-color: rgba(201,169,98,0.35); }
+.panel-danger { border-color: rgba(232,93,110,0.4); }
+
+/* ===== 布局工具类 ===== */
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-1 { gap: var(--space-1); }
+.grid-auto-150 { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+
+/* ===== 补充工具类（批次3/4 内联清理，2026-08-31） ===== */
+.mt-0 { margin-top: 0; }
+.p-1 { padding: var(--space-1); }
+.p-2 { padding: var(--space-2); }
+.p-3 { padding: var(--space-3); }
+.p-4 { padding: var(--space-4); }
+.ml-1 { margin-left: var(--space-1); }
+.ml-2 { margin-left: var(--space-2); }
+.ml-auto { margin-left: auto; }
+.ws-normal { white-space: normal; }
+.ws-nowrap { white-space: nowrap; }
+.items-start { align-items: flex-start; }
+
+/* ===== 批次3 表格列宽提取（grid-template-columns 内联 → 工具类） ===== */
+.gcol-1fr { grid-template-columns: 1fr; }
+.gcol-40-1fr-70 { grid-template-columns: 40px 1fr 70px; }
+.gcol-40-1fr-70-70-70 { grid-template-columns: 40px 1fr 70px 70px 70px; }
+.gcol-90-60-1fr-80 { grid-template-columns: 90px 60px 1fr 80px; }
+.gcol-90-70-1fr-90 { grid-template-columns: 90px 70px 1fr 90px; }
+.gcol-1fr-70-70-1fr-100 { grid-template-columns: 1fr 70px 70px 1fr 100px; }
+.gcol-1fr-110-90-90 { grid-template-columns: 1fr 110px 90px 90px; }
+.gcol-1fr-120 { grid-template-columns: 1fr 120px; }
+.gcol-100-80-1fr-90-80-70 { grid-template-columns: 100px 80px 1fr 90px 80px 70px; }
+.gcol-110-60-50-70-60-70-1fr { grid-template-columns: 110px 60px 50px 70px 60px 70px 1fr; }
+.gcol-110-60-70-70-1fr { grid-template-columns: 110px 60px 70px 70px 1fr; }
+.gcol-110-80-120-1fr { grid-template-columns: 110px 80px 120px 1fr; }
+.gcol-110-90-1fr { grid-template-columns: 110px 90px 1fr; }
+.gcol-110-90-100-100-1fr-80 { grid-template-columns: 110px 90px 100px 100px 1fr 80px; }
+
+/* ===== 批次3 其余内联清理补充 ===== */
+.m-0 { margin: 0; }
+.flex-wrap { flex-wrap: wrap; }
+.fw-400 { font-weight: 400; }
+.fw-700 { font-weight: 700; }
+.clickable { cursor: pointer; }
+.text-center { text-align: center; }
+.pad-0-7 { padding: 0 7px; }
+.pad-2-6 { padding: 2px 6px; }
+.pad-6-14 { padding: 6px 14px; }
+.pad-6-16 { padding: 6px 16px; }
+.pad-8-22 { padding: 8px 22px; }
+.pad-2-10 { padding: 2px 10px; }
+.fw-600 { font-weight: 600; }
+.pt-120 { padding-top: 120px; }
+.maxw-420 { max-width: 420px; }
+.w-full { width: 100%; }
+.block { display: block; }
+.minw-0 { min-width: 0; }
+.pt-3 { padding-top: var(--space-3); }
+.pad-1-6 { padding: 1px 6px; }
+
+/* ===== 赚钱效应闸门 · 参考模式（豆包方案A，2026-08-31）===== */
+.money-gate-reference {
+  border-style: dashed;
+  opacity: 0.88;
+}
+.reference-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: rgba(255,255,255,0.06);
+  border-radius: var(--radius-xs);
+  letter-spacing: 0.5px;
+}
+.money-gate-reference-note {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin-top: 2px;
+  letter-spacing: 0.2px;
+}

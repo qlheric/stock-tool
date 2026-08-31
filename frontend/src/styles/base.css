@@ -1,0 +1,113 @@
+:root {
+  color-scheme: dark;
+
+  /* ===== 背景层 ===== */
+  --bg: #0a0a0c;
+  --bg-elevated: #0e0c09;
+  --bg-grad:
+    radial-gradient(900px 500px at 12% -8%, rgba(201, 169, 98, 0.08) 0%, transparent 60%),
+    radial-gradient(700px 400px at 88% 0%, rgba(180, 145, 70, 0.06) 0%, transparent 55%),
+    radial-gradient(600px 400px at 50% 110%, rgba(100, 78, 28, 0.07) 0%, transparent 60%);
+
+  /* ===== 卡片（磨砂玻璃统一语言） ===== */
+  --card: rgba(20, 18, 14, 0.65);
+  --card-solid: rgba(18, 16, 12, 0.92);
+  --card-border: rgba(201, 169, 98, 0.18);
+  --card-border-hover: rgba(201, 169, 98, 0.32);
+  --card-blur: blur(16px) saturate(130%);
+
+  /* ===== 文字 ===== */
+  --fg: #f0ebe0;
+  --fg-soft: #d4cab8;
+  --muted: #9a9080;
+  --muted-2: #706858;
+
+  /* ===== 涨跌（统一单一色值） ===== */
+  --up: #e85d6e;
+  --up-soft: rgba(232, 93, 110, 0.10);
+  --up-glow: rgba(232, 93, 110, 0.25);
+  --down: #2dd4a0;
+  --down-soft: rgba(45, 212, 160, 0.10);
+  --down-glow: rgba(45, 212, 160, 0.25);
+  --flat: #b0a890;
+  --emotion-cold: #38d0bd;    /* 情绪冰点/退潮专用冷青（坏=冷色系，区别于 --down 绿） */
+
+  /* ===== 金色系（哑光金，降低饱和度） ===== */
+  --accent: #c9a962;          /* 主金：边框、标签、细线 */
+  --accent-2: #e8c96a;        /* 亮金：标题、关键数字、hover */
+  --accent-soft: rgba(201, 169, 98, 0.08);
+  --gold-grad: linear-gradient(115deg, #7a6018 0%, #c9a962 25%, #f5e6b8 42%, #c9a962 58%, #7a6018 78%, #e8c96a 100%);
+  --gold-grad-size: 250% 100%;
+
+  /* ===== 语义色 ===== */
+  --info: #6ba8e8;            /* 信息/链接（柔和蓝，不突兀） */
+  --warning: #e8a84d;         /* 警告（柔和橙，与金色协调） */
+
+  /* ===== 字号（8级体系，消除半像素） ===== */
+  --fs-xs: 10px;              /* 角标、辅助说明 */
+  --fs-sm: 11px;              /* 次要信息、表格小字 */
+  --fs-base: 12px;            /* 正文、数据行 */
+  --fs-md: 13px;              /* 强调正文、按钮文字 */
+  --fs-lg: 14px;              /* 小标题 */
+  --fs-xl: 16px;              /* 面板标题 */
+  --fs-2xl: 20px;             /* 区块大标题 */
+  --fs-3xl: 26px;             /* 关键数据数字 */
+  --fs-4xl: 40px;             /* 仪表盘核心数字 */
+
+  /* ===== 间距（4px基准） ===== */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;            /* panel间默认间距 */
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ===== 圆角（层级分明） ===== */
+  --radius-xs: 4px;           /* 小标签 */
+  --radius-sm: 6px;           /* 按钮、输入框 */
+  --radius-md: 8px;           /* 徽章、表格行 */
+  --radius-lg: 12px;          /* 面板内卡片 */
+  --radius-xl: 16px;          /* 主面板 .panel */
+  --radius-full: 50%;
+  --radius-pill: 999px;
+
+  /* ===== 阴影（elevation体系） ===== */
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.25);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
+  --shadow-lg: 0 8px 28px rgba(0,0,0,0.38);   /* .panel 默认 */
+  --shadow-xl: 0 12px 40px rgba(0,0,0,0.45);  /* .panel:hover */
+  --shadow-glow-gold: 0 0 20px rgba(201,169,98,0.12);
+
+  /* ===== 动效 ===== */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 0.15s var(--ease-out);
+  --transition-base: 0.25s var(--ease-out);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  background-image:
+    /* 科技网格 */
+    linear-gradient(rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+    var(--bg-grad);
+  background-size: 44px 44px, 44px 44px, 100% 100%;
+  color: var(--fg);
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 14px;
+  min-height: 100vh;
+  background-attachment: fixed;
+}
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 84px 24px 48px;
+}
+

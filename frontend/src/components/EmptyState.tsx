@@ -1,4 +1,4 @@
-// 空状态组件（无数据引导，样式见 index.css .empty-state）
+// 空状态组件（无数据引导，样式见 styles/state.css .empty-state）
 interface EmptyStateProps {
   icon?: string
   title?: string

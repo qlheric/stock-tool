@@ -1,0 +1,249 @@
+/* ---------- 中排：温度计 + 涨跌分布 ---------- */
+.mid-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 760px) {
+  .mid-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 温度计 */
+.gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+}
+
+.gauge {
+  width: 220px;
+  height: 130px;
+}
+
+.gauge-center {
+  margin-top: -86px;
+  text-align: center;
+}
+
+.gauge-score {
+  font-size: 40px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 0 20px currentColor;
+}
+
+.gauge-label {
+  margin-top: 6px;
+  font-size: 15px;
+  letter-spacing: 3px;
+  color: var(--fg);
+}
+
+.gauge-scale {
+  display: flex;
+  justify-content: space-between;
+  width: 210px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gauge-detail {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* 涨跌分布 */
+.breadth-bar {
+  display: flex;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 12px 0;
+  background: #141b26;
+}
+
+.bar-up {
+  background: linear-gradient(90deg, var(--up), #ff4d5e);
+  box-shadow: 0 0 12px var(--up-glow);
+}
+
+.bar-flat {
+  background: #3a4453;
+}
+
+.bar-down {
+  background: linear-gradient(90deg, #26d07c, #1bb26a);
+  box-shadow: 0 0 12px var(--down-glow);
+}
+
+.breadth-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.limit-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(160, 135, 75, 0.2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 外围面板 ---------- */
+.ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 20px;
+  margin-bottom: 6px;
+}
+
+.ext-grid.fx {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+
+.ext-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(180, 150, 80, 0.12);
+}
+
+.ext-name {
+  color: var(--fg-soft);
+  font-size: 12px;
+  flex: 1;
+
+}
+
+.ext-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.ext-pct {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 52px;
+  text-align: right;
+}
+
+/* ---------- 其他 ---------- */
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 14px;
+  color: var(--muted);
+}
+
+.loader {
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgba(160, 135, 75, 0.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.error-banner {
+  background: rgba(232, 93, 110, 0.12);
+  border: 1px solid rgba(232, 93, 110, 0.4);
+  color: var(--up);
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+
+.footer {
+  margin-top: 40px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---------- 搜索框 ---------- */
+.search-box {
+  position: relative;
+}
+
+.search-box input {
+  background: rgba(20, 28, 40, 0.6);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  color: var(--fg);
+  padding: 7px 16px;
+  width: 220px;
+  font-size: 13px;
+  outline: none;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s, box-shadow 0.2s, width 0.25s ease;
+}
+
+.search-box input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.25);
+  width: 260px;
+}
+
+.search-box input::placeholder {
+  color: var(--muted);
+}
+
+.search-drop {
+  position: absolute;
+  top: 36px;
+  left: 0;
+  right: 0;
+  background: #151d29;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  overflow: hidden;
+  z-index: 50;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.search-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.15s;
+}
+
+.search-item:hover {
+  background: rgba(212, 175, 55, 0.12);
+}
+
+.search-name {
+  color: var(--fg);
+}
+
+.search-code {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+

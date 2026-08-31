@@ -1,0 +1,203 @@
+/* ============================================================
+   ✨ 美化增强层（2026-08-22）
+   七大方向：留白 / 栅格 / 卡片微交互 / 瀑布流 / 液态玻璃 / 骨架屏 / 空状态
+   技术来源：CSS Grid + CSS Columns(瀑布流) + backdrop-filter(液态玻璃)
+             + keyframes(骨架屏 shimmer)——GitHub 开源 UI 常用技术，零依赖。
+   ============================================================ */
+
+/* ---------- 1. 留白（呼吸感） ---------- */
+.page {
+  padding: 92px 28px 72px; /* 顶部更从容，底部留出余量 */
+}
+/* 主页五分区：单列顺序流（逻辑清晰不乱），分区之间留白分隔；内部卡片网格（index-row/mid-row/fund-grid/feature-grid）各自负责栅格 */
+.home-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.home-grid > .priority-wide {
+  width: 100%;
+}
+/* 分区不加背景边框（避免与内部 panel 双层玻璃嵌套显乱），仅保留间距 */
+.home-grid .priority-section {
+  display: block;
+}
+.panel {
+  padding: 22px 24px; /* 卡片内边距微增，内容不贴边 */
+}
+/* 区块纵向间距 */
+.stack { display: flex; flex-direction: column; gap: 20px; }
+/* 通用间距工具 */
+.gap-2 { gap: 8px; }
+.gap-3 { gap: 12px; }
+.gap-4 { gap: 16px; }
+.gap-5 { gap: 20px; }
+
+/* ---------- 2. 栅格（响应式卡片网格） ---------- */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.grid-5 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+@media (max-width: 640px) {
+  .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
+}
+
+/* ---------- 3. 卡片微交互（hover 抬升 + 光晕） ---------- */
+.panel {
+  transition: transform 0.22s ease, border-color 0.25s ease,
+    box-shadow 0.25s ease, background 0.25s ease;
+}
+/* 可交互卡片：hover 轻抬 + 金色描边光晕（.panel:hover 已有，这里补抬升） */
+.card-lift:hover,
+.panel.card-lift:hover {
+  transform: translateY(-2px);
+  border-color: rgba(240, 200, 95, 0.45);
+  box-shadow:
+    0 14px 44px rgba(0, 0, 0, 0.5),
+    0 0 26px rgba(212, 175, 55, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* 按压反馈 */
+.panel:active.card-lift { transform: translateY(0); }
+
+/* ---------- 4. 瀑布流（CSS Columns） ---------- */
+.masonry {
+  columns: 3;
+  column-gap: 16px;
+}
+.masonry-2 { columns: 2; column-gap: 16px; }
+@media (max-width: 900px) { .masonry { columns: 2; } }
+@media (max-width: 640px) { .masonry, .masonry-2 { columns: 1; } }
+.masonry > *,
+.masonry-2 > * {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+
+/* ---------- 5. 液态玻璃（增强玻璃质感） ---------- */
+.glass {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 55%);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 10px 36px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+/* 液态玻璃：边缘高光扫过（微交互） */
+.glass-edge { position: relative; overflow: hidden; }
+.glass-edge::after {
+  content: '';
+  position: absolute;
+  top: -60%;
+  left: -80%;
+  width: 60%;
+  height: 220%;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  transform: rotate(12deg);
+  transition: left 0.7s ease;
+  pointer-events: none;
+}
+.glass-edge:hover::after { left: 130%; }
+
+/* ---------- 6. 骨架屏（加载占位 shimmer） ---------- */
+@keyframes dsh-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.06) 25%, rgba(212, 175, 55, 0.16) 50%, rgba(212, 175, 55, 0.06) 75%);
+  background-size: 200% 100%;
+  animation: dsh-shimmer 1.5s infinite linear;
+}
+.skeleton-line { height: 14px; border-radius: 8px; }
+.skeleton-title { height: 20px; width: 45%; border-radius: 8px; }
+.skeleton-block { height: 96px; border-radius: 12px; }
+.skeleton-card {
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  padding: 18px 20px;
+  background: var(--card);
+}
+.skeleton-row { display: flex; gap: 12px; align-items: center; }
+.skeleton-circle { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
+.skeleton-flex-1 { flex: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+/* ---------- 7. 空状态（无数据引导） ---------- */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 44px 24px;
+  text-align: center;
+  color: var(--muted-2);
+}
+.empty-state .empty-icon {
+  font-size: 40px;
+  line-height: 1;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 14px rgba(212, 175, 55, 0.18));
+  animation: dsh-float 3.2s ease-in-out infinite;
+}
+.empty-state .empty-title {
+  font-size: 15px;
+  color: var(--fg-soft);
+  font-weight: 600;
+}
+.empty-state .empty-desc { font-size: 13px; max-width: 340px; }
+.empty-state .empty-action {
+  margin-top: 6px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border-hover);
+  background: rgba(212, 175, 55, 0.1);
+  color: var(--accent-2);
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.2s ease;
+}
+.empty-state .empty-action:hover {
+  background: rgba(212, 175, 55, 0.2);
+  transform: translateY(-1px);
+}
+
+/* ---------- 非交易日状态（主页，2026-08-29） ---------- */
+.non-trading-panel {
+  text-align: center;
+  padding: 34px 20px 30px;
+  border-color: rgba(212, 175, 55, 0.4) !important;
+  background:
+    radial-gradient(120% 160% at 50% 0%, rgba(212, 175, 55, 0.10), transparent 55%),
+    var(--card);
+}
+.non-trading-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  background: linear-gradient(90deg, #e8c96a, #f5e3ae);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.non-trading-desc {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.non-trading-desc b {
+  color: var(--accent-2, #e8c96a);
+  font-weight: 600;
+}
+@keyframes dsh-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
