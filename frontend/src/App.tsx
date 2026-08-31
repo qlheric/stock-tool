@@ -705,7 +705,14 @@ function MarketOverview({
           ) : (
             <>
               <div className="panel-title-row">
-                <h3 className="panel-title">今日结论 · {brief.data_date || brief.trade_date}</h3>
+                <h3 className="panel-title">
+                  今日结论 · {brief.data_date || brief.trade_date}
+                  {brief.data_date && overview?.trade_date && brief.data_date !== overview.trade_date && (
+                    <span className="muted" style={{ fontSize: 11, marginLeft: 8, fontWeight: 400 }}>
+                      （盘前 · 数据截至 {brief.data_date}，开盘后更新）
+                    </span>
+                  )}
+                </h3>
                 {brief.position && (
                   <span className={`money-gate-label ${brief.position.position_pct >= 50 ? 'up' : brief.position.position_pct <= 20 ? 'down' : ''}`} style={{ fontSize: 14 }}>
                     建议仓位 {brief.position.position_pct}% · {brief.position.suggestion}
