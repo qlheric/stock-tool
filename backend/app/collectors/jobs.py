@@ -202,8 +202,9 @@ def job_daily_check() -> None:
 
 
 def job_stock_list_refresh() -> None:
-    """每日 21:05：股票列表刷新（增量拉取上市新股）。"""
+    """每日 21:05：股票列表刷新（增量拉取上市新股）+ Tushare 每日交叉校验（D9-P1）。"""
     _safe("股票列表刷新", _run_stock_list_refresh)
+    _safe("Tushare 交叉校验", _run_tushare_check)
 
 
 def _run_stock_list_refresh() -> None:
@@ -224,6 +225,53 @@ def _run_stock_list_refresh() -> None:
             db.close()
     except Exception as exc:  # noqa: BLE001
         logger.warning("股票列表刷新失败: %s", exc)
+
+
+def _run_tushare_check() -> None:
+    """D9-P1：Tushare 每日交叉校验（新股捕捉 + 估值对账），股票列表刷新后执行。
+
+    免费档限频：stock_basic / daily_basic 各 1 次/小时 → 每天各调一次；
+    仅异常时推微信（避免每日刷屏），正常只写日志。
+    """
+    from app.services.push_service import push_message
+    from app.services.tushare_check_service import check_new_stocks, check_valuation
+
+    today = dt.date.today().isoformat()
+    lines = []
+
+    # ① 新股交叉校验（stock_basic，不依赖交易日）
+    try:
+        new_result = check_new_stocks()
+        missing = new_result.get("missing") or []
+        if missing:
+            lines.append(f"🆕 本地缺失新股 {len(missing)} 只：")
+            for r in missing[:10]:
+                lines.append(
+                    f"  {r.get('ts_code')} {r.get('name')}（上市 {r.get('list_date', '')}）"
+                )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Tushare 新股校验异常: %s", exc)
+
+    # ② 估值对账（daily_basic，仅交易日）
+    if is_trade_day():
+        try:
+            val_result = check_valuation(today)
+            alerts = val_result.get("alerts") or []
+            if alerts:
+                lines.append(f"⚠ 估值对账 {len(alerts)} 条差异>20%：")
+                for a in alerts[:10]:
+                    lines.append(
+                        f"  {a['ts_code']} {a['indicator']} 本地{a['local']:.2f} "
+                        f"vs Tushare{a['tushare']:.2f}（{a['dev']:.0%}）"
+                    )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Tushare 估值对账异常: %s", exc)
+
+    if lines:
+        try:
+            push_message(f"Tushare 交叉校验 {today}", "\n".join(lines))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Tushare 校验推送失败: %s", exc)
 
 
 def _run_news_effect_cycle() -> None:
