@@ -57,51 +57,81 @@ def money_effect_gate(prev_limit_up_avg_pct: float | None) -> dict:
 
 
 def get_market_gate() -> dict:
-    """获取当前市场赚钱效应闸门（仅用当日数据判断）。
+    """获取当前市场赚钱效应闸门。
 
-    原则（按需求）：赚钱效应必须基于"当天已产生的数据"——当日 K 线未更新到
-    今天（早盘前/非交易日/当日未收盘落库）时，不拿上一交易日数据冒充判断，
-    返回 gate="pending"（等待当日数据）。
+    分层判定（2026-08-31 修复"早盘永远显示当日数据未产生"）：
+    1. 当日实时数据（涨停池盘中即更新，calc_emotion(today) 可算出"昨日涨停今日表现"）→ 实时闸门；
+    2. 当日数据尚未产生（早盘 9:26 前后/非交易日）→ 取 emotion_daily 最近一次完整快照
+       作为"上一交易日参考"闸门（**明确标注 data_date 与 is_reference=True，不冒充当日判断**）——
+       开盘前最好的参考就是最近一次收盘的赚钱效应，比"当日数据未产生"空牌有用得多；
+    3. 两者皆无 → pending 保守。
     """
     import datetime as dt
 
+    from sqlalchemy import select
+
+    today = dt.date.today().isoformat()
     try:
         from app.core.database import SessionLocal
-        from app.models.kline import KlineDaily
-        from sqlalchemy import select
+        from app.services.emotion_service import calc_emotion
 
-        today = dt.date.today().isoformat()
+        # 1. 当日实时数据
+        try:
+            emo_today = calc_emotion(trade_date=today)
+            if "error" not in emo_today:
+                prev_avg = emo_today.get("prev_limit_up_avg_pct")
+                if prev_avg is not None:
+                    gate = money_effect_gate(prev_avg)
+                    gate["emotion_phase"] = emo_today.get("emotion_phase", "")
+                    gate["prev_limit_up_avg_pct"] = prev_avg
+                    gate["data_date"] = today
+                    gate["is_pending"] = False
+                    gate["is_reference"] = False
+                    return gate
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("当日赚钱效应计算失败（降级参考闸门）: %s", exc)
+
+        # 2. 上一交易日完整快照 → 参考闸门（明确标注）
+        from app.models.emotion import EmotionDaily
+
         db = SessionLocal()
         try:
-            latest = db.execute(
-                select(KlineDaily.trade_date).order_by(KlineDaily.trade_date.desc()).limit(1)
-            ).scalar_one_or_none()
+            row = (
+                db.execute(
+                    select(EmotionDaily)
+                    .where(EmotionDaily.prev_limit_up_avg_pct.isnot(None))
+                    .order_by(EmotionDaily.trade_date.desc())
+                    .limit(1)
+                )
+                .scalars()
+                .first()
+            )
         finally:
             db.close()
 
-        # 当日数据未产生：K 线最新日期 < 今天（早盘前 / 非交易日 / 当日未落库）
-        if not latest or latest < today:
-            return {
-                "gate": "pending",
-                "data_date": latest or "",
-                "label": "当日数据未产生",
-                "allow": True,
-                "advice": "赚钱效应需当日数据（开盘后自动更新、收盘后落库）。当前最新为 "
-                f"{latest or '无'} 的数据，不据此判断今日闸门——操作以保守为主，等当日数据就绪后自动更新。",
-                "is_pending": True,
-            }
+        if row is not None:
+            gate = money_effect_gate(row.prev_limit_up_avg_pct)
+            gate["emotion_phase"] = row.emotion_phase or ""
+            gate["prev_limit_up_avg_pct"] = row.prev_limit_up_avg_pct
+            gate["data_date"] = row.trade_date
+            gate["is_pending"] = False
+            gate["is_reference"] = True
+            gate["reference_note"] = f"基于 {row.trade_date} 收盘数据（当日数据尚未产生），仅供开盘参考"
+            gate["label"] = f"上一交易日参考（{row.trade_date}）"
+            gate["advice"] = (
+                f"{gate['reference_note']}：{gate['advice']}"
+            )
+            return gate
 
-        # 当日数据已产生：用当日数据正常判断
-        from app.services.emotion_service import calc_emotion
-
-        emotion = calc_emotion(trade_date=today)
-        prev_avg = emotion.get("prev_limit_up_avg_pct") if "error" not in emotion else None
-        gate = money_effect_gate(prev_avg)
-        gate["emotion_phase"] = emotion.get("emotion_phase", "")
-        gate["prev_limit_up_avg_pct"] = prev_avg
-        gate["data_date"] = today
-        gate["is_pending"] = False
-        return gate
+        # 3. 无任何数据 → pending 保守
+        return {
+            "gate": "pending",
+            "data_date": "",
+            "label": "暂无赚钱效应数据",
+            "allow": True,
+            "advice": "情绪快照尚未积累（新项目初期），保守操作，等数据就绪后自动更新。",
+            "is_pending": True,
+        }
     except Exception as exc:  # noqa: BLE001
         logger.warning("赚钱效应闸门获取失败: %s", exc)
         return {"gate": "pending", "label": "闸门获取失败", "allow": True, "advice": "保守操作", "is_pending": True}
