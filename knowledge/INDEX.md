@@ -55,6 +55,7 @@
 | 8-28 复盘生成失败（重启杀任务+内存失控 → 独立进程重生成） | `troubleshooting/2026-08-28-report-generation-fail.md` |
 | 非交易日（周末）任务守卫修复（concept/进化兜底误报） | `troubleshooting/2026-08-29-weekend-guards.md` |
 | b19 重构丢失 morning_dim 维度下发（权重冻结）→ 恢复+tail_dim 同路径 | `troubleshooting/2026-08-29-morning-dim-dispatch-lost.md` |
+| 赚钱效应闸门永远"当日数据未产生"（K线盘后落库时序错配）→ 分层判定修复 | `troubleshooting/2026-08-31-money-gate-pending.md` |
 
 ### 进化依据
 
