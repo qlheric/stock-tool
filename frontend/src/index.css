@@ -30,6 +30,7 @@
   --down-soft: rgba(45, 212, 160, 0.10);
   --down-glow: rgba(45, 212, 160, 0.25);
   --flat: #b0a890;
+  --emotion-cold: #38d0bd;    /* 情绪冰点/退潮专用冷青（坏=冷色系，区别于 --down 绿） */
 
   /* ===== 金色系（哑光金，降低饱和度） ===== */
   --accent: #c9a962;          /* 主金：边框、标签、细线 */
@@ -388,7 +389,7 @@ body {
 }
 
 .index-card:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   border-color: var(--card-border-hover);
   box-shadow: var(--shadow-glow-gold);
 }
@@ -601,8 +602,8 @@ body {
 }
 
 .error-banner {
-  background: rgba(255, 77, 94, 0.12);
-  border: 1px solid rgba(255, 77, 94, 0.4);
+  background: rgba(232, 93, 110, 0.12);
+  border: 1px solid rgba(232, 93, 110, 0.4);
   color: var(--up);
   padding: 12px 16px;
   border-radius: 10px;
@@ -903,7 +904,7 @@ body {
 
 .strategy-card:hover {
   border-color: var(--card-border-hover);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-glow-gold);
 }
 
@@ -1207,9 +1208,9 @@ body {
 }
 
 .op-danger {
-  background: rgba(255, 77, 94, 0.18);
+  background: rgba(232, 93, 110, 0.18);
   color: var(--up);
-  border: 1px solid rgba(255, 77, 94, 0.4);
+  border: 1px solid rgba(232, 93, 110, 0.4);
 }
 
 .op-warn {
@@ -1266,7 +1267,7 @@ body {
 .candidate-card:hover {
   border-color: var(--card-border-hover);
   box-shadow: var(--shadow-glow-gold);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 .candidate-build {
@@ -1373,9 +1374,9 @@ body {
 }
 
 .bt-bad {
-  background: rgba(255, 77, 94, 0.12);
+  background: rgba(232, 93, 110, 0.12);
   color: var(--up);
-  border: 1px solid rgba(255, 77, 94, 0.35);
+  border: 1px solid rgba(232, 93, 110, 0.35);
 }
 
 .muted-chip {
@@ -1793,7 +1794,7 @@ body {
 
 .mini-btn.danger:hover {
   color: var(--up);
-  border-color: rgba(255, 77, 94, 0.5);
+  border-color: rgba(232, 93, 110, 0.5);
 }
 
 .alert-record-item {
@@ -1926,7 +1927,7 @@ body {
 
 .sugg-hot {
   color: var(--up);
-  background: rgba(255, 77, 94, 0.1);
+  background: rgba(232, 93, 110, 0.1);
 }
 
 .sugg-watch {
@@ -2206,7 +2207,7 @@ body {
 /* ---------- ETF 筛选 ---------- */
 .etf-list { display: flex; flex-direction: column; gap: 8px; }
 .etf-item { display: flex; align-items: center; gap: 12px; background: rgba(20,28,40,0.4); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 14px; transition: all 0.15s ease; }
-.etf-item:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-1px); }
+.etf-item:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-2px); }
 .etf-rank { font-size: 16px; opacity: 0.6; min-width: 22px; text-align: center; }
 .etf-main { flex: 1; min-width: 0; }
 .etf-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
@@ -2253,7 +2254,7 @@ body {
 
 /* ---------- 炒作甄别标签 ---------- */
 .pump-tag { font-size: 10px; border-radius: 8px; padding: 1px 7px; border: 1px solid currentColor; }
-.pump-bad { color: var(--up); background: rgba(255,77,94,0.12); }
+.pump-bad { color: var(--up); background: rgba(232,93,110,0.12); }
 .pump-warn { color: #ffa94d; background: rgba(255,159,67,0.12); }
 
 /* ---------- 优质罗列协助板块 ---------- */
@@ -2261,7 +2262,7 @@ body {
 .quality-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 @media (max-width: 760px) { .quality-grid { grid-template-columns: 1fr 1fr; } }
 .quality-col { background: rgba(20,28,40,0.4); border: 1px solid var(--card-border); border-radius: 12px; padding: 10px 12px; cursor: pointer; transition: all 0.15s ease; }
-.quality-col:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-1px); }
+.quality-col:hover { border-color: var(--card-border-hover); box-shadow: var(--shadow-glow-gold); transform: translateY(-2px); }
 .quality-col-label { font-size: 12px; color: var(--accent); letter-spacing: 1px; margin-bottom: 6px; font-weight: 600; }
 .quality-item { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; font-size: 12px; }
 .quality-name { flex: 1; white-space: normal; }
@@ -2691,7 +2692,7 @@ body {
 .dragon-card:hover {
   border-color: var(--card-border-hover);
   box-shadow: var(--shadow-glow-gold);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 .dragon-rank {
   font-size: 20px;
@@ -2814,7 +2815,7 @@ body {
   border-color: rgba(240,200,95,0.6);
   background: linear-gradient(115deg, rgba(212,175,55,0.26), rgba(212,175,55,0.1) 45%, rgba(20,18,15,0.55));
   box-shadow: 0 4px 18px rgba(212,175,55,0.2);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 .dragon-entry-ico {
   font-size: 24px;
@@ -2999,7 +3000,7 @@ body {
 .screen-result-item:hover {
   border-color: var(--card-border-hover);
   box-shadow: var(--shadow-glow-gold);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 .sr-left {
   display: flex;
@@ -3238,9 +3239,9 @@ body {
 .emotion-ring {
   transition: stroke-dashoffset 0.8s var(--ease-out);
 }
-.emotion-ring-up { stroke: var(--up); }
-.emotion-ring-down { stroke: var(--down); }
-.emotion-ring-flat { stroke: var(--flat); }
+.emotion-ring-up { stroke: var(--up); filter: drop-shadow(0 0 8px var(--up-glow)); }
+.emotion-ring-down { stroke: var(--emotion-cold); filter: drop-shadow(0 0 8px rgba(56, 208, 189, 0.3)); }
+.emotion-ring-flat { stroke: var(--flat); filter: drop-shadow(0 0 8px rgba(176, 168, 144, 0.25)); }
 .emotion-gauge-center {
   position: absolute;
   inset: 0;
@@ -3256,6 +3257,7 @@ body {
   color: var(--accent-2);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  text-shadow: 0 0 12px rgba(232, 201, 106, 0.3);
 }
 .emotion-gauge-phase {
   font-size: var(--fs-md);
@@ -3263,7 +3265,7 @@ body {
   color: var(--fg-soft);
 }
 .emotion-gauge-phase.up { color: var(--up); }
-.emotion-gauge-phase.down { color: var(--down); }
+.emotion-gauge-phase.down { color: var(--emotion-cold); }
 .emotion-gauge-phase.flat { color: var(--flat); }
 .emotion-side {
   flex: 1;
@@ -3316,7 +3318,7 @@ body {
   border-radius: 8px;
   font-size: 12px;
 }
-.strategy-monitor.fail { color: var(--up); background: rgba(255,77,94,0.1); border: 1px solid rgba(255,77,94,0.3); }
+.strategy-monitor.fail { color: var(--up); background: rgba(232,93,110,0.1); border: 1px solid rgba(232,93,110,0.3); }
 .strategy-monitor.decay { color: #ffa94d; background: rgba(255,159,67,0.1); border: 1px solid rgba(255,159,67,0.3); }
 .strategy-monitor.normal { color: var(--down); background: rgba(125,255,176,0.08); border: 1px solid rgba(125,255,176,0.25); }
 
@@ -3358,7 +3360,7 @@ body {
 .evo-强化 { background: rgba(125,255,176,0.15); color: var(--down); border: 1px solid rgba(125,255,176,0.4); }
 .evo-稳定 { background: rgba(90,168,255,0.15); color: #5aa8ff; border: 1px solid rgba(90,168,255,0.4); }
 .evo-观察 { background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid var(--card-border); }
-.evo-淘汰 { background: rgba(255,77,94,0.15); color: var(--up); border: 1px solid rgba(255,77,94,0.4); }
+.evo-淘汰 { background: rgba(232,93,110,0.15); color: var(--up); border: 1px solid rgba(232,93,110,0.4); }
 
 /* 进化权重徽标（今日信号 / 明日关注行内展示：强化金/稳定蓝/观察灰/淘汰红） */
 .weight-badge {
@@ -3375,7 +3377,7 @@ body {
 .weight-badge.wb-强化 { color: #f0c75e; background: rgba(212,175,55,0.12); border: 1px solid rgba(240,200,95,0.45); }
 .weight-badge.wb-稳定 { color: #5aa8ff; background: rgba(90,168,255,0.12); border: 1px solid rgba(90,168,255,0.4); }
 .weight-badge.wb-观察 { color: var(--muted); background: rgba(255,255,255,0.05); border: 1px solid var(--card-border); }
-.weight-badge.wb-淘汰 { color: var(--up); background: rgba(255,77,94,0.12); border: 1px solid rgba(255,77,94,0.4); }
+.weight-badge.wb-淘汰 { color: var(--up); background: rgba(232,93,110,0.12); border: 1px solid rgba(232,93,110,0.4); }
 
 /* 🎯 胜率达标进度卡片（进化中枢顶部：达标绿/接近达标黄/待提升红） */
 .goal-card {
@@ -3510,9 +3512,9 @@ body {
 }
 
 .news-sector-tag.down {
-  background: rgba(255, 77, 94, 0.12);
+  background: rgba(232, 93, 110, 0.12);
   color: var(--up);
-  border: 1px solid rgba(255, 77, 94, 0.3);
+  border: 1px solid rgba(232, 93, 110, 0.3);
 }
 
 .news-important-tag {
@@ -4212,3 +4214,25 @@ body {
 .minw-0 { min-width: 0; }
 .pt-3 { padding-top: var(--space-3); }
 .pad-1-6 { padding: 1px 6px; }
+
+/* ===== 赚钱效应闸门 · 参考模式（豆包方案A，2026-08-31）===== */
+.money-gate-reference {
+  border-style: dashed;
+  opacity: 0.88;
+}
+.reference-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  background: rgba(255,255,255,0.06);
+  border-radius: var(--radius-xs);
+  letter-spacing: 0.5px;
+}
+.money-gate-reference-note {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin-top: 2px;
+  letter-spacing: 0.2px;
+}

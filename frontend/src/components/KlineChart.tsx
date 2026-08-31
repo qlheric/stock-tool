@@ -128,12 +128,12 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
     const hist = (color: string) => chart.addSeries(HistogramSeries, { color }, paneIndex)
 
     if (sub === 'vol') {
-      const v = hist('rgba(77,163,255,0.4)')
+      const v = hist('rgba(107,168,232,0.4)')
       v.setData(
         klines.map((k) => ({
           time: toTs(k.trade_date),
           value: k.vol,
-          color: k.close >= k.open ? 'rgba(255,77,94,0.5)' : 'rgba(38,208,124,0.5)',
+          color: k.close >= k.open ? 'rgba(232,93,110,0.5)' : 'rgba(45,212,160,0.5)',
         })),
       )
     } else if (sub === 'macd') {
@@ -211,8 +211,8 @@ export default function KlineChart({ klines, indicators }: { klines: Kline[]; in
           })
           .filter((d) => d !== null) as LineData[],
       )
-      const h70 = line('rgba(255,77,94,0.3)')
-      const h30 = line('rgba(38,208,124,0.3)')
+      const h70 = line('rgba(232,93,110,0.3)')
+      const h30 = line('rgba(45,212,160,0.3)')
       h70.setData(klines.map((x) => ({ time: toTs(x.trade_date), value: 70 })))
       h30.setData(klines.map((x) => ({ time: toTs(x.trade_date), value: 30 })))
     }

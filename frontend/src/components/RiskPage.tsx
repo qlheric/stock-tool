@@ -10,6 +10,7 @@ import {
   type TradePlan,
 } from '../api/client'
 import { stripPrefix, useRealtimeQuotes } from '../hooks/useRealtimeQuotes'
+import { EmptyState } from './EmptyState'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -362,7 +363,13 @@ function DrawdownTab() {
         <div className="panel">
           <h3 className="panel-title">权益快照序列</h3>
           {!data || data.series.length === 0 ? (
-            <p className="muted">暂无快照。点击「立即快照」生成第一条（需先设置资金账本）。</p>
+            <EmptyState
+              icon="📷"
+              title="暂无权益快照"
+              desc="点击「立即快照」生成第一条（需先设置资金账本）。"
+              action="立即快照"
+              onAction={() => snapshot(false)}
+            />
           ) : (
             <div className="screener-table">
               <div className="srow thead gcol-1fr-110-90-90">
@@ -385,7 +392,7 @@ function DrawdownTab() {
         <div className="panel">
           <h3 className="panel-title">风控预警记录</h3>
           {!data || data.alerts.length === 0 ? (
-            <p className="muted">暂无风控预警（安全状态）</p>
+            <EmptyState icon="✅" title="暂无风控预警" desc="安全状态。" />
           ) : (
             <div className="screener-table">
               {data.alerts.map((a) => (
@@ -746,7 +753,7 @@ function ConcentrationTab({ onPick }: { onPick: (code: string) => void }) {
       <div className="panel">
         <h3 className="panel-title">持仓明细</h3>
         {!data || data.positions.length === 0 ? (
-          <p className="muted">暂无持仓（在模拟盘开仓后此处自动汇总）。</p>
+          <EmptyState icon="📦" title="暂无持仓" desc="在模拟盘开仓后此处自动汇总。" />
         ) : (
           <div className="screener-table">
             <div className="srow thead gcol-100-80-1fr-90-80-70">

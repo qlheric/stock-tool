@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type SimData, type SimTrade } from '../api/client'
 import { stripPrefix, useRealtimeQuotes } from '../hooks/useRealtimeQuotes'
+import { EmptyState } from './EmptyState'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -176,7 +177,7 @@ export default function SimPage({ onBack, onPick }: { onBack: () => void; onPick
             </div>
           ))}
           {livePositions.length === 0 && (
-            <p className="muted p-3">暂无持仓</p>
+            <EmptyState icon="📦" title="暂无持仓" />
           )}
         </div>
       </div>

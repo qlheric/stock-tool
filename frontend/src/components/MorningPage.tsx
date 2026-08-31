@@ -201,11 +201,17 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
       {active?.gate && (
         <div className="panel panel-spaced">
           <h3 className="panel-title">赚钱效应闸门</h3>
-          <div className={`money-gate money-gate-${active.gate.gate}`}>
+          <div className={`money-gate money-gate-${active.gate.gate}${active.gate.is_reference ? ' money-gate-reference' : ''}`}>
             <span className="money-gate-dot" />
             <div className="money-gate-main">
-              <span className="money-gate-label">{active.gate.label}</span>
+              <span className="money-gate-label">
+                {active.gate.label}
+                {active.gate.is_reference && <span className="reference-badge">参考</span>}
+              </span>
               <span className="money-gate-advice">{active.gate.advice}</span>
+              {active.gate.is_reference && active.gate.reference_note && (
+                <span className="money-gate-reference-note">⏱ {active.gate.reference_note}</span>
+              )}
             </div>
           </div>
         </div>

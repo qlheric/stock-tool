@@ -836,6 +836,10 @@ export interface MoneyGate {
   advice: string
   emotion_phase?: string
   prev_limit_up_avg_pct?: number | null
+  is_pending?: boolean
+  is_reference?: boolean // 上一交易日参考模式（豆包方案A，2026-08-31）
+  reference_note?: string
+  data_date?: string
 }
 
 export interface TailResult {

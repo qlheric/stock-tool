@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type KnowledgeData } from '../api/client'
+import { EmptyState } from './EmptyState'
 
 type Tab = 'all' | string
 
@@ -53,7 +54,7 @@ export default function KnowledgePage({ onBack }: { onBack: () => void }) {
       {!data ? (
         <div className="loading"><div className="loader" /></div>
       ) : data.items.length === 0 ? (
-        <div className="panel"><p className="muted">暂无战法数据（种子数据初始化后展示）。</p></div>
+        <div className="panel"><EmptyState icon="📚" title="暂无战法数据" desc="种子数据初始化后展示。" /></div>
       ) : (
         data.items.map((k) => (
           <div className="panel mb-3" key={k.key}>
