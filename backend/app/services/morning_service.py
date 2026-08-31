@@ -112,6 +112,11 @@ def _emotion_gate(today: str) -> dict | None:
                 "status": "emotion_blocked",
                 "emotion_phase": phase,
                 "emotion_score": score,
+                # 情绪明细透传（豆包建议 4，2026-08-31）：让"为什么不选"可自证，
+                # 前端拦截面板展示关键数字，与主页 EmotionPanel 同源同口径
+                "limit_up_count": (emo or {}).get("limit_up_count"),
+                "limit_down_count": (emo or {}).get("limit_down_count"),
+                "prev_limit_up_avg_pct": (emo or {}).get("prev_limit_up_avg_pct"),
                 "reason": f"市场情绪{phase}（{score}分），空仓即最大止损。退潮/冰点期任何模式胜率<30%，今日不选股。",
                 "horizon": {"key": "short", "label": "短线", "advice": "情绪退潮/冰点期暂停竞价选股：空仓等待情绪修复（涨停家数回升、炸板率下降、昨日涨停溢价转正）。"},
                 "scanned": 0,

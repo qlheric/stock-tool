@@ -29,6 +29,8 @@ def test_gate_block_on_freezing(_no_network):
     assert r["status"] == "emotion_blocked"
     assert r["emotion_phase"] == "冰点"
     assert r["results"] == []
+    # 情绪明细透传（豆包建议 4，2026-08-31）：字段存在
+    assert "limit_up_count" in r and "limit_down_count" in r and "prev_limit_up_avg_pct" in r
 
 
 def test_gate_block_on_fading(_no_network):
