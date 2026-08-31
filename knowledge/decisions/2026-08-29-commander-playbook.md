@@ -39,6 +39,7 @@ related: [memory-design, evolution-philosophy]
 - 服务部署：删 logs/scheduler_alive.txt → watchdog 60 秒内自动重启（D7 自愈通道，注意 30 分钟冷却：重启前先查 watchdog_stall_restart.txt 时间）
 - 测试：make_test_db_20260829.py 制隔离库 → DATABASE_URL 指向测试库跑 pytest（绝不碰生产库）
 - 数据修复：见 stock-tool-recovery 技能
+- **Obsidian 多 AI 协作体系（派单/收单/验收/操作规则）**：加载 `obsidian-collab` 技能（2026-08-31 固化；含 Vault 结构/四 AI 角色矩阵/派单格式/验收流程/镜像同步/历史范例），不用再让用户提供文件地址。
 - **夜间值守哨兵（night_watch.py）使用规矩（用户 2026-08-30 定）**：白天用户在场**不跑**；用户说"我去休息/睡了"之类 → 启动哨兵（后台 job，每 10 分钟查 health，连续 3 次失败微信告警）；用户回来/说不需要 → 停掉（job_kill + 确认无 python 残留进程）。日志 logs/night_watch.log。
 - **git 版本控制（2026-08-29 建立，仓库根=stock-tool/）**：
   - 铁律：**每批改动前先 git status 确认干净 → 改完测试通过 → commit（信息写清改了什么+验证结果）→ 再部署**；重大里程碑打 tag（如 v0.2.0-beta2-20260829）
