@@ -109,3 +109,45 @@
   margin-top: 2px;
   letter-spacing: 0.2px;
 }
+
+/* ============================================================
+   移动端响应式修复（任务10，2026-08-31）
+   只改样式、零逻辑：桌面端(>640px)零变化，仅窄屏(375-430px)自适应。
+   修复对象：固定 px 列宽表格行 + 顶栏多按钮 nowrap 导致的横向溢出。
+   注：本文件最后加载，可覆盖前序样式；选择器均只在窄屏断点内生效。
+   ============================================================ */
+@media (max-width: 640px) {
+  /* 表格行：gcol-* / .srow 固定列在窄屏溢出 → 容器内横向滚动，页面 body 不滚 */
+  .screener-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .screener-table .srow {
+    min-width: 440px; /* 保底列宽：覆盖 gcol 固定列压缩，保证 1fr 列可读 */
+  }
+
+  /* 顶栏：brand + 多导航按钮 + 搜索框 nowrap 溢出 → 顶栏内部横向滚动 */
+  .topbar {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .topbar > * {
+    flex-shrink: 0;
+  }
+  .topbar::-webkit-scrollbar {
+    display: none; /* 隐藏滚动条，保留触摸滑动 */
+  }
+
+  /* 复盘-建仓候选卡片：minmax(330px) 大于窄屏容器宽 → 单列自适应 */
+  .candidate-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 搜索框：占顶栏宽度 → 窄屏缩窄，避免过度挤压导航 */
+@media (max-width: 480px) {
+  .search-box input,
+  .search-box input:focus {
+    width: 140px;
+  }
+}
