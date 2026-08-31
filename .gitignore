@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.pyc
+pytest-cache-files-*/
 backend/.venv/
 backend/*.egg-info/
 .pytest_cache/
