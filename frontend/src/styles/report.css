@@ -1,7 +1,7 @@
 /* ---------- 操作预判（复盘核心） ---------- */
 .forecast-panel {
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  background: linear-gradient(180deg, rgba(212, 175, 55, 0.06), rgba(212, 175, 55, 0.02));
+  border: 1px solid rgba(201, 169, 98, 0.35);
+  background: linear-gradient(180deg, rgba(201, 169, 98, 0.06), rgba(201, 169, 98, 0.02));
 }
 
 .forecast-guide {
@@ -37,7 +37,7 @@
 
 .guide-env-tag {
   flex-shrink: 0;
-  background: rgba(212, 175, 55, 0.18);
+  background: rgba(201, 169, 98, 0.18);
   color: var(--accent);
   border-radius: 8px;
   padding: 3px 12px;
@@ -120,10 +120,10 @@
 }
 
 .op-build {
-  background: linear-gradient(135deg, #d4af37, #f0d060);
+  background: linear-gradient(135deg, var(--accent), #e8c96a);
   color: #1a1508;
-  border: 1px solid #f0d060;
-  box-shadow: 0 0 10px rgba(212, 175, 55, 0.35);
+  border: 1px solid #e8c96a;
+  box-shadow: 0 0 10px rgba(201, 169, 98, 0.35);
 }
 
 .op-badge-build {
@@ -159,9 +159,9 @@
 }
 
 .candidate-build {
-  border-color: rgba(212, 175, 55, 0.55);
-  background: linear-gradient(180deg, rgba(212, 175, 55, 0.12), rgba(212, 175, 55, 0.03));
-  box-shadow: 0 0 12px rgba(212, 175, 55, 0.12);
+  border-color: rgba(201, 169, 98, 0.55);
+  background: linear-gradient(180deg, rgba(201, 169, 98, 0.12), rgba(201, 169, 98, 0.03));
+  box-shadow: 0 0 12px rgba(201, 169, 98, 0.12);
 }
 
 .candidate-head {
@@ -423,7 +423,7 @@
   font-size: 20px;
   font-weight: 800;
   letter-spacing: 2px;
-  background: linear-gradient(135deg, #d4af37, #c9a227);
+  background: linear-gradient(135deg, var(--accent), #7a6018);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -644,7 +644,7 @@
 .rule-type {
   font-size: 11px;
   color: var(--accent);
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  border: 1px solid rgba(201, 169, 98, 0.35);
   border-radius: 10px;
   padding: 0 8px;
 }

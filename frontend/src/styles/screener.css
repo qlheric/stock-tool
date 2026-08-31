@@ -43,8 +43,8 @@
 
 .strategy-card.active {
   border-color: var(--accent);
-  background: rgba(212, 175, 55, 0.1);
-  box-shadow: 0 0 20px rgba(212, 175, 55, 0.25), inset 0 0 20px rgba(212, 175, 55, 0.05);
+  background: rgba(201, 169, 98, 0.1);
+  box-shadow: 0 0 20px rgba(201, 169, 98, 0.25), inset 0 0 20px rgba(201, 169, 98, 0.05);
 }
 
 .strategy-name {
@@ -87,7 +87,7 @@
 }
 
 .cond-chip.active {
-  background: rgba(212, 175, 55, 0.15);
+  background: rgba(201, 169, 98, 0.15);
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -120,11 +120,11 @@
 
 .industry-chip:hover {
   border-color: var(--accent);
-  background: rgba(212, 175, 55, 0.08);
+  background: rgba(201, 169, 98, 0.08);
 }
 
 .industry-chip.active {
-  background: rgba(212, 175, 55, 0.15);
+  background: rgba(201, 169, 98, 0.15);
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -156,7 +156,7 @@
 }
 
 .run-btn {
-  background: linear-gradient(135deg, #d4af37, #c9a227);
+  background: linear-gradient(135deg, var(--accent), #7a6018);
   border: none;
   color: #fff;
   border-radius: 10px;
@@ -165,7 +165,7 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-  box-shadow: 0 4px 16px rgba(212, 175, 55, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 16px rgba(201, 169, 98, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   position: relative;
   overflow: hidden;
 }
@@ -187,7 +187,7 @@
 
 .run-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(212, 175, 55, 0.4);
+  box-shadow: 0 6px 24px rgba(201, 169, 98, 0.4);
 }
 
 .run-btn:disabled {
@@ -213,7 +213,7 @@
 }
 
 .srow:hover {
-  background: rgba(212, 175, 55, 0.08);
+  background: rgba(201, 169, 98, 0.08);
 }
 
 .srow.thead {
@@ -228,7 +228,7 @@
 }
 
 .score-badge {
-  background: rgba(212, 175, 55, 0.15);
+  background: rgba(201, 169, 98, 0.15);
   color: var(--accent);
   border-radius: 10px;
   padding: 1px 8px;

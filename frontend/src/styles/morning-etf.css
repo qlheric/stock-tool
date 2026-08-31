@@ -71,7 +71,7 @@
 
 .sugg-watch {
   color: var(--accent);
-  background: rgba(212, 175, 55, 0.1);
+  background: rgba(201, 169, 98, 0.1);
 }
 
 .sugg-observe {
@@ -101,7 +101,7 @@
   font-size: 22px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(135deg, #f0c75e, #d4af37);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -352,11 +352,11 @@
 .etf-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .etf-name { font-size: 14px; font-weight: 700; }
 .etf-code { font-size: 11px; }
-.etf-type-tag { font-size: 10px; color: var(--accent); border: 1px solid rgba(212,175,55,0.35); border-radius: 8px; padding: 0 6px; }
+.etf-type-tag { font-size: 10px; color: var(--accent); border: 1px solid rgba(201,169,98,0.35); border-radius: 8px; padding: 0 6px; }
 .etf-reasons { display: flex; flex-wrap: wrap; gap: 3px 12px; }
 .etf-reason { font-size: 11px; color: var(--muted); }
 .etf-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 90px; }
-.etf-score { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; background: linear-gradient(135deg,#f0c75e,#d4af37); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.etf-score { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; background: linear-gradient(135deg,var(--accent-2),var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
 .etf-pct { font-size: 12px; font-variant-numeric: tabular-nums; }
 .etf-ret1y, .etf-premium { font-size: 10px; }
 
@@ -376,8 +376,8 @@
 .cat-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .cat-tab { background: rgba(20,28,40,0.5); border: 1px solid var(--card-border); color: var(--muted); border-radius: 20px; padding: 7px 16px; font-size: 13px; cursor: pointer; transition: all 0.16s ease; backdrop-filter: blur(8px); }
 .cat-tab:hover { color: var(--fg); border-color: var(--card-border-hover); }
-.cat-tab.active { background: linear-gradient(135deg, rgba(212,175,55,0.25), rgba(200,160,60,0.2)); border-color: var(--accent); color: #fff; box-shadow: 0 0 14px rgba(212,175,55,0.25); }
-.etf-cat-tag { font-size: 10px; color: #d4af37; border: 1px solid rgba(212,175,55,0.35); border-radius: 8px; padding: 0 6px; }
+.cat-tab.active { background: linear-gradient(135deg, rgba(201,169,98,0.25), rgba(200,160,60,0.2)); border-color: var(--accent); color: #fff; box-shadow: 0 0 14px rgba(201,169,98,0.25); }
+.etf-cat-tag { font-size: 10px; color: var(--accent); border: 1px solid rgba(201,169,98,0.35); border-radius: 8px; padding: 0 6px; }
 
 /* ---------- ETF 全面数据行 ---------- */
 .etf-item-full { flex-wrap: wrap; }
@@ -534,7 +534,7 @@
 .more-open {
   color: var(--fg);
   border-color: var(--card-border-hover);
-  background: rgba(212, 175, 55, 0.12);
+  background: rgba(201, 169, 98, 0.12);
 }
 .more-dropdown {
   position: absolute;
@@ -572,7 +572,7 @@
 }
 .more-item:hover {
   color: var(--fg);
-  background: rgba(212, 175, 55, 0.12);
+  background: rgba(201, 169, 98, 0.12);
 }
 
 /* ---------- 移动端按键优化：触控友好 ---------- */

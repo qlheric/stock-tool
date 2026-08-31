@@ -94,8 +94,8 @@ body {
   background: var(--bg);
   background-image:
     /* 科技网格 */
-    linear-gradient(rgba(212, 175, 55, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(201, 169, 98, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(201, 169, 98, 0.04) 1px, transparent 1px),
     var(--bg-grad);
   background-size: 44px 44px, 44px 44px, 100% 100%;
   color: var(--fg);

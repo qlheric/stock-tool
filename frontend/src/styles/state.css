@@ -51,10 +51,10 @@
 .card-lift:hover,
 .panel.card-lift:hover {
   transform: translateY(-2px);
-  border-color: rgba(240, 200, 95, 0.45);
+  border-color: rgba(232, 201, 106, 0.45);
   box-shadow:
     0 14px 44px rgba(0, 0, 0, 0.5),
-    0 0 26px rgba(212, 175, 55, 0.1),
+    0 0 26px rgba(201, 169, 98, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 /* 按压反馈 */
@@ -109,7 +109,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 10px;
-  background: linear-gradient(90deg, rgba(212, 175, 55, 0.06) 25%, rgba(212, 175, 55, 0.16) 50%, rgba(212, 175, 55, 0.06) 75%);
+  background: linear-gradient(90deg, rgba(201, 169, 98, 0.06) 25%, rgba(201, 169, 98, 0.16) 50%, rgba(201, 169, 98, 0.06) 75%);
   background-size: 200% 100%;
   animation: dsh-shimmer 1.5s infinite linear;
 }
@@ -144,7 +144,7 @@
   font-size: 40px;
   line-height: 1;
   opacity: 0.75;
-  filter: drop-shadow(0 0 14px rgba(212, 175, 55, 0.18));
+  filter: drop-shadow(0 0 14px rgba(201, 169, 98, 0.18));
   animation: dsh-float 3.2s ease-in-out infinite;
 }
 .empty-state .empty-title {
@@ -158,14 +158,14 @@
   padding: 8px 18px;
   border-radius: 999px;
   border: 1px solid var(--card-border-hover);
-  background: rgba(212, 175, 55, 0.1);
+  background: rgba(201, 169, 98, 0.1);
   color: var(--accent-2);
   cursor: pointer;
   font-size: 13px;
   transition: all 0.2s ease;
 }
 .empty-state .empty-action:hover {
-  background: rgba(212, 175, 55, 0.2);
+  background: rgba(201, 169, 98, 0.2);
   transform: translateY(-1px);
 }
 
@@ -173,9 +173,9 @@
 .non-trading-panel {
   text-align: center;
   padding: 34px 20px 30px;
-  border-color: rgba(212, 175, 55, 0.4) !important;
+  border-color: rgba(201, 169, 98, 0.4) !important;
   background:
-    radial-gradient(120% 160% at 50% 0%, rgba(212, 175, 55, 0.10), transparent 55%),
+    radial-gradient(120% 160% at 50% 0%, rgba(201, 169, 98, 0.10), transparent 55%),
     var(--card);
 }
 .non-trading-title {

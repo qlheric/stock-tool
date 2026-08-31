@@ -23,16 +23,16 @@
 .tail-conf {
   font-size: 10px;
   color: var(--accent);
-  border: 1px solid rgba(212,175,55,0.4);
+  border: 1px solid rgba(201,169,98,0.4);
   border-radius: 8px;
   padding: 0 6px;
 }
 
 /* ---------- 微龙战法：醒目动态图标 + 卡片 ---------- */
 .dragon-nav-btn {
-  background: linear-gradient(135deg, rgba(212,175,55,0.22), rgba(240,200,95,0.1));
-  border: 1px solid rgba(240,200,95,0.55) !important;
-  color: #f0c75e !important;
+  background: linear-gradient(135deg, rgba(201,169,98,0.22), rgba(232,201,106,0.1));
+  border: 1px solid rgba(232,201,106,0.55) !important;
+  color: var(--accent-2) !important;
   font-weight: 600;
   animation: dragon-border-pulse 2.4s ease-in-out infinite;
 }
@@ -40,21 +40,21 @@
   display: inline-block;
   font-size: 14px;
   animation: dragon-bounce 2s ease-in-out infinite;
-  filter: drop-shadow(0 0 6px rgba(240,200,95,0.8));
+  filter: drop-shadow(0 0 6px rgba(232,201,106,0.8));
 }
 @keyframes dragon-bounce {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-2px) scale(1.15); }
 }
 @keyframes dragon-border-pulse {
-  0%, 100% { box-shadow: 0 0 8px rgba(240,200,95,0.25); }
-  50% { box-shadow: 0 0 18px rgba(240,200,95,0.55); }
+  0%, 100% { box-shadow: 0 0 8px rgba(232,201,106,0.25); }
+  50% { box-shadow: 0 0 18px rgba(232,201,106,0.55); }
 }
 
 /* 页面标题龙徽章 */
 .dragon-badge {
   font-size: 26px;
-  filter: drop-shadow(0 0 10px rgba(240,200,95,0.7));
+  filter: drop-shadow(0 0 10px rgba(232,201,106,0.7));
   animation: dragon-bounce 2s ease-in-out infinite;
 }
 .dragon-name {
@@ -66,9 +66,9 @@
   animation: gold-shine 4s linear infinite;
 }
 .dragon-pill {
-  border-color: rgba(240,200,95,0.5) !important;
-  color: #f0c75e !important;
-  background: rgba(212,175,55,0.12) !important;
+  border-color: rgba(232,201,106,0.5) !important;
+  color: var(--accent-2) !important;
+  background: rgba(201,169,98,0.12) !important;
 }
 
 /* 方法论步骤 */
@@ -80,8 +80,8 @@
 .dragon-steps span {
   font-size: 12px;
   color: var(--fg-soft);
-  background: rgba(212,175,55,0.1);
-  border: 1px solid rgba(212,175,55,0.3);
+  background: rgba(201,169,98,0.1);
+  border: 1px solid rgba(201,169,98,0.3);
   border-radius: 8px;
   padding: 5px 10px;
 }
@@ -112,7 +112,7 @@
 .dragon-rank {
   font-size: 20px;
   font-weight: 800;
-  color: rgba(212,175,55,0.4);
+  color: rgba(201,169,98,0.4);
   min-width: 24px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -130,12 +130,12 @@
 .dragon-industry {
   font-size: 10px;
   color: var(--accent-2);
-  border: 1px solid rgba(240,200,95,0.35);
+  border: 1px solid rgba(232,201,106,0.35);
   border-radius: 8px;
   padding: 0 6px;
 }
 .dragon-trend { font-size: 10px; border-radius: 8px; padding: 0 6px; border: 1px solid currentColor; }
-.dragon-inflect { color: #ffd98a; background: rgba(212,175,55,0.12); }
+.dragon-inflect { color: #ffd98a; background: rgba(201,169,98,0.12); }
 .dragon-watch { color: #ffa94d; background: rgba(255,159,67,0.1); }
 /* A杀反抽观察池状态 */
 .rb-status { font-size: 10px; border-radius: 8px; padding: 0 6px; border: 1px solid currentColor; }
@@ -221,20 +221,20 @@
   padding: 12px 18px;
   border-radius: 12px;
   cursor: pointer;
-  background: linear-gradient(115deg, rgba(212,175,55,0.18), rgba(212,175,55,0.06) 45%, rgba(20,18,15,0.5));
-  border: 1px solid rgba(212,175,55,0.35);
+  background: linear-gradient(115deg, rgba(201,169,98,0.18), rgba(201,169,98,0.06) 45%, rgba(20,18,15,0.5));
+  border: 1px solid rgba(201,169,98,0.35);
   transition: all 0.2s ease;
   animation: dragon-border-pulse 2.6s ease-in-out infinite;
 }
 .dragon-entry:hover {
-  border-color: rgba(240,200,95,0.6);
-  background: linear-gradient(115deg, rgba(212,175,55,0.26), rgba(212,175,55,0.1) 45%, rgba(20,18,15,0.55));
-  box-shadow: 0 4px 18px rgba(212,175,55,0.2);
+  border-color: rgba(232,201,106,0.6);
+  background: linear-gradient(115deg, rgba(201,169,98,0.26), rgba(201,169,98,0.1) 45%, rgba(20,18,15,0.55));
+  box-shadow: 0 4px 18px rgba(201,169,98,0.2);
   transform: translateY(-2px);
 }
 .dragon-entry-ico {
   font-size: 24px;
-  filter: drop-shadow(0 0 8px rgba(240,200,95,0.7));
+  filter: drop-shadow(0 0 8px rgba(232,201,106,0.7));
   animation: dragon-bounce 2s ease-in-out infinite;
 }
 .dragon-entry-main {
@@ -284,10 +284,10 @@
 .stock-industry {
   font-size: 11px;
   color: var(--accent-2);
-  border: 1px solid rgba(212,175,55,0.35);
+  border: 1px solid rgba(201,169,98,0.35);
   border-radius: 8px;
   padding: 1px 8px;
-  background: rgba(212,175,55,0.08);
+  background: rgba(201,169,98,0.08);
   white-space: nowrap;
 }
 
@@ -298,7 +298,7 @@
   gap: 18px;
   padding: 16px 4px 12px;
   margin-bottom: 8px;
-  border-bottom: 1px solid rgba(212,175,55,0.14);
+  border-bottom: 1px solid rgba(201,169,98,0.14);
 }
 .stock-header-info {
   display: flex;
@@ -328,10 +328,10 @@
 .stock-industry {
   font-size: 12px;
   color: var(--accent-2);
-  border: 1px solid rgba(240,200,95,0.4);
+  border: 1px solid rgba(232,201,106,0.4);
   border-radius: 12px;
   padding: 2px 10px;
-  background: rgba(212,175,55,0.12);
+  background: rgba(201,169,98,0.12);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -443,10 +443,10 @@
 .sr-board {
   font-size: 11px;
   color: var(--accent-2);
-  border: 1px solid rgba(240,200,95,0.35);
+  border: 1px solid rgba(232,201,106,0.35);
   border-radius: 8px;
   padding: 1px 8px;
-  background: rgba(212,175,55,0.1);
+  background: rgba(201,169,98,0.1);
   white-space: nowrap;
 }
 .sr-trend {
@@ -461,7 +461,7 @@
 .sr-conf {
   font-size: 10px;
   color: var(--accent);
-  border: 1px solid rgba(212,175,55,0.35);
+  border: 1px solid rgba(201,169,98,0.35);
   border-radius: 8px;
   padding: 0 6px;
 }
@@ -517,7 +517,7 @@
   gap: 4px 12px;
   width: 100%;
   padding-top: 6px;
-  border-top: 1px dashed rgba(212,175,55,0.15);
+  border-top: 1px dashed rgba(201,169,98,0.15);
 }
 .sr-reason {
   font-size: 11px;
@@ -531,7 +531,7 @@
   border: 1px solid rgba(255,217,138,0.5);
   border-radius: 8px;
   padding: 0 7px;
-  background: rgba(212,175,55,0.12);
+  background: rgba(201,169,98,0.12);
   font-weight: 600;
 }
 
@@ -539,8 +539,8 @@
 .tail-upside {
   margin-top: 8px;
   padding: 10px 12px;
-  background: rgba(212,175,55,0.08);
-  border: 1px solid rgba(212,175,55,0.25);
+  background: rgba(201,169,98,0.08);
+  border: 1px solid rgba(201,169,98,0.25);
   border-radius: 10px;
 }
 .tail-upside-item {
@@ -565,15 +565,15 @@
 }
 .auth-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(212,175,55,0.25);
+  box-shadow: 0 0 12px rgba(201,169,98,0.25);
 }
 
 /* "为什么选它 + 为什么能涨" 逻辑链 */
 .sr-why {
   margin-top: 8px;
   padding: 8px 12px;
-  background: rgba(212,175,55,0.07);
-  border: 1px solid rgba(212,175,55,0.22);
+  background: rgba(201,169,98,0.07);
+  border: 1px solid rgba(201,169,98,0.22);
   border-radius: 10px;
   width: 100%;
 }

@@ -4,18 +4,22 @@
 手机/局域网部署：uvicorn app.main:app --host 0.0.0.0 --port 8765
 （前端需先构建：frontend 目录执行 npm run build，dist 由本服务直接托管）
 """
+import datetime as dt
+import hmac
+import os
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import models  # noqa: F401  导入以注册全部 ORM 模型
 from app.api.routers import alert, backtest, concept, etf, evolution, fund_overview, health, index, journal, knowledge, market, market_struct, microdragon, morning, qr, real_position, rebound, reports, risk, screener, signal, sim, stock, stock_card, tail, tomorrow_watch, trap, watchlist, backup, emotion, portfolio
 from app.collectors.scheduler import start_scheduler, stop_scheduler
-from app.core.config import settings
+from app.core.config import LOG_DIR, settings
 from app.core.database import Base, engine
 from app.core.logging import get_logger
 from app.tools.obsidian_reader import search_notes, get_note_by_path, get_project_knowledge
@@ -34,19 +38,13 @@ async def lifespan(_app: FastAPI):
     start_scheduler()
     # 启动即写调度器活性标记（D7）：watchdog 活性检查用，防止首个心跳到来前被误判停摆
     try:
-        import os
-
-        from app.core.config import LOG_DIR
-
         (LOG_DIR / "scheduler_alive.txt").write_text(
-            f"{__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} (startup)\n",
+            f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} pid={os.getpid()} (startup)\n",
             encoding="utf-8",
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("启动活性标记写入失败: %s", exc)
     # 后台预热热点缓存（大盘概览/资金概览），避免首次访问等待
-    import threading
-
     def _prewarm() -> None:
         try:
             from app.services.fund_overview_service import get_fund_overview
@@ -65,8 +63,6 @@ async def lifespan(_app: FastAPI):
         - 早盘宝/尾盘宝锁定文件缺失：实时快照不可补，仅记日志（宁缺毋滥）
         - 复盘/明日关注等由收盘数据生成的：下次访问自动生成
         """
-        import datetime as dt
-
         from app.utils.trade_calendar import is_trade_day
 
         try:
@@ -133,8 +129,6 @@ async def auth_middleware(request: Request, call_next):
     # 仅校验 API 路径，且 token 已配置
     if token and path.startswith("/api/") and path not in _OPEN_PATHS:
         provided = request.query_params.get("token") or request.headers.get("authorization", "").replace("Bearer ", "")
-        import hmac
-
         if not provided or not hmac.compare_digest(provided, token):
             return JSONResponse(
                 status_code=401,
@@ -186,8 +180,6 @@ if FRONTEND_DIST.exists():
         no-cache：index.html 每次重新验证，保证新构建（新 JS hash）立即生效，
         避免浏览器缓存旧页面导致"打不开/内容不更新"（静态资源自带 hash 可长缓存）。
         """
-        from fastapi.responses import Response
-
         content = (FRONTEND_DIST / "index.html").read_bytes()
         return Response(
             content=content,

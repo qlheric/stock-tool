@@ -204,7 +204,7 @@
 
 .search-box input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 12px rgba(212, 175, 55, 0.25);
+  box-shadow: 0 0 12px rgba(201, 169, 98, 0.25);
   width: 260px;
 }
 
@@ -235,7 +235,7 @@
 }
 
 .search-item:hover {
-  background: rgba(212, 175, 55, 0.12);
+  background: rgba(201, 169, 98, 0.12);
 }
 
 .search-name {

@@ -155,15 +155,6 @@ export interface Trend {
   resonance: TrendResonance
 }
 
-export interface StockAnalysis {
-  stock: StockInfo
-  klines: Kline[]
-  indicators: IndicatorRow[]
-  trend: Trend
-  fund: FundDeal[]
-  margin: MarginRow[]
-}
-
 export interface SearchResult {
   ts_code: string
   symbol: string

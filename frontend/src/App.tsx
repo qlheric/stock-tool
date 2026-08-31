@@ -502,14 +502,12 @@ function MarketOverview({
     async function load() {
       try {
         // 并行加载（各接口均有服务端缓存，互不阻塞）
-        const apiAny = api as unknown as Record<string, unknown>
-        const hasFund = typeof apiAny.fundOverview === 'function'
         const [ov, ext, etfData, fundData, emoData, watchData, realData] = await Promise.all([
           api.overview(),
           api.external(),
           api.etfScreen('all', 5).catch(() => null),
-          hasFund ? api.fundOverview().catch(() => null) : Promise.resolve(null),
-          typeof apiAny.emotion === 'function' ? api.emotion().catch(() => null) : Promise.resolve(null),
+          api.fundOverview().catch(() => null),
+          api.emotion().catch(() => null),
           api.watchlist().catch(() => null), // 自选股价格随刷新滚动
           api.realPositions().catch(() => null), // 真实持仓（手动录入）
         ])
@@ -543,12 +541,11 @@ function MarketOverview({
     }
     // 功能精选（早盘宝/盘尾宝/微龙战法），失败静默降级
     async function loadFeatures() {
-      const apiAny = api as unknown as Record<string, unknown>
       const [m, t, d, r, w] = await Promise.all([
-        typeof apiAny.morningScreen === 'function' ? api.morningScreen(3).catch(() => null) : Promise.resolve(null),
-        typeof apiAny.tailScreen === 'function' ? api.tailScreen(3, 70).catch(() => null) : Promise.resolve(null),
-        typeof apiAny.microDragon === 'function' ? api.microDragon(3).catch(() => null) : Promise.resolve(null),
-        typeof apiAny.reboundScreen === 'function' ? api.reboundScreen(3).catch(() => null) : Promise.resolve(null),
+        api.morningScreen(3).catch(() => null),
+        api.tailScreen(3, 70).catch(() => null),
+        api.microDragon(3).catch(() => null),
+        api.reboundScreen(3).catch(() => null),
         api.watchlist().catch(() => [] as WatchItem[]),
       ])
       if (m) setMorningTop(m)
@@ -563,11 +560,8 @@ function MarketOverview({
     // 财经快讯：每 30 分钟刷新（板块标注实时消息，独立于 15s 行情轮询）
     async function loadNews() {
       try {
-        const apiAny = api as unknown as Record<string, unknown>
-        if (typeof apiAny.marketNews === 'function') {
-          const nd = await api.marketNews()
-          if (!cancelled) setNews(nd)
-        }
+        const nd = await api.marketNews()
+        if (!cancelled) setNews(nd)
       } catch { /* 静默 */ }
     }
     loadNews()
