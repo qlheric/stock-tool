@@ -1224,7 +1224,7 @@ _DUE_ITEMS: list[dict] = [
         "id": "D1",
         "title": "两级进化架构 Phase 4 按板块回放参数进化（数据门槛）",
         "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30，每轮进化后自检（8-29 实测最大板块组仅5样本，宁缺毋滥维持pending）。见 briefs/b18_two_level_evolution.md",
-        "due_date": "2026-08-30",
+        "due_date": "2026-09-07",
         "remind_time": "09:15",
         "status": "pending",
     },
@@ -1260,16 +1260,30 @@ def job_due_reminder() -> None:
             it for it in _DUE_ITEMS
             if it["due_date"] == today and it["status"] == "pending"
         ]
-        if not due:
+        # 逾期兜底（2026-08-31 WorkBuddy 发现提醒盲区）：due_date < 今天 且 pending 的项
+        # 一并推送"逾期 N 天"每日提醒——修复逾期项从提醒体系中永久静默的问题
+        overdue = [
+            it for it in _DUE_ITEMS
+            if it["due_date"] and it["due_date"] < today and it["status"] == "pending"
+        ]
+        if not due and not overdue:
             logger.info("到期提醒：今日无到期项")
             return
-        lines = [f"⏰ 今日到期延时工作（{today}）："]
-        for it in due:
-            lines.append(f"• {it['id']} {it['title']}（提醒 {it['remind_time']}）")
-            lines.append(f"  {it['detail']}")
+        lines = []
+        if due:
+            lines.append(f"⏰ 今日到期延时工作（{today}）：")
+            for it in due:
+                lines.append(f"• {it['id']} {it['title']}（提醒 {it['remind_time']}）")
+                lines.append(f"  {it['detail']}")
+        if overdue:
+            lines.append("⚠️ 逾期未完成（每日提醒，直至处理）：")
+            for it in overdue:
+                od = (dt.date.fromisoformat(today) - dt.date.fromisoformat(it["due_date"])).days
+                lines.append(f"• {it['id']} {it['title']}（逾期 {od} 天）")
         lines.append("\n到期请执行，完成后更新 knowledge/schedule.md 状态为 done。")
         _notify_agent("到期提醒", "\n".join(lines))
-        logger.info("到期提醒推送 %d 项: %s", len(due), [it["id"] for it in due])
+        logger.info("到期提醒推送 %d 项到期 + %d 项逾期: %s",
+                    len(due), len(overdue), [it["id"] for it in due + overdue])
     except Exception as exc:  # noqa: BLE001
         logger.warning("到期提醒失败: %s", exc)
 

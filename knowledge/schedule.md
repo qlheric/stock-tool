@@ -10,7 +10,7 @@
 
 | 项 | 内容 | 状态 | 到期日(due_date) | 提醒时间 | 备注 |
 |---|---|---|---|---|---|
-| D1 | **两级进化架构实现**（b18 Phase 0-5：统一口径→中枢L1→选股→技能→参数L2） | **Phase 0-3 + Phase 5 done**；**Phase 4 按板块回放 pending（数据门槛）** | 2026-08-30 | 09:15 | ✅ Phase 5 全量 pytest 342 全过（8-29 隔离测试库）；**Phase 4 按板块回放**：8-29 实测 182 回填记录最大板块组仅 5 样本，按"宁缺毋滥"维持 pending，**自动激活阈值 = 某 (板块×策略) 回填样本 ≥30**（每轮进化后自检） |
+| D1 | **两级进化架构实现**（b18 Phase 0-5：统一口径→中枢L1→选股→技能→参数L2） | **Phase 0-3 + Phase 5 done**；**Phase 4 按板块回放 pending（数据门槛）** | 2026-09-07 | 09:15 | ✅ Phase 5 全量 pytest 342 全过（8-29 隔离测试库）；**Phase 4 按板块回放**：8-29 实测 182 回填记录最大板块组仅 5 样本，按"宁缺毋滥"维持 pending，**自动激活阈值 = 某 (板块×策略) 回填样本 ≥30**（每轮进化后自检）。**8-31 WorkBuddy 发现逾期提醒盲区 → due_date 顺延至 9-07 检查点 + due_reminder 已加逾期兜底分支** |
 | D2 | **双核口径统一**（refine_skills pct_3d vs run_evolution_round pct_1d 判定不一致） | **done** | 2026-08-28 | 20:30 | ✅ 核实两侧均用 trading_style.eval_window 周期匹配+同阈值，口径已一致，无需改码 |
 | D3 | **run_industry_screener 补权重读取**（现在完全不读进化权重） | **done**（8-29） | 2026-08-29 | 09:15 | ✅ 按 run_screener 同范式补 get_strategy_weight(env,"industry",board=行业名) 加权，失败降级不阻断 |
 | D4 | **核验今晚进化后 morning 状态**（是否从淘汰0.3回到正常） | **done** | 2026-08-27 | 09:20 | ✅ morning 整体层已标注"独立/1.0"（2026-08-28），不再有"淘汰0.3"误判；evolution_check 继续每日自动核验 |
@@ -18,7 +18,7 @@
 | D6 | **三功能深度部分**（8-28 随两级架构一起）：①尾盘宝板块/维度独立进化(tail_dim+板块权重) ②终极策略建仓真实胜率验证闭环 ③早盘宝 auction_trend 接入总策略环境(market_environment 竞价子环境) | **①②③ 全部 done**（①8-29） | 2026-08-29 | 09:15 | ✅ ③竞价子环境（8-28）；✅ ②建仓真实胜率验证闭环（8-28，见 decisions/2026-08-28-ultimate-evolution-deepening.md）；✅ ①tail_dim 维度进化上线（8-29：TAIL_FACTOR_GROUPS 11 维度 + tail_pick.factors 加列迁移 + 中枢拆组 + _apply_tail_dim_weights + test_tail_dim.py） |
 | D7 | **watchdog 调度器活性检查**（防 8-28 调度器静默停摆重演；方案B：心跳先写 alive 标记再跑长任务，watchdog 检查标记新鲜度） | **done**（8-29） | 2026-08-29 | 09:15 | ✅ 心跳写 scheduler_alive.txt + 启动也写（main.py lifespan）；watchdog 标记过期15分钟→杀uvicorn重启+30分钟冷却。**两次实战验证**（17:18 部署触发 + 18:38 部署重启） |
 | D8 | **投资理论落地批次（学习闭环 P0×5）**：①早盘宝情绪闸门（冰点/退潮不选股）②momentum_12m 改 12-1 月动量 ③波动率目标乘数+T+1/涨跌停约束 ④止损 ATR 分档+移动止损 ⑤R 记录落库+E(R) 期望值进化评估 | **①②③④⑤ 全部 done**（8-30 实现，回归通过后部署） | 2026-08-31 | 09:15 | 依据 decisions/2026-08-29-investment-theory-study.md；②8-29 上线；①③④⑤ 8-30 实现（情绪闸门+前端展示/波动率目标+T1约束/ATR分档1.5-3×+吊灯移动止损/R列迁移+E(R)负期望强制观察）；新增 18 个测试；全量回归后随 D9 一起部署 |
-| D9 | **Tushare 接入**（用户 8-29 注册免费档）：适配器+日历兜底+每日交叉校验 | **适配器+日历兜底 done**（8-30，未部署）；P1 每日交叉校验 pending | 2026-08-31 | 09:15 | 见 decisions/2026-08-30-tushare-integration.md：**免费档全接口 1次/小时**，只能每日校验级调用；2000分=200元/年解锁财务因子（用户待定）；部署随 D8 批次一起走回归 |
+| D9 | **Tushare 接入**（用户 8-29 注册免费档）：适配器+日历兜底+每日交叉校验 | **适配器+日历兜底已部署**（8-30）；**P1 交叉校验 done（8-31 Claude 交付、DSH 验收，commit ec533d9，待今晚部署，明日 21:05 首跑）** | 2026-08-31 | 09:15 | 见 decisions/2026-08-30-tushare-integration.md：**免费档全接口 1次/小时**，只能每日校验级调用；2000分=200元/年解锁财务因子（用户待定） |
 | D10 | **外部大脑（Obsidian）共享配置**：Claude Code + 豆包 + WorkBuddy 接入 `G:/Obsidian/AI_Project_Memory` | **done（8-30 DSH 验收通过）** | 2026-08-31 | 09:15 | ✅ ①REST API https://127.0.0.1:27124（HTTPS 自签+Bearer，authenticated=True）②AGENTS.md ✓ ③~/.claude.json mcpServers=obsidian ✓ ④Claude 实测检索"早盘宝"18 条并定位踩坑记录 ✓ ⑤三 AI config.md 协作规范 ✓。用户 8-30 完成全部连接 |
 
 > 定时提醒机制：`job_due_reminder`（每日 09:15，早盘宝前）读取上表 due_date 为"今天"且状态 pending 的项，推送到微信提醒。到期需人工介入的项标记 done 后不再提醒。
