@@ -6,7 +6,9 @@
 """
 import datetime as dt
 import hmac
+import importlib
 import os
+import pkgutil
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,7 +19,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import models  # noqa: F401  导入以注册全部 ORM 模型
-from app.api.routers import alert, backtest, concept, etf, evolution, fund_overview, health, index, journal, knowledge, market, market_struct, microdragon, morning, qr, real_position, rebound, reports, risk, screener, signal, sim, stock, stock_card, tail, tomorrow_watch, trap, watchlist, backup, emotion, portfolio
+from app.api import routers as routers_pkg
 from app.collectors.scheduler import start_scheduler, stop_scheduler
 from app.core.config import LOG_DIR, settings
 from app.core.database import Base, engine
@@ -137,37 +139,22 @@ async def auth_middleware(request: Request, call_next):
 
     return await call_next(request)
 
-app.include_router(health.router, prefix=settings.api_prefix)
-app.include_router(market.router, prefix=settings.api_prefix)
-app.include_router(stock.router, prefix=settings.api_prefix)
-app.include_router(screener.router, prefix=settings.api_prefix)
-app.include_router(signal.router, prefix=settings.api_prefix)
-app.include_router(alert.router, prefix=settings.api_prefix)
-app.include_router(backtest.router, prefix=settings.api_prefix)
-app.include_router(reports.router, prefix=settings.api_prefix)
-app.include_router(watchlist.router, prefix=settings.api_prefix)
-app.include_router(sim.router, prefix=settings.api_prefix)
-app.include_router(morning.router, prefix=settings.api_prefix)
-app.include_router(etf.router, prefix=settings.api_prefix)
-app.include_router(index.router, prefix=settings.api_prefix)
-app.include_router(fund_overview.router, prefix=settings.api_prefix)
-app.include_router(qr.router, prefix=settings.api_prefix)
-app.include_router(tail.router, prefix=settings.api_prefix)
-app.include_router(microdragon.router, prefix=settings.api_prefix)
-app.include_router(rebound.router, prefix=settings.api_prefix)
-app.include_router(tomorrow_watch.router, prefix=settings.api_prefix)
-app.include_router(backup.router, prefix=settings.api_prefix)
-app.include_router(emotion.router, prefix=settings.api_prefix)
-app.include_router(portfolio.router, prefix=settings.api_prefix)
-app.include_router(risk.router, prefix=settings.api_prefix)
-app.include_router(market_struct.router, prefix=settings.api_prefix)
-app.include_router(concept.router, prefix=settings.api_prefix)
-app.include_router(trap.router, prefix=settings.api_prefix)
-app.include_router(knowledge.router, prefix=settings.api_prefix)
-app.include_router(journal.router, prefix=settings.api_prefix)
-app.include_router(stock_card.router, prefix=settings.api_prefix)
-app.include_router(real_position.router, prefix=settings.api_prefix)
-app.include_router(evolution.router, prefix=settings.api_prefix)
+def _mount_routers(app: FastAPI) -> int:
+    """遍历 app/api/routers/ 目录自动挂载全部路由模块（字母序）。
+
+    替代原先 31 行显式 include_router：新增路由只需在 routers/ 下建 .py 文件，
+    无需再回来改 main.py。各 router 前缀唯一、无歧义路径，字母序不影响匹配顺序。
+    """
+    count = 0
+    for mod in pkgutil.iter_modules(routers_pkg.__path__):
+        module = importlib.import_module(f"{routers_pkg.__name__}.{mod.name}")
+        app.include_router(module.router, prefix=settings.api_prefix)
+        count += 1
+    return count
+
+
+_router_count = _mount_routers(app)
+logger.info("已自动挂载 %d 个路由模块", _router_count)
 
 
 # 前端静态资源托管（生产模式）：手机/局域网通过 http://<host>:8765 直接访问
