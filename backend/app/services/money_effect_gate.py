@@ -116,11 +116,11 @@ def get_market_gate() -> dict:
             gate["data_date"] = row.trade_date
             gate["is_pending"] = False
             gate["is_reference"] = True
-            gate["reference_note"] = f"基于 {row.trade_date} 收盘数据（当日数据尚未产生），仅供开盘参考"
-            gate["label"] = f"上一交易日参考（{row.trade_date}）"
-            gate["advice"] = (
-                f"{gate['reference_note']}：{gate['advice']}"
-            )
+            # 豆包方案A（2026-08-31）：label 保留状态+参考标记，advice 保持干净，
+            # reference_note 独立展示并告知切换时间；日期缩短 2026-08-28 → 8/28
+            _short = (row.trade_date or "")[5:].replace("-", "/").lstrip("0") or row.trade_date
+            gate["label"] = f"{gate['label']} · 参考（{_short}）"
+            gate["reference_note"] = f"基于 {_short} 收盘数据 · 9:30 开盘后自动切换为实时"
             return gate
 
         # 3. 无任何数据 → pending 保守

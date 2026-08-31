@@ -69,7 +69,11 @@ def test_reference_gate_when_today_not_ready(monkeypatch):
     assert g["gate"] == "red"
     assert g["is_reference"] is True
     assert g["data_date"] == "2026-08-28"
-    assert "参考" in g["label"] or "参考" in g["advice"]
+    # 豆包方案A：label=状态+参考标记（短日期），advice 干净，note 告知切换时间
+    assert "亏钱效应" in g["label"] and "参考" in g["label"]
+    assert "参考（8/28）" in g["label"]
+    assert "9:30" in g["reference_note"]
+    assert g["advice"].startswith("昨日涨停今日均跌")  # 不再拼接参考声明
 
 
 def test_pending_when_no_data_at_all(monkeypatch):
