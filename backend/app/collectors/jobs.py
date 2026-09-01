@@ -1284,6 +1284,14 @@ _DUE_ITEMS: list[dict] = [
         "remind_time": "09:15",
         "status": "pending",
     },
+    {
+        "id": "E6",
+        "title": "前端关键路径 E2E 基建（Playwright 冒烟）",
+        "detail": "Claude 任务14：webapp-testing 落地——主页/早盘宝/尾盘宝/选股器/进化理想 5 条关键路径 E2E 冒烟。见 decisions/2026-09-01-team-skills-audit.md",
+        "due_date": "2026-09-21",
+        "remind_time": "09:15",
+        "status": "pending",
+    },
 ]
 
 

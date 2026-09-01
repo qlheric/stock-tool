@@ -35,6 +35,7 @@
 | **Tushare 接入实测（免费档1次/小时限频/积分档位/每日交叉校验方案）** | `decisions/2026-08-30-tushare-integration.md` |
 | **Obsidian 协同工作纪律（老大指令：记录即真相/落库闭环/一致性铁律/三案教训 → skill v2）** | `decisions/2026-09-01-obsidian-collab-discipline.md` |
 | **进化理想分阶段计划（讨论中：Q1 目标=系统级三线，问答逐轮记录）** | `decisions/2026-09-01-evolution-ideal-plan.md` |
+| **全员技能盘点与采用决策（E2E基建/平行审查/技能巡检规则；修复 Claude 技能过时信息）** | `decisions/2026-09-01-team-skills-audit.md` |
 
 ### 排障 / 踩坑
 
