@@ -33,6 +33,7 @@
 | **发令者工作手册（本机工作流清单：DSH工具/claude code/技能/学习闭环）** | `decisions/2026-08-29-commander-playbook.md` |
 | **投资理财炒股理论专题（行为金融/仓位管理/动量反转/情绪周期游资/止损盈亏比 → 函数级落地建议+Top5）** | `decisions/2026-08-29-investment-theory-study.md` |
 | **Tushare 接入实测（免费档1次/小时限频/积分档位/每日交叉校验方案）** | `decisions/2026-08-30-tushare-integration.md` |
+| **Obsidian 协同工作纪律（老大指令：记录即真相/落库闭环/一致性铁律/三案教训 → skill v2）** | `decisions/2026-09-01-obsidian-collab-discipline.md` |
 
 ### 排障 / 踩坑
 
@@ -56,6 +57,8 @@
 | 非交易日（周末）任务守卫修复（concept/进化兜底误报） | `troubleshooting/2026-08-29-weekend-guards.md` |
 | b19 重构丢失 morning_dim 维度下发（权重冻结）→ 恢复+tail_dim 同路径 | `troubleshooting/2026-08-29-morning-dim-dispatch-lost.md` |
 | 赚钱效应闸门永远"当日数据未产生"（K线盘后落库时序错配）→ 分层判定修复 | `troubleshooting/2026-08-31-money-gate-pending.md` |
+| **uv sync 削毁生产 venv（Claude 环境事故，DSH 原地手术修复；铁律：生产服务运行中禁止动 .venv）** | `troubleshooting/2026-08-31-uv-sync-venv-damage.md` |
+| canvas 颜色 CSS 变量不适用（KlineChart 用 token hex 映射） | `troubleshooting/2026-08-31-design-a-canvas-svg-color.md` |
 
 ### 进化依据
 
@@ -88,6 +91,8 @@
 | **推送/微信**（双通道/SYSTEM路径/复盘缓存） | troubleshooting/weixin-system-path、troubleshooting/review-cache-push、troubleshooting/review-datasource |
 | **复盘**（报告/数据源/手机推送/缓存） | troubleshooting/review-datasource、troubleshooting/review-cache-push、decisions/three-feature-positioning |
 | **算法/流程**（排期/定时/延时） | schedule、decisions/memory-design |
+| **环境事故/venv**（uv sync 削包/锁文件/原地修复） | troubleshooting/uv-sync-venv-damage、troubleshooting/plugin-install |
+| **协同/记录纪律**（落库闭环/双同步/验收 ✅ 标记） | decisions/obsidian-collab-discipline、skill obsidian-collab |
 | **工具/依赖选型**（插件调研/不引入记录） | decisions/plugin-research、decisions/mem0-evaluation |
 
 > 原始完整记录见 `G:\workagent1\stock-tool\briefs\b17_morning_evol_rebuild.md`（B17 变更记录），本目录为其要点归档。
