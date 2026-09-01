@@ -1247,7 +1247,7 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "E1",
         "title": "进化理想·阶段0 基建（回放引擎+验证框架+三线达标线）",
-        "detail": "Claude 任务12：Phase4 历史回放实现（降门槛+分账记账）+ 回测框架v1（样本外切分）+ 补充①Tushare限频改2000档；DSH：三线达标线写死+评估口径；豆包：三线仪表盘设计稿（✅已交付）；老大：Tushare 充值200元（✅已完成 9-01）。财务因子接线=任务13（9-08）。见 decisions/2026-09-01-evolution-ideal-plan.md",
+        "detail": "Claude 任务12 ✅ 9-01 已交付验收（commit 4a8ab02，382/382）；DSH：三线达标线写死（进行中，9-07 前）；豆包：三线仪表盘设计稿 ✅；WorkBuddy：里程碑清单 ✅；老大：Tushare 充值 ✅。剩余：财务因子接线=任务13（9-08）。见 decisions/2026-09-01-evolution-ideal-plan.md",
         "due_date": "2026-09-07",
         "remind_time": "09:15",
         "status": "pending",
