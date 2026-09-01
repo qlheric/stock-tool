@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Tushare Pro 备用数据源适配器（2026-08-29 D9 扩展）。
 
-免费档（120 积分）实测可用：trade_cal / stock_basic / daily / daily_basic。
 用途：交易日历兜底源、股票列表交叉校验（新股捕捉）、估值指标交叉补强
 （daily_basic 一次调用拿全市场 PE/PB/市值/换手）。
 
 积分档位（官方：一年有效、不消耗不扣减）：
 - 120 分免费：非复权日线、daily_basic、trade_cal、stock_basic（实测全可用）
-- 2000 分（200 元/年）：常规接口（fina_indicator/income 等财务因子）
-升级后同一 token 自动解锁财务接口。未配置 token 时调用方应降级到 AkShare 主源。
+- 2000 分（200 元/年，2026-09-01 已充值）：额外解锁财务接口（fina_indicator/income/balancesheet 等），
+  限频放宽至约 200 次/分钟、每接口日总量约 10 万次（免费档为 1 次/小时）。
+未配置 token 时调用方应降级到 AkShare 主源。
 """
 from app.collectors.base import BaseAdapter, retry
 from app.core.config import settings
@@ -31,10 +31,10 @@ def _denorm_date(d: str) -> str:
 class TushareAdapter(BaseAdapter):
     name = "tushare"
 
-    def __init__(self, rate_limit_interval: float = 61.0):
-        # 免费档实测限频极紧（trade_cal 约 1 次/分钟），且本项目为每日批量调用
-        # （日历兜底/股票列表校验/估值补强，一天 2-4 次）→ 全局 61s 保守节流；
-        # 升级 2000 分档（200 次/分钟）后可放宽（由调用方决定）。
+    def __init__(self, rate_limit_interval: float = 0.5):
+        # 2000 积分档（2026-09-01 充值）：约 200 次/分钟（1 次/0.3s 顶格）、每接口日总量约 10 万次。
+        # 取 0.5s/次（≈120 次/分钟）留约 40% 余量，防批量调用突发限频；
+        # 失败重试由 @retry(max_tries=3) 指数退避兜底，无需在此额外处理。
         super().__init__(rate_limit_interval=rate_limit_interval)
         self._pro = None
         self._available = bool((settings.tushare_token or "").strip())

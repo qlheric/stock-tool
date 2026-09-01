@@ -37,6 +37,7 @@ from app.models.watch_pick import WatchPick
 from app.models.real_position import RealPosition, RealTrade
 from app.models.evolution import EvolutionSkill, StrategyEvolution
 from app.models.master_strategy import EvolutionRound, MasterStrategy, StrategySkillWeight
+from app.models.replay import StrategyEvolutionReplay
 from app.models.concept import ConceptBoard, ConceptMember
 
 __all__ = [
@@ -99,6 +100,7 @@ __all__ = [
     "MasterStrategy",
     "StrategySkillWeight",
     "EvolutionRound",
+    "StrategyEvolutionReplay",
     "ConceptBoard",
     "ConceptMember",
 ]
