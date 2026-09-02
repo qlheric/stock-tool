@@ -84,6 +84,54 @@ def get_field_value(record, field: str):
     return getattr(record, field)
 
 
+# 三线达标线（进化理想 Q1，2026-09-01 老大拍板定稿；阈值采纳豆包建议）：
+# 每条线同时满足 ①胜率达标 ②盈亏比 > 1.5 ③E(R) > 0；三线全过 = 整体达标。
+# ⚠️ 分线取值，严禁混用（9-01 DSH 曾误用短线 50% 判波段 47%——豆包按 45% 纠正）。
+LINE_TARGETS = {
+    "short": {"win_rate_target": 0.50, "payoff_target": 1.5},
+    "mid":   {"win_rate_target": 0.45, "payoff_target": 1.5},
+    "long":  {"win_rate_target": 0.40, "payoff_target": 1.5},
+}
+ER_TARGET = 0.0  # E(R) > 0 为正期望
+
+
+def line_target(line: str) -> dict:
+    """线的达标常量（未知线回退波段口径）。"""
+    return LINE_TARGETS.get(line, LINE_TARGETS["mid"])
+
+
+def evaluate_line(line: str, win_rate: float | None, payoff: float | None,
+                  avg_ret: float | None) -> dict:
+    """按三线达标口径评估一项：胜率/盈亏比/E(R) 三项是否达标。
+
+    win_rate/payoff 可传小数（0~1）或百分数（>1 视为百分数）；avg_ret 传百分数
+    （>0 即 E(R)>0）。None 值按未达标处理（宁缺毋滥）。
+    """
+    t = line_target(line)
+
+    def _frac(v: float | None) -> float | None:
+        # 仅胜率用：>1 视为百分数（58 → 0.58）
+        return (v / 100.0) if (v is not None and v > 1.0) else v
+
+    wr = _frac(win_rate)
+    pf = payoff  # 盈亏比是比值口径（1.31 = 赚1.31亏1），不做百分数换算
+    win_rate_ok = wr is not None and wr >= t["win_rate_target"]
+    payoff_ok = pf is not None and pf > t["payoff_target"]
+    er_ok = avg_ret is not None and avg_ret > ER_TARGET
+    passed = int(win_rate_ok) + int(payoff_ok) + int(er_ok)
+    return {
+        "line": line,
+        "win_rate_target": round(t["win_rate_target"] * 100, 1),
+        "payoff_target": t["payoff_target"],
+        "er_target": ER_TARGET,
+        "win_rate_ok": win_rate_ok,
+        "payoff_ok": payoff_ok,
+        "er_ok": er_ok,
+        "passed": passed,
+        "all_passed": passed == 3,
+    }
+
+
 def trading_styles_with_weights() -> list[dict]:
     """炒股类型 → 策略组合 + 各自权重（供前端/复盘展示，联动进化权重）。"""
     from app.services.market_environment_service import get_market_environment

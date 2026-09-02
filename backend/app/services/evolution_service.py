@@ -727,3 +727,73 @@ def get_evolution_dashboard() -> dict:
         }
     finally:
         db.close()
+
+
+def line_progress(db=None, min_samples: int = 20) -> list[dict]:
+    """进化理想·三线达标进度（Q1，2026-09-01 老大拍板定稿）。
+
+    短线/波段/长线各自的 胜率/盈亏比/E(R) 当前值与达标判定，
+    达标线 = trading_style.LINE_TARGETS（分线取值：50/45/40 + 盈亏比>1.5 + E(R)>0）。
+
+    口径：每条线按 TRADING_STYLES 策略集合汇总 strategy_evolution 已回填记录；
+    各策略按自身周期窗口（eval_window.eval_field）取表现字段；
+    胜率 = 字段 >0 占比；盈亏比 = 平均盈利/平均亏损；E(R) ≈ 字段均值。
+    样本 < min_samples → insufficient（数据不足态，对齐豆包原型口径）。
+    """
+    from app.models.evolution import StrategyEvolution
+    from app.services.trading_style import (
+        TRADING_STYLES,
+        eval_window,
+        get_field_value,
+        evaluate_line,
+    )
+
+    own = db is None
+    if own:
+        db = SessionLocal()
+    try:
+        out: list[dict] = []
+        for line, meta in TRADING_STYLES.items():
+            vals: list[float] = []
+            for st in meta["strategies"]:
+                field = eval_window(st)["eval_field"]
+                rows = (
+                    db.query(StrategyEvolution)
+                    .filter(StrategyEvolution.strategy_type == st)
+                    .all()
+                )
+                for r in rows:
+                    v = get_field_value(r, field)
+                    if v is not None:
+                        vals.append(float(v))
+            n = len(vals)
+            targets = evaluate_line(line, None, None, None)
+            if n < min_samples:
+                out.append({
+                    "line": line, "label": meta["label"], "n": n,
+                    "insufficient": True,
+                    "win_rate": None, "payoff": None, "avg_ret": None,
+                    "passed": 0, "all_passed": False, "targets": targets,
+                })
+                continue
+            wins = [v for v in vals if v > 0]
+            losses = [abs(v) for v in vals if v <= 0]
+            win_rate = len(wins) / n
+            avg_win = sum(wins) / len(wins) if wins else 0.0
+            avg_loss = sum(losses) / len(losses) if losses else 0.0
+            payoff = (avg_win / avg_loss) if avg_loss > 0 else None
+            avg_ret = sum(vals) / n
+            ev = evaluate_line(line, win_rate * 100, payoff, avg_ret)
+            out.append({
+                "line": line, "label": meta["label"], "n": n,
+                "insufficient": False,
+                "win_rate": round(win_rate * 100, 1),
+                "payoff": round(payoff, 2) if payoff is not None else None,
+                "avg_ret": round(avg_ret, 2),
+                "passed": ev["passed"], "all_passed": ev["all_passed"],
+                "targets": ev,
+            })
+        return out
+    finally:
+        if own:
+            db.close()

@@ -16,6 +16,17 @@ def dashboard():
         return {"code": 502, "msg": f"进化数据获取失败: {exc}", "data": None}
 
 
+@router.get("/line-progress")
+def line_progress():
+    """进化理想·三线达标进度（Q1：短线/波段/长线 胜率+盈亏比+E(R) 达标判定）。"""
+    from app.services.evolution_service import line_progress as _line_progress
+
+    try:
+        return {"code": 0, "msg": "ok", "data": _line_progress()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"三线达标进度获取失败: {exc}", "data": None}
+
+
 @router.post("/run")
 def run():
     """手动触发一次进化全流程（记录当日 → 回填 → 提炼）。"""
