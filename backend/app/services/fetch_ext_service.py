@@ -219,7 +219,7 @@ def update_market(days: int = 30) -> int:
                 .order_by(MarketDaily.trade_date.desc())
                 .first()
             )
-            if prev and rec.get("close"):
+            if prev and prev[0] is not None and rec.get("close"):
                 rec["pct_chg"] = round((rec["close"] / prev[0] - 1) * 100, 4)
         total += upsert_market_daily(db, records)
         logger.info("外汇快照入库 %d 条", len(records))

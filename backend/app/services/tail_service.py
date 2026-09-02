@@ -28,6 +28,12 @@ logger = get_logger("tail", "calc")
 DEFAULT_THRESHOLD = 70.0
 MAX_RESULTS = 10
 
+# 数据源健康预检（9-01 尾盘宝空手事故）：全市场快照正常约 5000+ 只，
+# 探活返回低于此阈值视为腾讯+新浪双源故障，延迟重试后再进初选。
+SPOT_MIN_COUNT = 1000       # 探活健康阈值（只）
+SPOT_PROBE_RETRY = 3        # 探活失败重试次数
+SPOT_PROBE_INTERVAL = 60    # 每次重试间隔（秒）
+
 # 快照硬过滤：成交额下限（元）、涨停/跌停剔除
 # 注意：腾讯快照 turnover/zljlr 单位为「万元」，统一转元比较
 AMOUNT_UNIT = 1e4  # 万元 -> 元
@@ -81,6 +87,58 @@ def _fetch_spot() -> list[dict]:
     from app.collectors.spot_adapter import fetch_spot
 
     return fetch_spot(require_fund=True)
+
+
+def _probe_spot() -> list[dict]:
+    """数据源健康预检：探活实时快照源，失败延迟重试（60s×3）。
+
+    全市场快照正常约 5000+ 只；返回空或异常少（< SPOT_MIN_COUNT）说明腾讯+新浪
+    双源故障（网络抖动），延迟 SPOT_PROBE_INTERVAL 秒重试 SPOT_PROBE_RETRY 次。
+    仍失败返回空列表，调用方据此判定"数据源故障"而非"市场无票"。
+    """
+    import time
+
+    spot = _fetch_spot()
+    if len(spot) >= SPOT_MIN_COUNT:
+        return spot
+    for attempt in range(1, SPOT_PROBE_RETRY + 1):
+        logger.warning(
+            "尾盘宝：快照源探活异常（仅 %d 只，基准 %d），第 %d/%d 次 %ds 后重试",
+            len(spot), SPOT_MIN_COUNT, attempt, SPOT_PROBE_RETRY, SPOT_PROBE_INTERVAL,
+        )
+        time.sleep(SPOT_PROBE_INTERVAL)
+        spot = _fetch_spot()
+        if len(spot) >= SPOT_MIN_COUNT:
+            break
+    return spot
+
+
+# 尾盘宝数据源故障告警去重标记（ponytail: 用进程内变量不用文件——告警目的只是
+# "当天让人知道"，进程重启后重推一次无害且更简单；若未来要多进程/跨重启去重，
+# 再换 DATA_DIR 下的标记文件或 DB 字段）
+_tail_source_alerted_date: str | None = None
+
+
+def _notify_tail_source_down() -> None:
+    """尾盘宝数据源故障告警（复用 jobs._notify_agent 多渠道推送）。
+
+    幂等：同一天只告警一次——数据源故障期间 run_tail_screen 会被前端刷新/接口
+    重试反复调用，若不拦截会刷屏（PushPlus 有 6h 去重但 Bot 通道无）。
+    """
+    global _tail_source_alerted_date
+    today = dt.date.today().isoformat()
+    if _tail_source_alerted_date == today:
+        return
+    _tail_source_alerted_date = today
+
+    from app.collectors.jobs import _notify_agent
+
+    _notify_agent(
+        "⚠ 尾盘宝数据源故障",
+        f"今天({today}) 尾盘宝实时快照源探活失败（腾讯+新浪双源），"
+        "已延迟重试仍无法获取全市场快照。本次不锁定结果（避免把数据源故障当成市场结论），"
+        "网络恢复后可重新生成。请留意数据源状态。",
+    )
 
 
 def _snapshot_score(s: dict) -> TailCandidate | None:
@@ -503,8 +561,26 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
     from app.services.refine_service import resolve_ts_code
     from app.services.signal_service import get_signal
 
-    spot = _fetch_spot()
+    spot = _probe_spot()
     logger.info("盘尾宝综合选股：采集 %d 只快照", len(spot))
+
+    if not spot:
+        # 重试后仍空 = 数据源故障（非"市场无票"）：推告警且不落盘锁定，
+        # 让网络恢复后当天仍可重新生成（区别于宁缺毋滥的"市场空手"结论）。
+        _notify_tail_source_down()
+        return {
+            "date": today,
+            "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "is_trade_day": True,
+            "status": "data_source_error",
+            "horizon": {"key": "short_mid", "label": "短线/波段", "advice": "尾盘综合选股适配短线/波段（3-15日）：次日有资金确认可短线，趋势保持可升级波段持有，破止损离场。"},
+            "scanned": 0,
+            "candidates": 0,
+            "threshold": threshold,
+            "results": [],
+            "stats": None,
+            "emotion": None,
+        }
 
     # 0. 次新股过滤（上市初期无涨跌停限制，波动异常不可靠）
     from app.utils.listing import new_stock_symbols
