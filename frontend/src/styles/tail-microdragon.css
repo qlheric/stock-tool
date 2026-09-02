@@ -28,6 +28,43 @@
   padding: 0 6px;
 }
 
+/* 盘尾宝数据源故障态（status=data_source_error）：柔和警示，勿用红（避免与涨/危险混淆） */
+.tail-error-box {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: rgba(232,168,77,0.05);
+  border: 1px solid rgba(232,168,77,0.3);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.tail-error-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+.tail-error-main { flex: 1; min-width: 0; }
+.tail-error-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--warning);
+  margin-bottom: 6px;
+}
+.tail-error-desc {
+  font-size: 13px;
+  color: var(--fg-soft);
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.tail-error-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.tail-error-list b { color: var(--fg-soft); }
+.tail-error-box .mini-btn { flex-shrink: 0; align-self: flex-start; }
+
 /* ---------- 微龙战法：醒目动态图标 + 卡片 ---------- */
 .dragon-nav-btn {
   background: linear-gradient(135deg, rgba(201,169,98,0.22), rgba(232,201,106,0.1));

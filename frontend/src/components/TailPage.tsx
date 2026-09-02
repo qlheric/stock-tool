@@ -195,6 +195,35 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
     )
   }
 
+  // 数据源故障态（status=data_source_error）：区别于"市场空手"，故障时不渲染
+  // 扫描概览+结果列表，也不借用"宁可空仓"文案——这是临时故障，不是真实选股结论。
+  if (active && active.status === 'data_source_error') {
+    return (
+      <div className="page">
+        {renderHeader}
+        {renderHistoryBar}
+        <div className="panel panel-spaced tail-source-error">
+          <h3 className="panel-title">今日综合选股 · {active.date}</h3>
+          <div className="tail-error-box">
+            <div className="tail-error-icon">📡</div>
+            <div className="tail-error-main">
+              <div className="tail-error-title">行情数据源暂时故障</div>
+              <div className="tail-error-desc">
+                今日 14:30 未能拉到全市场行情快照，盘尾宝暂未生成选股结果——这不是"今天没有好票"，而是数据源暂时没有接通。
+              </div>
+              <ul className="tail-error-list">
+                <li>今日结果<b>不锁定</b>：网络恢复后，当日会自动重新生成并推送</li>
+                <li>可点击下方"重试"重新拉取，或稍后刷新页面</li>
+                <li>若持续故障，系统已自动告警，请留意推送通知</li>
+              </ul>
+            </div>
+            <button className="mini-btn" onClick={() => loadToday()}>↻ 重试</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="page">
       {renderHeader}
