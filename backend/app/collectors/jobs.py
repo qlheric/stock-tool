@@ -1292,6 +1292,14 @@ _DUE_ITEMS: list[dict] = [
         "remind_time": "09:15",
         "status": "pending",
     },
+    {
+        "id": "E7",
+        "title": "退潮日尾盘宝收紧（统一情绪强度计）",
+        "detail": "9-03 复盘老大拍板：情绪强度计 0-100（五阶段+1进2晋级率+NH-NL+跌停家数合成）；尾盘宝三档收紧 40/25/15；早盘宝接入同一强度计。Claude 任务17。见 03-Knowledge/How-To/vibe情绪周期进阶指标.md",
+        "due_date": "2026-09-14",
+        "remind_time": "09:15",
+        "status": "pending",
+    },
 ]
 
 
