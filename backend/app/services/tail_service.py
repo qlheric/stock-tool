@@ -506,6 +506,29 @@ def _save_locked_result(today: str, result: dict) -> None:
         logger.warning("盘尾宝锁定结果落盘失败: %s", exc)
 
 
+def _apply_tail_tighten(fused_list: list[dict], limit: int, intensity_info: dict | None) -> tuple[list[dict], dict | None]:
+    """尾盘宝情绪强度三档收紧（任务17，2026-09-03 老大拍板）。
+
+    强度不可得（None）→ 放行（情绪故障不阻断选股）。返回 (results, tighten 或 None)。
+    ≥40 正常照常；<40 软收紧限 ≤5；<25 中收紧砍半(≤3)+门槛提 75；<15 硬收紧不选股。
+    """
+    from app.services.emotion_service import INTENSITY_HARD, INTENSITY_MID, INTENSITY_SOFT
+
+    if not intensity_info:
+        return fused_list[: min(limit, MAX_RESULTS)], None
+    iv = intensity_info["intensity"]
+    if iv >= INTENSITY_SOFT:
+        return fused_list[: min(limit, MAX_RESULTS)], None
+    if iv >= INTENSITY_MID:
+        res = fused_list[: min(5, limit, MAX_RESULTS)]
+        return res, {"level": "soft", "intensity": iv, "reason": f"情绪强度偏弱（{iv}分），限数量 ≤5"}
+    if iv >= INTENSITY_HARD:
+        # 中收紧：砍半（≤3）+ 仅高评分（门槛 70→75，基于加权后 composite_score）
+        res = [r for r in fused_list if (r.get("composite_score") or 0) >= 75][: min(3, limit, MAX_RESULTS)]
+        return res, {"level": "mid", "intensity": iv, "reason": f"情绪退潮确认（{iv}分），砍半+仅高评分"}
+    return [], {"level": "hard", "intensity": iv, "reason": f"情绪冰点（{iv}分），不选股（同早盘宝）"}
+
+
 def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHOLD) -> dict:
     """运行盘尾宝综合选股：快照初选 → 六维融合 → 门槛过滤 → 落库。
 
@@ -657,7 +680,17 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
     except Exception as exc:  # noqa: BLE001
         logger.warning("盘尾宝进化权重失败: %s", exc)
 
-    results = fused_list[: min(limit, MAX_RESULTS)]
+    # 3c. 情绪强度计三档收紧（任务17，2026-09-03）：退潮日按盘中实时强度分档收紧
+    intensity_info = None
+    try:
+        from app.services.emotion_service import calc_emotion_intensity
+
+        intensity_info = calc_emotion_intensity(live=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("情绪强度计计算失败（放行）: %s", exc)
+    results, tighten = _apply_tail_tighten(fused_list, limit, intensity_info)
+    if tighten and tighten["level"] == "hard":
+        logger.info("盘尾宝：情绪强度 %s 冰点，硬收紧不选股（宁缺毋滥）", tighten["intensity"])
 
     # 4. 落库记录（供后续胜率统计）
     _record_picks(results)
@@ -725,7 +758,12 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
         "emotion": emotion,
         "gate": gate,
         "position": position,
+        "emotion_intensity": intensity_info,
+        "tighten": tighten,
     }
+    # 硬收紧：标记为情绪拦截态（对齐早盘宝 emotion_blocked）
+    if tighten and tighten["level"] == "hard":
+        result["status"] = "emotion_blocked"
     # 当天锁定：首次生成即落盘，当天后续调用返回同一结果（不随数据更新重新选股）
     _save_locked_result(result["date"], result)
     logger.info("盘尾宝：%s 生成 %d 只并锁定尾盘结果", result["date"], len(results))

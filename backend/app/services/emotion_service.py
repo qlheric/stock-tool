@@ -498,3 +498,198 @@ def save_emotion(result: dict) -> None:
         logger.warning("情绪落库失败: %s", exc)
     finally:
         db.close()
+
+
+# ===================== 情绪强度计（任务17，2026-09-03 老大拍板） =====================
+# 背景：9-03 退潮日（emotion_score=32）早盘宝拦截 0 只、尾盘宝照常出 10 只，闸门不对称。
+# 根因：尾盘宝 14:30 只能用昨日收盘情绪（calc_emotion 基于 K 线、当日未落库），
+#       缺「当日盘中退潮强度」判断源。强度计补这个缺口：盘中可算、专门服务退潮收紧。
+# 与 emotion_score 并存：后者继续服务情绪面板五阶段展示，本值专门服务收紧决策。
+
+# 三档收紧阈值（DSH 定 40/25/15，回放校准后 ±5 微调；断点写常量便于一键改）
+INTENSITY_SOFT = 40.0   # <40 软收紧（早盘宝在此拦截，对齐现有退潮/冰点语义）
+INTENSITY_MID = 25.0    # <25 中收紧（退潮确认：砍半 + 仅高评分）
+INTENSITY_HARD = 15.0   # <15 硬收紧（恐慌冰点：同早盘宝 emotion_blocked）
+
+# 四信号权重（多信号加权合成 0-100，信号缺失时按可得信号重加权）
+_INTENSITY_WEIGHTS = {
+    "emotion": 0.40,     # A 五阶段情绪分（昨日收盘基准，稳定）
+    "promo_1to2": 0.20,  # B 1进2 晋级率（退潮最敏感档，盘中可算）
+    "breadth": 0.15,     # C 涨跌家数比
+    "big_face": 0.25,    # D 跌停家数/大面（亏钱效应主角）
+}
+# ponytail: 信号 C 用「涨跌家数比」替代 DSH 原文「NH-NL 净新高占比」——后者需全市场
+# 60 日新高/新低统计（stock-tool 无现成数据），DSH 已批选项 A；NH-NL 独立立项后替换
+# 本信号并保持权重 0.15，届时再加第五信号（权重整体重标定）。
+
+
+def _map_promo_1to2(rate: float | None) -> float | None:
+    """1进2 晋级率(%) → 0-100 强度分（分段映射，对齐现有晋级率分数段）。"""
+    if rate is None:
+        return None
+    if rate >= 40:
+        return 100.0
+    if rate >= 30:
+        return 80.0
+    if rate >= 20:
+        return 60.0
+    if rate >= 15:
+        return 40.0
+    if rate >= 10:
+        return 25.0
+    return 10.0
+
+
+def _map_breadth(up: int | None, down: int | None) -> float | None:
+    """涨跌家数比 → 0-100 强度分（信号 C，NH-NL 替代）。up+down<=0 视为数据缺失。"""
+    if up is None or down is None or (up + down) <= 0:
+        return None
+    ratio = up / (up + down)
+    if ratio >= 0.7:
+        return 100.0
+    if ratio >= 0.6:
+        return 80.0
+    if ratio >= 0.5:
+        return 60.0
+    if ratio >= 0.4:
+        return 40.0
+    if ratio >= 0.3:
+        return 20.0
+    return 0.0
+
+
+def _map_big_face(limit_down: int | None) -> float | None:
+    """跌停家数 → 0-100 强度分（越少越高分，对齐现有跌停惩罚段）。"""
+    if limit_down is None:
+        return None
+    if limit_down <= 5:
+        return 100.0
+    if limit_down <= 10:
+        return 80.0
+    if limit_down <= 20:
+        return 60.0
+    if limit_down <= 50:
+        return 30.0
+    if limit_down <= 100:
+        return 10.0
+    return 0.0
+
+
+def _compose_intensity(signals: dict) -> dict | None:
+    """按权重合成 0-100；信号缺失时按可得信号重加权并标 degraded。全缺返回 None。"""
+    total_w = 0.0
+    weighted = 0.0
+    available = []
+    for key, w in _INTENSITY_WEIGHTS.items():
+        v = signals.get(key)
+        if v is not None:
+            weighted += v * w
+            total_w += w
+            available.append(key)
+    if total_w <= 0:
+        return None
+    return {
+        "intensity": round(max(0.0, min(100.0, weighted / total_w)), 1),
+        "available_signals": available,
+        "degraded": len(available) < len(_INTENSITY_WEIGHTS),
+    }
+
+
+def _live_promotion_1to2() -> float | None:
+    """盘中实时 1进2 晋级率(%)：拉当日东财涨停池 ∩ 昨日已落库 1 板 / 昨日 1 板。
+
+    失败/空池返回 None（不伪装成 0）——强度计降级重加权兜底。
+    """
+    try:
+        from app.collectors.zt_adapter import ZtAdapter
+
+        today_compact = dt.date.today().strftime("%Y%m%d")
+        zt_rows = ZtAdapter().get_zt_pool(today_compact)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("盘中拉东财涨停池失败（信号B不可用）: %s", exc)
+        return None
+    today_codes = {str(r.get("symbol") or "") for r in zt_rows if r.get("symbol")}
+    if not today_codes:
+        return None  # 当日池为空（未开盘/数据未出），不伪装成 0
+
+    from app.models.zt_pool import ZtPool
+
+    db = SessionLocal()
+    try:
+        prev_date = db.execute(
+            select(ZtPool.trade_date)
+            .where(ZtPool.trade_date < dt.date.today().isoformat())
+            .order_by(ZtPool.trade_date.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if not prev_date:
+            return None
+        yday_1board = {
+            r.symbol for r in db.execute(
+                select(ZtPool).where(ZtPool.trade_date == prev_date, ZtPool.limit_days == 1)
+            ).scalars().all()
+        }
+    finally:
+        db.close()
+
+    if not yday_1board:
+        return None
+    promoted = len(today_codes & yday_1board)
+    return round(promoted / len(yday_1board) * 100, 1)
+
+
+def calc_emotion_intensity(trade_date: str | None = None, live: bool = False) -> dict | None:
+    """情绪强度计（0-100）：四信号加权合成，服务退潮收紧决策。
+
+    信号 A 五阶段情绪分（calc_emotion 的昨日收盘基准）
+    信号 B 1进2 晋级率（live=True 盘中拉东财池；否则用已落库 ZtPool 分层晋级率）
+    信号 C 涨跌家数比（乐咕实时；NH-NL 替代，见 _INTENSITY_WEIGHTS 注释）
+    信号 D 跌停家数（乐咕实时）
+
+    失败语义（对齐 vibe「取数失败绝不伪装 0」）：信号缺失 → 按可得信号重加权并标
+    degraded；全部不可得（情绪引擎挂）→ 返回 None，调用方放行（情绪故障不阻断选股）。
+
+    返回 dict（含透传字段供闸门/前端用）或 None。
+    """
+    emo = calc_emotion(trade_date)
+    if "error" in emo:
+        logger.warning("强度计：情绪引擎不可用，放行")
+        return None
+
+    # 信号 A：五阶段情绪分（昨日收盘基准）
+    a = emo.get("emotion_score")
+
+    # 信号 C/D：涨跌家数比 / 跌停家数（乐咕实时；up+down<=0 视为乐咕失败，两信号一并不可用）
+    up = emo.get("up_count")
+    down = emo.get("down_count")
+    breadth_ok = (up or 0) + (down or 0) > 0
+    c = _map_breadth(up, down)
+    d = _map_big_face(emo.get("limit_down_count")) if breadth_ok else None
+
+    # 信号 B：1进2 晋级率
+    if live:
+        rate_1to2 = _live_promotion_1to2()
+    else:
+        tier = emo.get("official_tier_promotion") or {}
+        rate_1to2 = tier.get(2, {}).get("rate") if isinstance(tier, dict) else None
+    b = _map_promo_1to2(rate_1to2)
+
+    composed = _compose_intensity({"emotion": a, "promo_1to2": b, "breadth": c, "big_face": d})
+    if composed is None:
+        return None
+
+    return {
+        **composed,
+        "trade_date": emo.get("trade_date"),
+        "live": live,
+        # 透传字段（闸门/前端展示用，与 calc_emotion 同源）
+        "emotion_score": a,
+        "emotion_phase": emo.get("emotion_phase"),
+        "limit_up_count": emo.get("limit_up_count"),
+        "limit_down_count": emo.get("limit_down_count"),
+        "prev_limit_up_avg_pct": emo.get("prev_limit_up_avg_pct"),
+        # 信号原始值（调试/回放校准用）
+        "promo_1to2": rate_1to2,
+        "up_count": up,
+        "down_count": down,
+    }

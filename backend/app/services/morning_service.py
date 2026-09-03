@@ -91,20 +91,23 @@ def _save_locked_result(today: str, result: dict) -> None:
 
 
 def _emotion_gate(today: str) -> dict | None:
-    """情绪闸门（D8①，2026-08-30 投资理论落地）：冰点/退潮 → 返回拦截响应，正常 → None。
+    """情绪闸门（D8① + 任务17 统一强度计）：强度 < 40（退潮/冰点）→ 拦截，正常 → None。
 
     依据：游资共识"退潮期任何模式胜率<30%，唯一正确操作是空仓"（investment-theory-study 主题四，
     claude 交叉验证：冰点=亏钱效应极致出清、退潮=赚转亏向冰点回归）。对齐"少亏>选股"：
-    情绪差的日子不出手就是最大的止损。闸门取最近可用情绪数据（9:26 生成时=昨日收盘情绪）。
-    异常时放行（记日志），不因情绪服务故障阻断选股。
+    情绪差的日子不出手就是最大的止损。
+
+    任务17（2026-09-03）起判定改读统一情绪强度计（calc_emotion_intensity），替代原
+    phase ∈ (冰点,退潮) 单点判定；保持"退潮/冰点不选股"语义，早盘宝用昨日收盘数据
+    （9:26 时当日盘中池未形成，live=False）。异常时放行（记日志）。
     """
     try:
-        from app.services.emotion_service import calc_emotion
+        from app.services.emotion_service import INTENSITY_SOFT, calc_emotion_intensity
 
-        emo = calc_emotion()
-        phase = (emo or {}).get("emotion_phase") or ""
-        score = (emo or {}).get("emotion_score")
-        if phase in ("冰点", "退潮"):
+        intensity = calc_emotion_intensity(live=False)
+        if intensity is not None and intensity.get("intensity", 100.0) < INTENSITY_SOFT:
+            phase = intensity.get("emotion_phase") or ""
+            score = intensity.get("emotion_score")
             return {
                 "date": today,
                 "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -112,12 +115,13 @@ def _emotion_gate(today: str) -> dict | None:
                 "status": "emotion_blocked",
                 "emotion_phase": phase,
                 "emotion_score": score,
+                "emotion_intensity": intensity,
                 # 情绪明细透传（豆包建议 4，2026-08-31）：让"为什么不选"可自证，
                 # 前端拦截面板展示关键数字，与主页 EmotionPanel 同源同口径
-                "limit_up_count": (emo or {}).get("limit_up_count"),
-                "limit_down_count": (emo or {}).get("limit_down_count"),
-                "prev_limit_up_avg_pct": (emo or {}).get("prev_limit_up_avg_pct"),
-                "reason": f"市场情绪{phase}（{score}分），空仓即最大止损。退潮/冰点期任何模式胜率<30%，今日不选股。",
+                "limit_up_count": intensity.get("limit_up_count"),
+                "limit_down_count": intensity.get("limit_down_count"),
+                "prev_limit_up_avg_pct": intensity.get("prev_limit_up_avg_pct"),
+                "reason": f"市场情绪{phase}（强度{intensity.get('intensity')}分），空仓即最大止损。退潮/冰点期任何模式胜率<30%，今日不选股。",
                 "horizon": {"key": "short", "label": "短线", "advice": "情绪退潮/冰点期暂停竞价选股：空仓等待情绪修复（涨停家数回升、炸板率下降、昨日涨停溢价转正）。"},
                 "scanned": 0,
                 "qualified": 0,
