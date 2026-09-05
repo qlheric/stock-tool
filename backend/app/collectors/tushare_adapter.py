@@ -50,6 +50,12 @@ class TushareAdapter(BaseAdapter):
             if not self._available:
                 raise RuntimeError("Tushare 未配置 token")
             import tushare as ts
+            from tushare.pro import client as _ts_client
+
+            # HTTPS 加固：官方 SDK 的 __http_url 类变量默认明文 http（api.waditu.com/dataapi），
+            # token 随 POST 明文传输有嗅探风险。monkey-patch 为 https（实测端点可用）。
+            # ponytail: 依赖私有名 _DataApi__http_url，tushare 升级改端点/变量名时失效，需回验。
+            _ts_client.DataApi._DataApi__http_url = "https://api.waditu.com/dataapi"
 
             ts.set_token(settings.tushare_token)
             self._pro = ts.pro_api()

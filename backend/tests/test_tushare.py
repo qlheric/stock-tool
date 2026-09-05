@@ -25,3 +25,20 @@ def test_adapter_available():
     if ad is None:
         pytest.skip("未配置 tushare_token")
     assert ad.available is True
+
+
+def test_api_patches_https(monkeypatch):
+    """任务20：_api() 会把 tushare 端点 monkey-patch 为 https，防 token 明文嗅探。"""
+    import tushare as ts
+    from tushare.pro import client as _ts_client
+    from app.collectors.tushare_adapter import TushareAdapter
+
+    ad = TushareAdapter()
+    ad._available = True  # 绕过 token 检查（不读 .env）
+    # 不真调 set_token/pro_api（避免写 token 缓存 / 发请求），只验证 patch 生效
+    monkeypatch.setattr(ts, "set_token", lambda _token: None)
+    monkeypatch.setattr(ts, "pro_api", lambda *a, **k: None)
+
+    ad._api()
+
+    assert _ts_client.DataApi._DataApi__http_url == "https://api.waditu.com/dataapi"
