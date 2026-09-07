@@ -496,9 +496,17 @@ def _load_locked_result(today: str):
 
 
 def _save_locked_result(today: str, result: dict) -> None:
-    """落盘当日盘尾宝结果（锁定：尾盘选出的股票当天不变）。"""
+    """落盘当日盘尾宝结果（锁定：尾盘选出的股票当天不变）。
+
+    空结果不落锁（数据源正常但筛选后 0 只）：宁缺毋滥下"今天没票"是合理结论，
+    若落锁则 _load_locked_result 命中空手、当天后续无法重新生成（9-04 空手锁死事故）。
+    数据源故障态（data_source_error）在调用前已 return，不经过此函数。
+    """
     import json
 
+    if not result.get("results"):
+        logger.info("盘尾宝：%s 空结果设计行为，不落锁（当天可重新生成）", today)
+        return
     try:
         p = _tail_cache_path(today)
         p.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
@@ -766,7 +774,8 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
         result["status"] = "emotion_blocked"
     # 当天锁定：首次生成即落盘，当天后续调用返回同一结果（不随数据更新重新选股）
     _save_locked_result(result["date"], result)
-    logger.info("盘尾宝：%s 生成 %d 只并锁定尾盘结果", result["date"], len(results))
+    if results:
+        logger.info("盘尾宝：%s 生成 %d 只并锁定尾盘结果", result["date"], len(results))
     return result
 
 

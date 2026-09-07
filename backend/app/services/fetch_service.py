@@ -39,6 +39,28 @@ def _fetch_lock_path() -> Path:
     return LOG_DIR / "kline_fetch.lock"
 
 
+def _lock_owner_dead(lock: Path) -> bool:
+    """锁内 pid 进程是否已死（强杀后 finally 未执行、锁残留 4h 的根因）。
+
+    os.kill(pid, 0) 只探活不杀进程；Windows 上进程不存在抛 OSError(WinError 87)，
+    POSIX 抛 ProcessLookupError（OSError 子类），统一捕获 OSError 判定死亡。
+    读不出 pid（空锁/损坏）视为死锁，可清理。
+    ponytail: 探活有 pid 复用窗口——强杀后 pid 可能被系统复用给新进程导致误判存活，
+    极端情况下由 _FETCH_TTL(4h) 过期分支兜底清理。
+    """
+    try:
+        pid = int(lock.read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        return True
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return True
+    return False
+
+
 def kline_completeness(today: str) -> dict:
     """今日 K 线完整度：条数 + 基准（最近历史交易日条数）+ 是否需补拉。
 
@@ -79,6 +101,12 @@ def fetch_daily_kline_safe(incremental_days: int = 5) -> dict:
         fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         try:
+            # pid 探活优先：强杀进程后锁残留，pid 已死即可清理，无需等 TTL(4h) 过期
+            if _lock_owner_dead(lock):
+                logger.warning("K线补拉锁残留（锁内 pid 进程已死），清理后重试")
+                lock.unlink(missing_ok=True)
+                return fetch_daily_kline_safe(incremental_days)
+            # TTL 兜底：进程存活但卡死超过 TTL（长任务误判风险低，保留原语义）
             if time.time() - lock.stat().st_mtime > _FETCH_TTL:
                 lock.unlink(missing_ok=True)
                 return fetch_daily_kline_safe(incremental_days)
