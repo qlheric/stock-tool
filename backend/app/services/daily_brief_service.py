@@ -9,6 +9,11 @@ from app.core.database import SessionLocal
 
 logger = get_logger("daily_brief", "calc")
 
+
+def _today() -> str:
+    import datetime as _dt
+    return _dt.date.today().isoformat()
+
 # 情绪阶段 → 基准仓位 %
 PHASE_BASE = {"冰点": 0, "退潮": 20, "震荡": 35, "回暖": 50, "高潮": 65}
 # 环境 → 乘数
@@ -39,6 +44,7 @@ def get_daily_brief() -> dict:
         "trade_date": "",
         "data_date": "",      # 数据日期（最近交易日；非交易日时与 trade_date 相同但明确标注）
         "is_trade_day": True, # 今天是否交易日
+        "market_phase": "closed",  # 时段：pre_open 盘前 / trading 盘中 / after_close 已收盘 / closed 休市（9-07 修：盘前标注不随开盘消失）
         "environment": None,
         "emotion": None,
         "money_effect": None,
@@ -52,6 +58,20 @@ def get_daily_brief() -> dict:
         from app.utils.trade_calendar import is_trade_day
 
         brief["is_trade_day"] = is_trade_day()
+    except Exception:  # noqa: BLE001
+        pass
+    # 时段判定（9-07 修：前端"盘前"标注需随开盘切换；盘中用交易日历+时间，不依赖数据落库）
+    try:
+        import datetime as _dt
+
+        if brief["is_trade_day"]:
+            _now = _dt.datetime.now().time()
+            if _now < _dt.time(9, 15):
+                brief["market_phase"] = "pre_open"
+            elif _now < _dt.time(15, 0):
+                brief["market_phase"] = "trading"
+            else:
+                brief["market_phase"] = "after_close"
     except Exception:  # noqa: BLE001
         pass
     risks: list[str] = []
@@ -76,8 +96,13 @@ def get_daily_brief() -> dict:
                     "phase": row.emotion_phase, "prev_limit_up_avg_pct": row.prev_limit_up_avg_pct,
                     "stale": stale,  # 情绪数据是否滞后于最新交易日
                 }
-                brief["trade_date"] = row.trade_date
-                brief["data_date"] = row.trade_date  # 数据日期=最近交易日（非交易日沿用）
+                # 9-07 修：trade_date=今日结论归属（交易日恒为今天）；data_date=情绪数据实际日期（盘前/盘中=上一交易日收盘数据）
+                if brief["is_trade_day"]:
+                    brief["trade_date"] = str(_today())
+                    brief["data_date"] = row.trade_date
+                else:
+                    brief["trade_date"] = row.trade_date
+                    brief["data_date"] = row.trade_date  # 非交易日沿用
         finally:
             db.close()
     except Exception as exc:  # noqa: BLE001

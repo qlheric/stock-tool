@@ -706,7 +706,9 @@ function MarketOverview({
                   今日结论 · {brief.data_date || brief.trade_date}
                   {brief.data_date && overview?.trade_date && brief.data_date !== overview.trade_date && (
                     <span className="muted text-sm ml-2 fw-400">
-                      （盘前 · 数据截至 {brief.data_date}，开盘后更新）
+                      {brief.market_phase === 'pre_open' && `（盘前 · 数据截至 ${brief.data_date}，开盘后更新）`}
+                      {brief.market_phase === 'trading' && `（盘中 · 情绪数据截至 ${brief.data_date} 收盘）`}
+                      {brief.market_phase === 'after_close' && `（已收盘 · 情绪数据截至 ${brief.data_date}）`}
                     </span>
                   )}
                 </h3>

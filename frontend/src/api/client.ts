@@ -1764,6 +1764,7 @@ export interface DailyBrief {
   trade_date: string
   data_date?: string // 数据日期（最近交易日；非交易日沿用）
   is_trade_day?: boolean // 今天是否交易日
+  market_phase?: 'pre_open' | 'trading' | 'after_close' | 'closed' // 时段（9-07 修：盘前标注随开盘切换）
   environment: { env: string; close: number; ma20: number; reason: string; position_multiplier: number } | null
   emotion: { trade_date: string; score: number; phase: string; prev_limit_up_avg_pct: number | null } | null
   money_effect: { trend_3d: number | null; trend_5d: number | null; improving: boolean | null; label: string } | null
