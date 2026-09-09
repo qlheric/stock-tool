@@ -39,6 +39,7 @@ from app.models.evolution import EvolutionSkill, StrategyEvolution
 from app.models.master_strategy import EvolutionRound, MasterStrategy, StrategySkillWeight
 from app.models.replay import StrategyEvolutionReplay
 from app.models.concept import ConceptBoard, ConceptMember
+from app.models.financial_factor import FinancialFactor
 
 __all__ = [
     "StockBasic",
@@ -103,4 +104,5 @@ __all__ = [
     "StrategyEvolutionReplay",
     "ConceptBoard",
     "ConceptMember",
+    "FinancialFactor",
 ]
