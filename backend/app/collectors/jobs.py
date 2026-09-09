@@ -4,6 +4,8 @@
 任务内所有异常必须捕获，避免影响调度器其它任务。
 """
 import datetime as dt
+import re
+from pathlib import Path
 
 from app.core.logging import get_logger
 from app.services.fetch_service import (
@@ -1223,8 +1225,8 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "D1",
         "title": "两级进化架构 Phase 4 按板块回放参数进化（数据门槛）",
-        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30，每轮进化后自检（8-29 实测最大板块组仅5样本，宁缺毋滥维持pending）。见 briefs/b18_two_level_evolution.md",
-        "due_date": "2026-09-07",
+        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30，每轮进化后自检（9-09 实测最大板块组 18/30：电子信息、化学原料各 18；≥30 组数 0）。老大 9-09 拍板 A：due_date 顺延为检查点 9-22，期间停每日逾期提醒，破门槛由自动激活机制负责；9-22 仍未破则恢复提醒。见 briefs/b18_two_level_evolution.md",
+        "due_date": "2026-09-22",
         "remind_time": "09:15",
         "status": "pending",
     },
@@ -1247,10 +1249,10 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "E1",
         "title": "进化理想·阶段0 基建（回放引擎+验证框架+三线达标线）",
-        "detail": "Claude 任务12 ✅ 9-01 已交付验收（commit 4a8ab02，382/382）；DSH：三线达标线写死（进行中，9-07 前）；豆包：三线仪表盘设计稿 ✅；WorkBuddy：里程碑清单 ✅；老大：Tushare 充值 ✅。剩余：财务因子接线=任务13（9-08）。见 decisions/2026-09-01-evolution-ideal-plan.md",
+        "detail": "9-07 批次 315d5c4 部署上线（回放引擎 4a8ab02 / 回测框架 / 三线达标线 23c4d02 / Tushare 接线），DSH 9-07 验收通过。Claude 任务12 ✅（382/382）；豆包设计稿 ✅；WorkBuddy 里程碑清单 ✅；老大 Tushare 充值 ✅。财务因子接线=任务13（9-08 已派，独立立项）。见 decisions/2026-09-01-evolution-ideal-plan.md",
         "due_date": "2026-09-07",
         "remind_time": "09:15",
-        "status": "pending",
+        "status": "done",
     },
     {
         "id": "E2",
@@ -1303,6 +1305,76 @@ _DUE_ITEMS: list[dict] = [
 ]
 
 
+_SCHEDULE_MD_PATH = Path(r"G:\workagent1\stock-tool\knowledge\schedule.md")
+
+
+def _parse_schedule_status(cell: str) -> str:
+    """从 schedule.md 状态单元格提取 done / pending / unknown。
+
+    单元格是人类散文（如「Phase 0-3 + Phase 5 done；Phase 4 pending（数据门槛）」），
+    规则：含 pending → pending（部分完成按未完成计，与提醒语义一致）；
+    否则含 done/✅ → done；都没有 → unknown（交人工核对，不猜）。
+    """
+    text = cell.replace("*", "").strip().lower()
+    if "pending" in text:
+        return "pending"
+    if "done" in text or "✅" in cell:
+        return "done"
+    return "unknown"
+
+
+def _parse_schedule_delayed() -> dict:
+    """解析 schedule.md「延时工作」表 → {id: {status, due_date}}。"""
+    path = _SCHEDULE_MD_PATH
+    items: dict = {}
+    if not path.exists():
+        return items
+    in_section = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            in_section = "延时工作" in line
+            continue
+        if not in_section or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or not re.fullmatch(r"[A-Z]\d+", cells[0]):
+            continue
+        items[cells[0]] = {
+            "status": _parse_schedule_status(cells[2]),
+            "due_date": cells[3],
+        }
+    return items
+
+
+def check_due_items_sync() -> list:
+    """校验 _DUE_ITEMS（硬编码提醒清单）与 schedule.md（权威台账）是否一致。
+
+    背景（2026-09-09）：E1 已完成但两处台账未同步 → 每日假逾期提醒。
+    返回问题描述列表，空列表 = 一致。
+    """
+    issues: list = []
+    sched = _parse_schedule_delayed()
+    if not sched:
+        return [f"schedule.md 未解析到延时工作行（路径 {_SCHEDULE_MD_PATH}）"]
+    for it in _DUE_ITEMS:
+        sid = it["id"]
+        row = sched.get(sid)
+        if row is None:
+            issues.append(f"{sid} 在 schedule.md 缺失（_DUE_ITEMS 有）")
+            continue
+        if row["due_date"] != it["due_date"]:
+            issues.append(
+                f"{sid} due_date 不一致：_DUE_ITEMS={it['due_date']} / schedule.md={row['due_date']}"
+            )
+        if row["status"] == "unknown":
+            issues.append(f"{sid} schedule.md 状态无法判定（请写清 done 或 pending）")
+        elif row["status"] != it["status"]:
+            issues.append(
+                f"{sid} 状态脱节：_DUE_ITEMS={it['status']} / schedule.md={row['status']}"
+            )
+    return issues
+
+
 def job_due_reminder() -> None:
     """每日 09:15：核验延时工作清单，today 到期且 pending 的项目推送到微信提醒。
 
@@ -1322,7 +1394,11 @@ def job_due_reminder() -> None:
             it for it in _DUE_ITEMS
             if it["due_date"] and it["due_date"] < today and it["status"] == "pending"
         ]
-        if not due and not overdue:
+        # 台账同步校验（2026-09-09）：_DUE_ITEMS 与 schedule.md 脱节会致假逾期提醒
+        sync_issues = check_due_items_sync()
+        if sync_issues:
+            logger.warning("到期提醒-台账脱节 %d 项: %s", len(sync_issues), sync_issues)
+        if not due and not overdue and not sync_issues:
             logger.info("到期提醒：今日无到期项")
             return
         lines = []
@@ -1336,6 +1412,10 @@ def job_due_reminder() -> None:
             for it in overdue:
                 od = (dt.date.fromisoformat(today) - dt.date.fromisoformat(it["due_date"])).days
                 lines.append(f"• {it['id']} {it['title']}（逾期 {od} 天）")
+        if sync_issues:
+            lines.append("⚠️ 台账脱节（_DUE_ITEMS 硬编码清单 vs schedule.md 权威台账，请回写同步）：")
+            for s in sync_issues:
+                lines.append(f"• {s}")
         lines.append("\n到期请执行，完成后更新 knowledge/schedule.md 状态为 done。")
         _notify_agent("到期提醒", "\n".join(lines))
         logger.info("到期提醒推送 %d 项到期 + %d 项逾期: %s",

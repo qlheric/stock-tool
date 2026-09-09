@@ -27,8 +27,17 @@ def test_overdue_branch(monkeypatch):
     assert "测试逾期项" in pushed["content"]
 
 
-def test_done_items_not_reminded(monkeypatch):
-    """已 done 的项即使 due_date 过期也不提醒。"""
+def test_done_items_not_reminded(tmp_path, monkeypatch):
+    """已 done 的项即使 due_date 过期也不提醒（同时隔离台账同步校验）。"""
+    p = tmp_path / "schedule.md"
+    p.write_text(
+        "## 一、延时工作（有截止日，到期提醒）\n\n"
+        "| 项 | 内容 | 状态 | 到期日(due_date) | 提醒时间 | 备注 |\n"
+        "|---|---|---|---|---|---|\n"
+        "| D2  | 已完成项 | done | 2020-01-01 | 09:15 | n |\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(jobs, "_SCHEDULE_MD_PATH", p)
     monkeypatch.setattr(
         jobs, "_DUE_ITEMS",
         [
