@@ -167,6 +167,23 @@ class _Series:
 # 拉取 + 落库
 # ---------------------------------------------------------------------------
 
+def _latest_period(today: str = "") -> str:
+    """最近一个已结束的报告期（季度末，YYYYMMDD），用于 income 按 period 批量拉 comp_type。
+
+    季度末 = 03-31 / 06-30 / 09-30 / 12-31；today 为空取当天，回退到最近季度末。
+    """
+    from datetime import date, timedelta
+
+    if today:
+        d = date(int(today[:4]), int(today[4:6]), int(today[6:8]))
+    else:
+        d = date.today()
+    q_ends = {(3, 31), (6, 30), (9, 30), (12, 31)}
+    while (d.month, d.day) not in q_ends:
+        d -= timedelta(days=1)
+    return d.strftime("%Y%m%d")
+
+
 def _sample_pool(db, limit: int) -> list[str]:
     """样本池：最近交易日成交额前 N 只沪深活跃股（排除北交所 .BJ，其日 K 永久缺口）。"""
     latest = db.query(func.max(KlineDaily.trade_date)).scalar()
@@ -201,10 +218,11 @@ def upsert_financial_factor(db, rows: list[dict]) -> int:
 
 
 def fetch_financial_factors(limit: int = 300, start: str = "20230101", end: str = "") -> dict:
-    """拉取样本池财务因子并落库（fina_indicator 主源 + income 补 comp_type）。
+    """拉取样本池财务因子并落库（fina_indicator 主源 + income 批量补 comp_type）。
 
-    逐只股票拉取（fina_indicator 接口不支持按报告期拉全市场，实测 period 参数报错需 ts_code），
-    0.5s/次节流由 adapter._throttle 控制。未配置 token 返回 skipped。
+    fina_indicator 逐只股票拉取（该接口不支持按报告期拉全市场，实测 period 参数报错需 ts_code）；
+    comp_type 改为 income 按最近报告期 period 批量拉全市场（一次调用，替代逐股 income 翻倍调用，
+    省一半 tushare 配额）。0.5s/次节流由 adapter._throttle 控制。未配置 token 返回 skipped。
     """
     from app.collectors.tushare_adapter import get_adapter
 
@@ -217,19 +235,20 @@ def fetch_financial_factors(limit: int = 300, start: str = "20230101", end: str 
     ok = fail = rows = 0
     try:
         pool = _sample_pool(db, limit)
-        logger.info("财务因子拉取：样本池 %d 只（成交额前 %d）", len(pool), limit)
+        # comp_type 全市场批量拉一次（income 按 period），失败退化默认 1（与原逐股 income 失败同口径）
+        try:
+            comp_type_map = adapter.income_comp_type_map(_latest_period(end))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("income 批量拉 comp_type 失败，退化为默认 1: %s", exc)
+            comp_type_map = {}
+        logger.info(
+            "财务因子拉取：样本池 %d 只（成交额前 %d），comp_type 覆盖 %d 只",
+            len(pool), limit, len(comp_type_map),
+        )
         for ts_code in pool:
             try:
                 fina = adapter.fina_indicator(ts_code, start, end)
-                # comp_type 从 income 补齐（fina_indicator 无 comp_type，实测确认），取最新一条
-                comp_type = 1
-                income = adapter.income(ts_code, start, end)
-                if income and income[0].get("comp_type") is not None:
-                    try:
-                        comp_type = int(income[0]["comp_type"])
-                    except (TypeError, ValueError):
-                        comp_type = 1
-                factor_rows = build_factor_rows(fina, comp_type)
+                factor_rows = build_factor_rows(fina, comp_type_map.get(ts_code, 1))
                 if factor_rows:
                     rows += upsert_financial_factor(db, factor_rows)
                 ok += 1
@@ -280,9 +299,12 @@ def compute_factor_ic(
         factor_by_ts: dict[str, list[tuple[str, float]]] = {ts: [] for ts in ts_codes}
         for r in fin_rows:
             v = getattr(r, factor_name)
-            if v is None:
+            ann = (r.ann_date or "").strip()
+            # P1 空值兜底：空 ann_date 不参与截面。空串在排序里最前 → bisect_right
+            # 命中 k=0，会把该行判成「任何截面日都可见」的未来函数；故此处直接排除。
+            if v is None or not ann:
                 continue
-            factor_by_ts[r.ts_code].append((r.ann_date or "", float(v)))
+            factor_by_ts[r.ts_code].append((ann, float(v)))
         for ts in ts_codes:
             factor_by_ts[ts].sort(key=lambda p: p[0])
 
