@@ -38,6 +38,7 @@
 | **全员技能盘点与采用决策（E2E基建/平行审查/技能巡检规则；修复 Claude 技能过时信息）** | `decisions/2026-09-01-team-skills-audit.md` |
 | **豆包投研技能包学习闭环（13 包精读→12 概念+落地手册→P0/P1/P2 映射进化理想）** | `decisions/2026-09-01-doubao-skills-learning.md` |
 | **OMTM 阶段关键指标口径（每阶段唯一关键指标：样本量→三线进度→模拟胜率→实盘收益）** | `decisions/2026-09-03-omtm-kpi.md` |
+| **财务因子 IC 结果驱动的 E2 因子策略决策（5A：短线不配权/量价补位/显著性门槛制度化/毛利率反向观察）** | `decisions/2026-09-09-financial-factor-ic-gate.md` |
 
 ### 排障 / 踩坑
 
