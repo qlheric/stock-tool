@@ -8,7 +8,8 @@
 - 日K线备用: 腾讯 web.ifzq.gtimg.cn（qfqday，2026-08-27 实测可靠）
               -> [date, open, close, high, low, vol(手)]，无 amount
 
-多源容错：主源新浪失败/空 → 自动切腾讯备用源（_get_kline_daily_tx），
+多源容错：主源新浪失败/空 → 自动切腾讯备用源（_get_kline_daily_tx）；
+主源非空但滞后缺尾日（收盘后当日数据应到未到）→ expect_today=True 时用腾讯补尾日。
 根治断网时单源依赖导致 K 线缺失。腾讯 qfqday 前复权，amount 置 None。
 
 新浪返回字段换算约定：
@@ -155,10 +156,13 @@ class AkshareAdapter(BaseAdapter):
         start_date: str,
         end_date: str | None = None,
         adjust: str = "qfq",
+        expect_today: bool = False,
     ) -> list[dict]:
-        """单只股票日K线（前复权）。**多源容错**：主源新浪 → 失败/空切腾讯备用源。
+        """单只股票日K线（前复权）。**多源容错**：主源新浪 → 失败/空/滞后切腾讯备用源。
 
         根治断网时新浪单源导致 K 线缺失（进化数据链脆弱）。
+        expect_today=True 时，主源非空但缺尾日（如收盘后新浪仍只到 T-1）→ 用腾讯补当日尾行；
+        默认 False 保持原行为（盘中半根 K 不入库，宁缺毋滥），由盘后/心跳路径显式传入。
         """
         if end_date is None:
             end_date = dt.date.today().strftime("%Y%m%d")
@@ -166,6 +170,8 @@ class AkshareAdapter(BaseAdapter):
         try:
             recs = self._get_kline_daily_sina(symbol, start_date, end_date, adjust)
             if recs:
+                if expect_today:
+                    recs = self._fill_stale_tail_from_tx(symbol, start_date, end_date, adjust, recs)
                 return recs
         except Exception as exc:  # noqa: BLE001
             logger.warning("新浪主源失败 %s，切腾讯备用源: %s", symbol, str(exc)[:80])
@@ -176,6 +182,33 @@ class AkshareAdapter(BaseAdapter):
         else:
             logger.warning("K线主源+备用源均失败: %s", symbol)
         return recs
+
+    def _fill_stale_tail_from_tx(
+        self, symbol: str, start_date: str, end_date: str, adjust: str, recs: list[dict]
+    ) -> list[dict]:
+        """主源非空但最新交易日 < 期望截止日 → 用腾讯补缺失尾日行（盘后当日数据应到未到）。
+
+        只补主源最新交易日之后的尾行；pre_close/change/pct_chg 从主源末行 close 续链。
+        腾讯无更晚行（当日未出/停牌）则原样返回，不改变主源结果。
+        """
+        last = recs[-1]["trade_date"].replace("-", "")
+        if last >= end_date.replace("-", ""):
+            return recs
+        tx = self._get_kline_daily_tx(symbol, start_date, end_date, adjust)
+        tail = [r for r in tx if r["trade_date"].replace("-", "") > last]
+        if not tail:
+            return recs
+        prev = recs[-1]["close"]
+        for r in tail:
+            r["pre_close"] = prev
+            r["change"] = round(r["close"] - prev, 4)
+            r["pct_chg"] = round((r["close"] / prev - 1) * 100, 4) if prev else None
+            prev = r["close"]
+        logger.info(
+            "主源滞后，腾讯补尾日 %s: +%d 条（%s~%s）",
+            symbol, len(tail), tail[0]["trade_date"], tail[-1]["trade_date"],
+        )
+        return recs + tail
 
     # ---------- 指数日线 ----------
 

@@ -191,10 +191,13 @@ def update_daily_kline(
     adapter = AkshareAdapter()
     db = SessionLocal()
     ok = fail = rows = 0
+    # 盘后（≥15:30）传 expect_today=True：收盘后当日 K 线应到未到时由腾讯补尾日；
+    # 盘中保持 False，避免半根 K 入账（宁缺毋滥）。对齐 job_posttrade 15:35 / 心跳 15:30 / 20:00 兜底语义。
+    expect_today = dt.datetime.now().time() >= dt.time(15, 30)
     try:
         for stock in stocks:
             try:
-                records = adapter.get_kline_daily(stock.symbol, start)
+                records = adapter.get_kline_daily(stock.symbol, start, expect_today=expect_today)
                 if records:
                     n = upsert_kline_daily(db, stock.ts_code, records)
                     rows += n
