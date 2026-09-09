@@ -67,22 +67,30 @@ def kline_completeness(today: str) -> dict:
     基准 = 今天之前最近一个非空交易日的条数（≈ 全市场正常数）。
     需补拉：今日 < max(3000, 基准*0.95)。避免固定阈值 3000 导致
     "已有 3500 条但缺 2000 只"不补拉的漏洞。
+
+    北交所（ts_code 后缀 .BJ）新浪/腾讯/东财三源均不支持日 K，属永久缺口：
+    若计入会把基准抬到含 341 只北交所的虚高值，使沪深完整日也被误判"数据缺"
+    而每晚暂停进化。故今日条数与基准统计均排除 .BJ，判据只在沪深市场内比较。
     """
+    # 北交所日 K 永久缺口，统计完整度时排除（ts_code 后缀 .BJ）
+    not_bj = ~KlineDaily.ts_code.like("%.BJ")
     db = SessionLocal()
     try:
         cnt = db.execute(
-            select(func.count(KlineDaily.id)).where(KlineDaily.trade_date == today)
+            select(func.count(KlineDaily.id))
+            .where(KlineDaily.trade_date == today, not_bj)
         ).scalar() or 0
         prev = db.execute(
             select(KlineDaily.trade_date)
-            .where(KlineDaily.trade_date < today)
+            .where(KlineDaily.trade_date < today, not_bj)
             .order_by(KlineDaily.trade_date.desc())
             .limit(1)
         ).scalar_one_or_none()
         base = 0
         if prev:
             base = db.execute(
-                select(func.count(KlineDaily.id)).where(KlineDaily.trade_date == prev)
+                select(func.count(KlineDaily.id))
+                .where(KlineDaily.trade_date == prev, not_bj)
             ).scalar() or 0
         need = cnt < max(3000, int(base * 0.95))
         return {"today": today, "count": cnt, "base": base, "need": need}
