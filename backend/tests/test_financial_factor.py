@@ -13,6 +13,7 @@ from app.services.financial_factor_service import (
     build_factor_rows,
     dedup_latest_ann,
     ic_summary,
+    latest_comp_type,
     spearman_ic,
 )
 
@@ -65,6 +66,23 @@ def test_build_factor_rows_guards_finance_margin():
     assert r["roe"] == 4.67
     assert r["grossprofit_margin"] is None  # 金融股毛利率 None 守卫
     assert r["debt_to_assets"] == 90.9
+
+
+def test_latest_comp_type_takes_max_ann_date():
+    records = [
+        {"ts_code": "000001.SZ", "end_date": "20250930", "ann_date": "20251025", "comp_type": 2},
+        {"ts_code": "000001.SZ", "end_date": "20251231", "ann_date": "20260401", "comp_type": 4},
+        {"ts_code": "000001.SZ", "end_date": "20251231", "ann_date": "20260321", "comp_type": 2},
+    ]
+    assert latest_comp_type(records) == 4  # 显式取最大 ann_date 那条，不依赖源端顺序
+
+
+def test_latest_comp_type_defaults_and_guards_bad_values():
+    assert latest_comp_type([]) == 1  # 空列表默认 1（一般工商业）
+    assert latest_comp_type(None) == 1
+    assert latest_comp_type([{"ann_date": "", "comp_type": 2}]) == 1  # 空 ann_date 跳过
+    assert latest_comp_type([{"ann_date": "20260401", "comp_type": None}]) == 1  # 缺失 comp_type 回退
+    assert latest_comp_type([{"ann_date": "20260401", "comp_type": "x"}]) == 1  # 坏值回退
 
 
 def test_spearman_ic_monotonic_and_reverse():

@@ -156,33 +156,6 @@ class TushareAdapter(BaseAdapter):
         )
         return df.to_dict("records") if df is not None else []
 
-    @retry(max_tries=3)
-    def income_comp_type_map(self, period: str) -> dict[str, int]:
-        """按报告期 period 批量拉全市场 comp_type（一次调用替代逐股 income），返回 {ts_code: comp_type}。
-
-        同股同期多条（预告/快报/正式/更正）取最新 ann_date；ann_date 为空跳过（空公告日不可用于
-        可见性判断，与 financial_factor_service 的 P1 空值兜底同口径）。不再依赖「返回按 ann_date
-        降序」的源端顺序，改为显式取最大 ann_date。
-        """
-        self._throttle()
-        df = self._api().income(period=period, fields="ts_code,comp_type,end_date,ann_date")
-        if df is None or df.empty:
-            return {}
-        latest: dict[str, tuple[str, int]] = {}
-        for r in df.to_dict("records"):
-            ts_code = str(r.get("ts_code") or "").strip()
-            ann = str(r.get("ann_date") or "").strip()
-            ct = r.get("comp_type")
-            if not ts_code or not ann or ct is None:
-                continue
-            try:
-                ct = int(ct)
-            except (TypeError, ValueError):
-                continue
-            if ts_code not in latest or ann > latest[ts_code][0]:
-                latest[ts_code] = (ann, ct)
-        return {ts: ct for ts, (_ann, ct) in latest.items()}
-
 
 def get_adapter() -> TushareAdapter | None:
     """获取单例适配器；未配置 token 返回 None（调用方降级跳过）。"""

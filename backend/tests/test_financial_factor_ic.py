@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""财务因子 IC 校验测试（任务13 IC 跑批前整改 P1/P2）。
+"""财务因子 IC 校验测试（任务13 IC 跑批前整改 P1 + P2 comp_type 实证修正）。
 
-P1：空 ann_date 不参与截面（未来函数防御）；P2：_latest_period 最近报告期回退。
+P1：空 ann_date 不参与截面（未来函数防御）；P2：income 不支持 period 全市场（tier 现实 ts_code
+必填），fetch 必须逐股 income 补 comp_type（金融股不被 period 批量失败降级污染）。
 IC 用内存 SQLite（不碰网络与生产库，防烧 tushare 配额）。
 """
 from sqlalchemy import create_engine
@@ -10,14 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.database import Base
 from app.models.financial_factor import FinancialFactor
 from app.models.kline import KlineDaily
-from app.services.financial_factor_service import _latest_period, compute_factor_ic
-
-
-def test_latest_period_quarters():
-    assert _latest_period("20260909") == "20260630"  # 9 月回退到最近季度末 6-30
-    assert _latest_period("20260630") == "20260630"  # 季度末当天不变
-    assert _latest_period("20260401") == "20260331"  # 4 月回退到 3-31
-    assert _latest_period("20260115") == "20251231"  # 跨年回退到 12-31
+from app.services.financial_factor_service import compute_factor_ic
 
 
 def test_compute_factor_ic_excludes_empty_ann_date():
@@ -46,4 +40,46 @@ def test_compute_factor_ic_excludes_empty_ann_date():
         assert abs(result["horizons"][1]["mean"] - 1.0) < 1e-9
     finally:
         db.close()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_fetch_financial_factors_uses_per_stock_income(monkeypatch):
+    """tier 现实：income 不支持 period 全市场（ts_code 必填），fetch 必须逐股 income 补 comp_type。
+
+    fake 的 income 只接受 ts_code/start/end（无 period 批量能力）——若代码退回 period 批量会
+    TypeError 直接失败。验证金融股 comp_type=2 逐股落库、未被 period 批量失败降级成 1。
+    """
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine)
+
+    class FakeAdapter:
+        def __init__(self):
+            self.income_calls = []
+
+        def fina_indicator(self, ts_code, start, end):
+            return [{"ts_code": ts_code, "end_date": "20251231", "ann_date": "20260321",
+                     "roe": 4.67, "grossprofit_margin": None, "netprofit_margin": 36.38,
+                     "dt_netprofit_yoy": 2.8, "debt_to_assets": 90.9}]
+
+        def income(self, ts_code, start, end):  # 只接受逐股 ts_code，无 period 批量能力
+            self.income_calls.append(ts_code)
+            return [{"ts_code": ts_code, "end_date": "20251231", "ann_date": "20260321", "comp_type": 2}]
+
+    fake = FakeAdapter()
+    import app.collectors.tushare_adapter as ta
+    import app.services.financial_factor_service as ffs
+    monkeypatch.setattr(ta, "get_adapter", lambda: fake)
+    monkeypatch.setattr(ffs, "_sample_pool", lambda db, limit: ["000001.SZ", "000002.SZ"])
+    monkeypatch.setattr(ffs, "SessionLocal", lambda: Session())
+
+    try:
+        result = ffs.fetch_financial_factors(limit=2)
+        assert result["ok"] == 2
+        assert fake.income_calls == ["000001.SZ", "000002.SZ"]  # 逐股 income，非 period 批量
+        db = Session()
+        row = db.query(FinancialFactor).filter_by(ts_code="000001.SZ").first()
+        db.close()
+        assert row is not None and row.comp_type == 2  # 金融股 comp_type 未降级为 1
+    finally:
         Base.metadata.drop_all(bind=engine)
