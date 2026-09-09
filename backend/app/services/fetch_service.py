@@ -39,12 +39,39 @@ def _fetch_lock_path() -> Path:
     return LOG_DIR / "kline_fetch.lock"
 
 
+def _pid_alive(pid: int) -> bool:
+    """跨平台判断 pid 是否存活（只探活，绝不向目标进程发任何信号）。
+
+    Windows 上 os.kill(pid, 0) 的真实语义是 GenerateConsoleCtrlEvent(CTRL_C_EVENT, pid)
+    （signal.CTRL_C_EVENT == 0），即给该 pid 对应的控制台进程组发 Ctrl+C——若锁内 pid
+    命中本服务控制台进程组，等同给自己发 Ctrl+C（自杀路径）。故 Windows 改用
+    kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION=0x1000) 只查句柄、不发信号：
+    返回有效句柄=存活（用完 CloseHandle 释放），返回 0=不存在/不可查询，判死亡。
+    非 Windows 用 os.kill(pid, 0) 标准探活，进程不存在抛 ProcessLookupError（OSError 子类）。
+    """
+    if os.name == "nt":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+        )
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return True
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
 def _lock_owner_dead(lock: Path) -> bool:
     """锁内 pid 进程是否已死（强杀后 finally 未执行、锁残留 4h 的根因）。
 
-    os.kill(pid, 0) 只探活不杀进程；Windows 上进程不存在抛 OSError(WinError 87)，
-    POSIX 抛 ProcessLookupError（OSError 子类），统一捕获 OSError 判定死亡。
-    读不出 pid（空锁/损坏）视为死锁，可清理。
+    探活走 _pid_alive（跨平台安全，Windows 上不发信号）。
+    读不出 pid（空锁/损坏）或 pid<=0 视为死锁，可清理。
     ponytail: 探活有 pid 复用窗口——强杀后 pid 可能被系统复用给新进程导致误判存活，
     极端情况下由 _FETCH_TTL(4h) 过期分支兜底清理。
     """
@@ -54,11 +81,7 @@ def _lock_owner_dead(lock: Path) -> bool:
         return True
     if pid <= 0:
         return True
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return True
-    return False
+    return not _pid_alive(pid)
 
 
 def kline_completeness(today: str) -> dict:

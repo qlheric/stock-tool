@@ -3,8 +3,6 @@
 纯函数/内存测试，不连库、不碰生产锁文件（① 用 tmp_path 写临时锁文件、
 ② monkeypatch _tail_cache_path 指向 tmp_path、③ monkeypatch 重置熔断器状态）。
 """
-import os
-
 import pytest
 
 from app.collectors import base
@@ -13,17 +11,19 @@ from app.services import fetch_service, tail_service
 
 # ---------- ① 补拉锁 pid 探活 ----------
 
-def test_lock_owner_alive(tmp_path):
-    """锁内 pid 为当前进程 → 判定存活（不清理）。"""
+def test_lock_owner_alive(tmp_path, monkeypatch):
+    """锁内 pid 存活 → 判定存活（不清理）。monkeypatch 探活函数，不碰真实 pid。"""
     lock = tmp_path / "kline_fetch.lock"
-    lock.write_text(str(os.getpid()), encoding="utf-8")
+    lock.write_text("12345", encoding="utf-8")
+    monkeypatch.setattr(fetch_service, "_pid_alive", lambda pid: True)
     assert fetch_service._lock_owner_dead(lock) is False
 
 
-def test_lock_owner_dead(tmp_path):
-    """锁内 pid 进程已死（当前 pid 加偏移，几乎必不存在）→ 判定死亡（可清理）。"""
+def test_lock_owner_dead(tmp_path, monkeypatch):
+    """锁内 pid 进程已死 → 判定死亡（可清理）。monkeypatch 探活函数，不碰真实 pid。"""
     lock = tmp_path / "kline_fetch.lock"
-    lock.write_text(str(os.getpid() + 100000), encoding="utf-8")
+    lock.write_text("12345", encoding="utf-8")
+    monkeypatch.setattr(fetch_service, "_pid_alive", lambda pid: False)
     assert fetch_service._lock_owner_dead(lock) is True
 
 
