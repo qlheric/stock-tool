@@ -63,6 +63,8 @@
 | 赚钱效应闸门永远"当日数据未产生"（K线盘后落库时序错配）→ 分层判定修复 | `troubleshooting/2026-08-31-money-gate-pending.md` |
 | **uv sync 削毁生产 venv（Claude 环境事故，DSH 原地手术修复；铁律：生产服务运行中禁止动 .venv）** | `troubleshooting/2026-08-31-uv-sync-venv-damage.md` |
 | **尾盘宝空手事故（14:34 快照双源超时→0只锁定；网络恢复后删锁重生成 10 只成功）** | `troubleshooting/2026-09-01-tail-snapshot-timeout.md` |
+| **task13 P2 income「period 批量」假设不成立（外部 API 能力必须实测；改码省成本前等价验证 + 验收亲验覆盖外部依赖）** | `troubleshooting/2026-09-09-task13-p2-income-tier.md` |
+| **Windows os.kill(pid,0) 探活语义错误（CTRL_C_EVENT==0 = 发 Ctrl+C；P0 自杀路径封堵）** | skill 排障表（L221） |
 | canvas 颜色 CSS 变量不适用（KlineChart 用 token hex 映射） | `troubleshooting/2026-08-31-design-a-canvas-svg-color.md` |
 
 ### 进化依据
