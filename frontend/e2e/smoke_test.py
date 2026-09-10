@@ -1,34 +1,66 @@
 """
 前端关键路径 E2E 冒烟测试（Playwright，webapp-testing 技能）
 
-覆盖 4 条已实现关键路径：主页 / 早盘宝 / 尾盘宝 / 选股器
-（进化理想页未实现，属任务13 E2 财务因子，实施后再补，见交付报告）
+覆盖 5 条关键路径：主页 / 早盘宝 / 尾盘宝 / 选股器 / 进化理想（E3 三线达标）
 
 每条路径校验 4 点：
-  1. 页面可打开（goto + networkidle 成功）
+  1. 页面可打开（goto domcontentloaded + 等特征文本）
   2. 无控制台报错（console error + pageerror）
   3. 核心区域可见（页面特征文本存在）
   4. API 无 401/500（/api 请求响应状态码 < 400）
 
-用法（前置：测试后端 8766 + 前端 dev server 5173 已起）：
-  python frontend/e2e/smoke_test.py
+用法（前置：隔离后端 8766 + 前端 dev server 已起，BASE 指向 dev server）：
+  E2E_TOKEN=e2e-token [BASE=http://localhost:5174] python frontend/e2e/smoke_test.py
+
+进化理想说明：E3 三线达标仪表盘（E3Dashboard）嵌在复盘页 ?view=report 的
+「🎯 三线达标进度」区块；复盘在收盘前 is_ready=false 会提前 return 不挂载该面板，
+故该条路径 mock reports/daily 为就绪（仅绕过收盘门槛），evolution 三接口
+（line-progress/dashboard/master）仍走真实后端校验无 401/500。
 
 退出码：0 = 全通过，1 = 有失败
 """
+import json
 import os
 import sys
 from playwright.sync_api import sync_playwright
 
-BASE = "http://localhost:5173"
+BASE = os.environ.get("BASE", "http://localhost:5174")
 E2E_TOKEN = os.environ.get("E2E_TOKEN", "")
 
-# (名称, URL, 核心区域特征文本) —— 特征文本取自各页 header/标题，避免与导航按钮歧义
+# (名称, URL, 核心区域特征文本, 是否 mock 今日复盘为就绪) —— 特征文本取自各页
+# header/标题，避免与导航按钮歧义；仅进化理想路径需要 mock 复盘就绪（见 docstring）
 CASES = [
-    ("主页", "/", "市场情绪周期"),
-    ("早盘宝", "/?view=morning", "早盘宝"),
-    ("尾盘宝", "/?view=tail", "盘尾宝"),
-    ("选股器", "/?view=screener", "选股器"),
+    ("主页", "/", "市场情绪周期", False),
+    ("早盘宝", "/?view=morning", "早盘宝", False),
+    ("尾盘宝", "/?view=tail", "盘尾宝", False),
+    ("选股器", "/?view=screener", "选股器", False),
+    ("进化理想", "/?view=report", "三线达标进度", True),
 ]
+
+# 最小可用「就绪」复盘（backstop.py 同款 _MIN_REPORT）：ReportPage 据此越过收盘门槛
+# 渲染 E3 面板；market/signals 等留空，ReportPage 均已判空容错。
+_MIN_READY_REPORT = {
+    "date": "2026-09-10",
+    "generated_at": "2026-09-10T15:30:00",
+    "is_ready": True,
+    "market": None,
+    "signals": [],
+    "watch": [],
+    "strategy_stats": [],
+    "forecast": None,
+}
+
+
+def _mock_daily_ready(page) -> None:
+    """mock 复盘接口返回就绪（仅进化理想路径用，绕过收盘前 is_ready=false 门槛）。"""
+    page.route(
+        "**/api/v1/reports/daily",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"code": 0, "msg": "ok", "data": _MIN_READY_REPORT}, ensure_ascii=False),
+        ),
+    )
 
 
 def run() -> int:
@@ -55,9 +87,11 @@ def run() -> int:
                 f"localStorage.setItem('stockpulse_token', '{E2E_TOKEN}')"
             )
 
-        for name, path, marker in CASES:
+        for name, path, marker, mock_report in CASES:
             console_errors.clear()
             api_errors.clear()
+            if mock_report:
+                _mock_daily_ready(page)
             try:
                 # 主页有 2s 实时轮询，networkidle 永不满足，故用 domcontentloaded + 等特征文本
                 page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
@@ -71,6 +105,9 @@ def run() -> int:
             except Exception as e:  # noqa: BLE001
                 failures.append(f"{name}: {e}")
                 print(f"❌ {name}: {e}")
+            finally:
+                if mock_report:
+                    page.unroute("**/api/v1/reports/daily")
 
         browser.close()
 
@@ -80,7 +117,7 @@ def run() -> int:
         for f in failures:
             print(f"  - {f}")
         return 1
-    print("4 条关键路径全部通过 ✅")
+    print(f"{len(CASES)} 条关键路径全部通过 ✅")
     return 0
 
 
