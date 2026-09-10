@@ -1,20 +1,36 @@
+/* 黑金 2.0 token 层（UI 2.0 P0 · 2026-09-10）
+   背景 #050507 + 玻璃拟态卡片 + 克制金渐变 + Orbitron/Noto Sans SC/JetBrains Mono
+   注：字体 @import 必须位于 CSS 最前；国内访问 Google Fonts 可能需镜像，回退栈保证不破版 */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
 :root {
   color-scheme: dark;
 
-  /* ===== 背景层 ===== */
-  --bg: #0a0a0c;
-  --bg-elevated: #0e0c09;
+  /* ===== 背景层（黑金 2.0：更深更沉） ===== */
+  --bg: #050507;
+  --bg-elevated: #0b0908;
   --bg-grad:
-    radial-gradient(900px 500px at 12% -8%, rgba(201, 169, 98, 0.08) 0%, transparent 60%),
-    radial-gradient(700px 400px at 88% 0%, rgba(180, 145, 70, 0.06) 0%, transparent 55%),
-    radial-gradient(600px 400px at 50% 110%, rgba(100, 78, 28, 0.07) 0%, transparent 60%);
+    radial-gradient(900px 500px at 12% -8%, rgba(201, 169, 98, 0.06) 0%, transparent 60%),
+    radial-gradient(700px 400px at 88% 0%, rgba(180, 145, 70, 0.05) 0%, transparent 55%),
+    radial-gradient(600px 400px at 50% 110%, rgba(100, 78, 28, 0.06) 0%, transparent 60%);
 
-  /* ===== 卡片（磨砂玻璃统一语言） ===== */
-  --card: rgba(20, 18, 14, 0.65);
-  --card-solid: rgba(18, 16, 12, 0.92);
-  --card-border: rgba(201, 169, 98, 0.18);
-  --card-border-hover: rgba(201, 169, 98, 0.32);
-  --card-blur: blur(16px) saturate(130%);
+  /* ===== 玻璃拟态卡片（2.0 frosted glass） ===== */
+  --glass-bg: rgba(255, 255, 255, 0.025);
+  --glass-bg-strong: rgba(255, 255, 255, 0.045);
+  --glass-border: rgba(201, 169, 98, 0.10);   /* 琥珀金 10% 描边 */
+  --glass-border-white: rgba(255, 255, 255, 0.06);
+  --glass-border-hover: rgba(201, 169, 98, 0.30);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 2px 20px rgba(201, 169, 98, 0.03); /* 顶部内高光 */
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --glass-shadow-hover: 0 0 40px -12px rgba(201, 169, 98, 0.30), 0 12px 40px rgba(0, 0, 0, 0.5);
+  --glass-blur: blur(20px) saturate(140%);
+
+  /* ===== 卡片（旧 token 向后兼容别名 → 2.0 玻璃） ===== */
+  --card: var(--glass-bg);
+  --card-solid: rgba(12, 11, 9, 0.92);   /* 下拉/弹层等需实底场景保持不透明 */
+  --card-border: var(--glass-border);
+  --card-border-hover: var(--glass-border-hover);
+  --card-blur: var(--glass-blur);
 
   /* ===== 文字 ===== */
   --fg: #f0ebe0;
@@ -22,7 +38,7 @@
   --muted: #9a9080;
   --muted-2: #706858;
 
-  /* ===== 涨跌（统一单一色值） ===== */
+  /* ===== 涨跌（红涨绿跌铁律，保持不变） ===== */
   --up: #e85d6e;
   --up-soft: rgba(232, 93, 110, 0.10);
   --up-glow: rgba(232, 93, 110, 0.25);
@@ -32,18 +48,20 @@
   --flat: #b0a890;
   --emotion-cold: #38d0bd;    /* 情绪冰点/退潮专用冷青（坏=冷色系，区别于 --down 绿） */
 
-  /* ===== 金色系（哑光金，降低饱和度） ===== */
+  /* ===== 金色系（2.0 克制渐变 #e8d4a0→#c9a962→#8b7340，仅用于关键强调） ===== */
   --accent: #c9a962;          /* 主金：边框、标签、细线 */
-  --accent-2: #e8c96a;        /* 亮金：标题、关键数字、hover */
+  --accent-2: #e8c96a;        /* 亮金：标题、关键数字、hover（向后兼容保持不变） */
+  --accent-light: #e8d4a0;    /* 金渐变亮端（2.0 新增） */
+  --accent-dark: #8b7340;     /* 金渐变暗端（2.0 新增） */
   --accent-soft: rgba(201, 169, 98, 0.08);
-  --gold-grad: linear-gradient(115deg, #7a6018 0%, #c9a962 25%, #f5e6b8 42%, #c9a962 58%, #7a6018 78%, #e8c96a 100%);
+  --gold-grad: linear-gradient(135deg, #e8d4a0 0%, #c9a962 50%, #8b7340 100%);
   --gold-grad-size: 250% 100%;
 
   /* ===== 语义色 ===== */
   --info: #6ba8e8;            /* 信息/链接（柔和蓝，不突兀） */
   --warning: #e8a84d;         /* 警告（柔和橙，与金色协调） */
 
-  /* ===== 字号（8级体系，消除半像素） ===== */
+  /* ===== 字号（8级体系 + hero） ===== */
   --fs-xs: 10px;              /* 角标、辅助说明 */
   --fs-sm: 11px;              /* 次要信息、表格小字 */
   --fs-base: 12px;            /* 正文、数据行 */
@@ -53,6 +71,12 @@
   --fs-2xl: 20px;             /* 区块大标题 */
   --fs-3xl: 26px;             /* 关键数据数字 */
   --fs-4xl: 40px;             /* 仪表盘核心数字 */
+  --fs-hero: 100px;           /* 首页情绪分/子页核心 KPI（Orbitron w200 金色渐变） */
+
+  /* ===== 字体（2.0：Orbitron 数字/品牌 + Noto Sans SC 正文 + JetBrains Mono 等宽） ===== */
+  --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: 'Orbitron', 'Noto Sans SC', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
 
   /* ===== 间距（4px基准） ===== */
   --space-1: 4px;
@@ -99,7 +123,7 @@ body {
     var(--bg-grad);
   background-size: 44px 44px, 44px 44px, 100% 100%;
   color: var(--fg);
-  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   min-height: 100vh;
   background-attachment: fixed;
@@ -110,4 +134,3 @@ body {
   margin: 0 auto;
   padding: 84px 24px 48px;
 }
-

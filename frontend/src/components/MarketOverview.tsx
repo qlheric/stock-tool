@@ -31,6 +31,49 @@ function isTradingTime(): boolean {
   return day >= 1 && day <= 5 && t >= 570 && t <= 900
 }
 
+/** 顶栏市场状态：数据绑定真实市场状态（纠正原型静态「交易中」） */
+function getMarketStatus(overview: Overview | null, now: Date): { label: string; live: boolean } {
+  if (overview && overview.is_trade_day === false) return { label: '休市', live: false }
+  const day = now.getDay()
+  if (day === 0 || day === 6) return { label: '休市', live: false }
+  if (!isTradingTime()) {
+    const t = now.getHours() * 60 + now.getMinutes()
+    return t < 570 ? { label: '未开盘', live: false } : { label: '已收盘', live: false }
+  }
+  return { label: '交易中', live: true }
+}
+
+function MarketStatus({ overview }: { overview: Overview | null }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30000)
+    return () => clearInterval(t)
+  }, [])
+  const st = getMarketStatus(overview, now)
+  return (
+    <span className={`market-status${st.live ? '' : ' off'}`}>
+      <span className="dot" />
+      {st.label}
+    </span>
+  )
+}
+
+/** 顶栏实时钟（等宽琥珀秒级跳动；数据快照时间放 title 保留数据新鲜度） */
+function TopbarClock({ statTime }: { statTime?: string }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return (
+    <span className="topbar-clock" title={statTime ? `数据时间 ${statTime}` : undefined}>
+      {pad(now.getHours())}:{pad(now.getMinutes())}
+      <span className="sec">:{pad(now.getSeconds())}</span>
+    </span>
+  )
+}
+
 function IndexCard({ idx, onPick }: { idx: IndexQuote; onPick: (code: string) => void }) {
   return (
     <div className="index-card clickable" onClick={() => onPick(idx.code)} title={`查看 ${idx.name} K线`}>
@@ -672,8 +715,8 @@ function MarketOverview({
         </nav>
         <div className="topbar-right">
           <SearchBox onPick={onPick} />
-          {overview && <span className="stat-time">{overview.breadth.stat_time}</span>}
-          <span className="status-pill">● 实时</span>
+          <TopbarClock statTime={overview?.breadth.stat_time} />
+          <MarketStatus overview={overview} />
         </div>
       </header>
 
