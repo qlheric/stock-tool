@@ -8,10 +8,11 @@ from app.services.master_strategy_service import get_master_dashboard
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
+def _cleanup(test_db_guard):
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
         db.query(StrategySkillWeight).delete()
         db.commit()
     finally:
@@ -36,6 +37,8 @@ def _set_weight(env: str, stype: str, weight: float, status: str):
 class TestSignalWeight:
     def test_collect_signals_with_weight(self):
         """信号收集：带权重字段且不抛错（淘汰策略被跳过）。"""
+
+
         from app.services.report_service import _collect_signals
 
         # 超跌反弹设为淘汰
@@ -70,3 +73,10 @@ class TestGoalProgress:
         assert "target_win" in gp
         assert gp["target_win"] == 55.0
         assert "status" in gp
+
+
+# 🔴 慢测试标记（2026-09-13 DSH 实测，加法专项）：本文件跑真选股/重活，
+# 单文件耗时 >8 分钟（`run_screener` 单次实测 162 秒）。
+# 默认 `pytest` 不跑它（见 backend/pyproject.toml 的 addopts = -m "not slow"）；
+# 要跑本文件：`pytest tests/test_signal_weight.py -m slow`；要跑全部：`pytest -m ""`。
+pytestmark = pytest.mark.slow

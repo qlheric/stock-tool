@@ -5,7 +5,9 @@
 - 回填 1/3/5 日实际涨跌幅
 - 按因子维度分组统计胜率，识别哪些能力有效、哪些该清理
 """
-from sqlalchemy import Column, Float, Integer, String, Text, UniqueConstraint
+import datetime as dt
+
+from sqlalchemy import Column, DateTime, Float, Integer, String, Text, UniqueConstraint
 
 from app.core.database import Base
 
@@ -41,3 +43,13 @@ class MorningPick(Base):
     pct_3d = Column(Float)
     pct_5d = Column(Float)
     max_5d = Column(Float)  # 5 日内最高涨幅
+
+    # 三件套止损字段（2026-09-11 接入）：入场参考价 / 止损价 / 单笔风险%（|SL|）
+    entry_price = Column(Float)  # 选股时快照价（= close）
+    stop_price = Column(Float)   # entry × (1 + SL)，SL 按分线（morning=short）
+    risk_pct = Column(Float)     # |SL| × 100
+
+    # 落库时刻（2026-09-11 补 · 派单 20260911-0958 §七.5）：
+    # 当天「预跑批 / 锁定批」成对存在时，原先只能靠 id 顺序猜哪批先写（9-11 早盘宝 6 行事故）。
+    # 有该列后可直接排序取证。历史行为 NULL（SQLite ADD COLUMN 不回填），不追。
+    created_at = Column(DateTime, default=dt.datetime.now)

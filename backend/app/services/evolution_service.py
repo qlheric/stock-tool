@@ -13,13 +13,15 @@
 """
 import datetime as dt
 import json
+import time
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, exists, or_, select
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.evolution import EvolutionSkill, StrategyEvolution
 from app.models.kline import KlineDaily
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("evolution", "calc")
 
@@ -29,6 +31,54 @@ HIT_3D_THRESHOLD = 3.0
 MIN_SAMPLES = 10
 # 淘汰判定最小样本：单日样本（如某策略当日全亏）不足以判定"策略差"，需 ≥2 天样本
 ELIMINATE_MIN_SAMPLES = 20
+
+# ===== 估值口径污染隔离闸（DSH 2026-09-16 16:50 派单① 裁定 · 甲案：冻结）=====
+# 背景：`screener_value_pick`（估值选股）在干净起点之前产生的样本受口径污染。
+#       裁定原话：「样本不干净就不该进统计，加成侧拦截只是遮住症状」⇒ **落刀在提炼侧**，
+#       污染期内样本「只读不参与」——既不进 sample_count、也不下发 weight。
+# 冻结期语义：该策略走**无进化加成的裸策略**（weight 中性 1.0）；既有技能行**保留、不置 0、不删行**
+#       （可审计），只是不再被刷新 ⇒ 自然「标记不生效」。
+# 解冻门（初值，改阈值需 DSH 复核）：干净 sample_count >= 30 **且** 干净交易日 >= 10。
+#
+# ⚠️ 真源单点（v1.8.4② 真源戒律）：本处是唯一权威定义。消费者
+#    （`refine_skills` 提炼面 / `master_strategy_service.run_evolution_round` 下发面）
+#    一律 `import` 本函数，**禁止各抄一份**——两份副本必然分叉。
+CONTAMINATION_CLEAN_START = "2026-09-16"  # 干净起点 = 该交易日收盘后
+CONTAMINATION_MIN_CLEAN_SAMPLES = 30
+CONTAMINATION_MIN_CLEAN_DAYS = 10
+CONTAMINATION_FROZEN_STRATEGIES = frozenset({"screener_value_pick"})
+
+
+def contamination_gate(strategy_type: str, items: list) -> tuple[list, dict]:
+    """估值口径污染隔离闸：返回 (可用样本, 诊断字典)。
+
+    - 非冻结策略            ⇒ 原样返回 items（零开销、零行为变化）
+    - 冻结策略·未达解冻门   ⇒ 返回**空列表**（连干净样本也暂不参与，等攒够 30/10 再放行）
+    - 冻结策略·已达解冻门   ⇒ 只返回干净样本（污染样本永久剔除）
+
+    返回空列表时，调用方各自的「样本不足 ⇒ 不更新 / 不下发」既有路径自然生效，
+    无需在调用方写冻结特判分支。
+
+    诊断字段：frozen / clean_n / clean_days / dirty_n / reason
+    """
+    if strategy_type not in CONTAMINATION_FROZEN_STRATEGIES:
+        return items, {"frozen": False, "clean_n": len(items), "clean_days": 0,
+                       "dirty_n": 0, "reason": "非冻结策略"}
+    clean = [x for x in items
+             if (getattr(x, "trade_date", "") or "") >= CONTAMINATION_CLEAN_START]
+    clean_days = len({(getattr(x, "trade_date", "") or "") for x in clean})
+    thawed = (len(clean) >= CONTAMINATION_MIN_CLEAN_SAMPLES
+              and clean_days >= CONTAMINATION_MIN_CLEAN_DAYS)
+    diag = {
+        "frozen": not thawed,
+        "clean_n": len(clean),
+        "clean_days": clean_days,
+        "dirty_n": len(items) - len(clean),
+        "reason": "已解冻" if thawed else (
+            f"冻结中（干净样本 {len(clean)}/{CONTAMINATION_MIN_CLEAN_SAMPLES}，"
+            f"干净交易日 {clean_days}/{CONTAMINATION_MIN_CLEAN_DAYS}）"),
+    }
+    return (clean if thawed else []), diag
 
 
 def _now() -> str:
@@ -64,6 +114,65 @@ def _snapshot_environment(db) -> dict:
     return env
 
 
+# 🔴 P0（2026-09-17 DSH 派单 `20260917-1109` · 第 1 步）：选股侧记录前「等指标就绪」。
+# 病灶（DSH 11:0x 实测 + 日志实证）：进化 20:05 跑在它的数据源 20:30（指标预计算）之前
+# ⇒ 8 条核心策略 + 行业精选全被前置闸拦下（09-15 永久缺 90 条、09-08 全失）。
+# 甲案（DSH 11:15 放行）把指标挪到 20:05、进化挪到 20:35；本条是**安全网** ——
+# 指标实测最慢 30m17s（09-14），慢日/断网日仍可能晚于 20:35 ⇒ 必须等，不能抢跑。
+# 判据复用 `screener_service.assert_indicator_ready`（同一个闸，不另造一套）。
+_WAIT_INTERVAL_S = 30
+_WAIT_TIMEOUT_S = 40 * 60
+
+
+def _wait_indicator_ready(
+    timeout_s: int = _WAIT_TIMEOUT_S, interval_s: int = _WAIT_INTERVAL_S
+) -> bool:
+    """等指标就绪：就绪返回 True；超时返回 False（**不抛**，交回前置闸走既有失败路径）。
+
+    每次探测**新建短会话、用完即关**，不复用调用方那个长事务会话 —— WAL/SQLite 下长会话
+    可能持等待开始前的旧快照，那样永远看不到指标推进、白等满上限。
+    幂等：已就绪时第一次探测即返回，不 sleep、不改变写入结果。
+    """
+    from app.services.screener_service import IndicatorNotReady, assert_indicator_ready
+
+    # 下限 1 s：防调用方传 0/负数时空转（实测 interval_s=0 会在 1 s 内打 38,295 次探测、
+    # 把日志写爆 9.1 MB；每次探测 = 2 次全表 MAX 扫，`indicator_daily` 无 trade_date 索引
+    # ⇒ 单次约 153 ms。生产默认 30 s，本下限只防误用）。
+    interval_s = max(1, interval_s)
+    start = dt.datetime.now()
+    deadline = start + dt.timedelta(seconds=timeout_s)
+    n = 0
+    while True:
+        n += 1
+        db = SessionLocal()
+        try:
+            assert_indicator_ready(db)
+            if n > 1:
+                logger.info("进化-选股侧等待指标就绪：已就绪，第 %d 次探测放行", n)
+            return True
+        except IndicatorNotReady as exc:
+            waited = int((dt.datetime.now() - start).total_seconds())
+            if dt.datetime.now() >= deadline:
+                logger.error(
+                    "进化-选股侧等待指标就绪超时（探测 %d 次 / %d s 内上游未就绪）-> "
+                    "放弃等待，交回前置闸按既有失败路径逐条报错（不静默写 0 条）",
+                    n,
+                    timeout_s,
+                )
+                return False
+            # 可 grep 的等待行（DSH 派单要求）：每次探测都打，排障时能看窗口推进
+            logger.warning(
+                "进化-选股侧等待指标就绪：%s（第 %d 次探测，已等 %ds / 上限 %ds）",
+                exc,
+                n,
+                waited,
+                timeout_s,
+            )
+        finally:
+            db.close()
+        time.sleep(interval_s)
+
+
 def record_daily_strategies() -> dict:
     """记录当日各策略选股快照（幂等 upsert）。收盘后运行（16:00）。"""
     from app.utils.trade_calendar import is_trade_day
@@ -77,6 +186,9 @@ def record_daily_strategies() -> dict:
     try:
         env = _snapshot_environment(db)
         records: list[dict] = []
+        # 🔴 P0-b（2026-09-16）：本轮**全部策略命中数**台账，供段末「全 0 告警」判定。
+        # 键 = 8 条核心选股策略 sid + 5 条行业精选 `industry:<名>`（合 13 条）。
+        screener_hit_counts: dict[str, int] = {}
 
         # 1. 早盘宝（盘前宝锁定结果）—— 关联 morning_pick 填充竞价因子，
         #    供"竞价能力维度独立进化"（按功能属性分组，如量比抢筹/高开/主力流入）。
@@ -127,11 +239,24 @@ def record_daily_strategies() -> dict:
             logger.warning("进化-尾盘宝记录失败: %s", exc)
 
         # 3. 选股器核心策略（收盘后扫描，K 线已定，公平）
+        # 🔴 2026-09-16（P1 单 `20260916-2155`）：原写法是「整段一个 try」⇒ 首条策略抛
+        # IndicatorNotReady 即**中断整个 for**，其余策略**全部不被尝试**。
+        # 实证（logs/calc-20260916.log 20:05:02）：只打了 1 条「进化-选股器记录失败」，
+        # 8 条核心策略仅记录到 1 条 —— 闸门的价值是「让缺失响亮」，不能变成**静默截断**。
+        # 改为逐条接住：单条异常只跳过该条，其余策略照跑。
+        # 🔴 P0（2026-09-17 派单 `20260917-1109` 第 1 步 · 甲案放行的安全网）：先等指标就绪。
+        # 超时**不静默**：helper 内打 ERROR，随后下面每条策略的既有前置闸逐条抛错并各打 warning。
+        _wait_indicator_ready()
         try:
             from app.services.screener_service import CORE_EVOLUTION_STRATEGIES, run_screener
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("进化-选股器记录失败（导入异常）: %s", exc)
+            CORE_EVOLUTION_STRATEGIES, run_screener = [], None
 
-            for sid in CORE_EVOLUTION_STRATEGIES:
+        for sid in CORE_EVOLUTION_STRATEGIES:
+            try:
                 r = run_screener(strategy_id=sid, limit=10)
+                screener_hit_counts[sid] = int(r.get("total") or 0)
                 for it in r["results"]:
                     records.append(
                         {
@@ -146,8 +271,9 @@ def record_daily_strategies() -> dict:
                             "signal_score": it.get("signal_score"),
                         }
                     )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("进化-选股器记录失败: %s", exc)
+            except Exception as exc:  # noqa: BLE001
+                # 可 grep 的理由行：单条跳过、其余策略继续（不是静默，不是整段中断）
+                logger.warning("进化-选股器 %s 跳过（异常，不影响其余策略）: %s", sid, exc)
 
         # 3.5 行业精选（全项目选股板块之一）：成分数 TOP5 行业 × 各 top3 潜质股
         try:
@@ -160,6 +286,7 @@ def record_daily_strategies() -> dict:
                     continue
                 try:
                     r = run_industry_screener(ind_name, limit=3)
+                    screener_hit_counts[f"industry:{ind_name}"] = int(r.get("total") or 0)
                     for it in r.get("results", [])[:3]:
                         records.append(
                             {
@@ -179,6 +306,26 @@ def record_daily_strategies() -> dict:
                     logger.warning("进化-行业精选 %s 失败: %s", ind_name, exc2)
         except Exception as exc:  # noqa: BLE001
             logger.warning("进化-行业精选记录失败: %s", exc)
+
+        # 3.55 🔴 P0-b 全 0 告警（2026-09-16 DSH 派单）
+        # 阈值 = **全 13 条（8 核心 + 5 行业）全 0** —— 单条为 0 属正常行情，不报。
+        # 「指标未就绪」已由 screener_service.assert_indicator_ready 前置闸拦截（那条路径
+        # 在此处表现为条数不足 13 ⇒ 不触发本告警，两闸判据不重叠）。
+        # 能走到这里且全 0 = 数据面已就绪但一条票都选不出 ⇒ 真异常，必须响。
+        _ALL_ZERO_MIN = 13
+        if len(screener_hit_counts) >= _ALL_ZERO_MIN and sum(screener_hit_counts.values()) == 0:
+            detail = "、".join(f"{k}=0" for k in screener_hit_counts)
+            logger.warning("选股全 0 告警：13 条策略全 0 命中（%s）", detail)
+            try:
+                from app.collectors.jobs import _notify_agent
+
+                _notify_agent(
+                    "⚠️ 选股器全 0 告警",
+                    f"{today} 全部 {len(screener_hit_counts)} 条策略命中数均为 0"
+                    f"（非「指标未就绪」，前置闸已放行）-> 疑似条件/因子/精选层故障，请排查。\n{detail}",
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("选股全 0 告警推送失败: %s", exc)
 
         # 3.6 微龙战法（产业研究型选股）：读当日 dragon_pick 记录（页面触发生成时）
         try:
@@ -426,6 +573,45 @@ def _next_kline(db, ts_code: str, base_date: str, offset: int):
     return None
 
 
+def _next_klines(db, ts_code: str, base_date: str, n: int):
+    """选股日 base_date **之后**的前 n 个交易日 K 线（升序，供前向收益累乘）。"""
+    return (
+        db.execute(
+            select(KlineDaily)
+            .where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date > base_date)
+            .order_by(KlineDaily.trade_date.asc())
+            .limit(n)
+        )
+        .scalars()
+        .all()
+    )
+
+
+def pending_backfill_query(db):
+    """待回填队列查询（生产路径与验收脚本**共用同一表达式**，防验收方自抄一份条件而漂移）。
+
+    抽出为独立函数的唯一目的是「可编译验收」（单 `20260914-2035` 验收线①）：
+    编译后 SQL 须含 `EXISTS` 且**不含** `NOT (EXISTS`。
+    """
+    return (
+        db.query(StrategyEvolution)
+        .filter(or_(StrategyEvolution.pct_1d.is_(None), StrategyEvolution.pct_3d.is_(None), StrategyEvolution.pct_5d.is_(None)))
+        .filter(
+            or_(
+                StrategyEvolution.ts_code.is_(None),
+                StrategyEvolution.ts_code == "",
+                exists().where(
+                    and_(
+                        KlineDaily.ts_code == StrategyEvolution.ts_code,
+                        KlineDaily.trade_date == StrategyEvolution.trade_date,
+                    )
+                ),
+            )
+        )
+        .order_by(StrategyEvolution.trade_date.asc())
+    )
+
+
 def backfill_evolution() -> int:
     """回填未回填记录的 1/3/5 日实际表现（按选股日 + 后续 K 线）。
 
@@ -435,13 +621,28 @@ def backfill_evolution() -> int:
     """
     db = SessionLocal()
     try:
-        pending = (
-            db.query(StrategyEvolution)
-            .filter(or_(StrategyEvolution.pct_1d.is_(None), StrategyEvolution.pct_3d.is_(None), StrategyEvolution.pct_5d.is_(None)))
-            .order_by(StrategyEvolution.trade_date.asc())
-            .all()
-        )
+        # 🔴 2026-09-14 DSH：「选股日该股无 K 线」的行从待回填队列里摘掉。
+        # 这些行是**停牌不可测**（源里同样没有那几天，重取是空操作，已实测 4/4），永远填不上，
+        # 却因「任一收益列为空」每轮都被重算 = 永久无效功（库内实测 330 行）。
+        # 用 EXISTS 关联 `kline_daily` **保留**「选股日有 K 线」的行，**不改表结构**。
+        # ⚠️ ts_code 为空的行（build_candidate 只写 symbol）保留原路径（由 _resolve_ts 兜底），
+        #    不在此处误杀——否则会把它变成永远不进队列。
+        # ⚠️ 2026-09-14 缺陷修复（单 `20260914-2035`）：此处原写作 `~exists()`（语义与本节注释**相反**）
+        #    ⇒ 队列里装的全是**没有**选股日 K 线的行、真正该补的整批被排除（实测 342 行入队、
+        #    可填 0 行；而 273 行该补的被排除，其中 218 格窗口已满）。已改回 `exists()`。
+        #    回归：`backend/tests/test_backfill_filter_inversion.py`（修前 FAIL / 修后 PASS）。
+        pending = pending_backfill_query(db).all()
+        # 日志可分辨「没活干」与「没干活」（单 `20260914-2035` 交付物 ③）：
+        #   pending  = 进入队列的行数（= 真正有活可干的行数）
+        #   filled   = **至少写成一个字段**的行数
+        #   skipped  = 入队但一个字段都没写成的行数（_resolve_ts 失败 / 选股日无 K 线 / 窗口未满）
+        # 旧日志只在 filled>0 时打 `进化-回填：N 条` ⇒ pending=0 与 filled=0 无声无差别。
+        # ⚠️ 口径变更留痕：原 `filled` 实为「**处理过的行数**」（过了 sel_row 检查就 +1，
+        #    与该行是否真写出值无关）⇒ 修后队列正常时恒等于 pending、skipped 恒 0，日志依旧分不清。
+        #    本单按要求把它改为「真正写成的行数」；返回值语义随之变化（已 grep：无调用方读该返回值）。
+        pending_n = len(pending)
         filled = 0
+        processed = 0
         for ev in pending:
             ts = ev.ts_code or _resolve_ts(ev.symbol)
             if not ts:
@@ -456,38 +657,57 @@ def backfill_evolution() -> int:
             if sel_row is None or not sel_row.close:
                 continue
             sel_close = sel_row.close
-            # pct_N = 选股日后第 N 个交易日收盘 vs 选股日收盘
-            k1 = _next_kline(db, ts, ev.trade_date, 1)
-            k3 = _next_kline(db, ts, ev.trade_date, 3)
-            k5 = _next_kline(db, ts, ev.trade_date, 5)
-            if k1 and k1.close:
-                ev.pct_1d = round((k1.close - sel_close) / sel_close * 100, 2)
+            # pct_N = 选股日后 N 个交易日的累计收益（复权红线：Π(1+pct_chg/100)，禁 close 比值）
+            # 依据 decisions/2026-09-11-price-caliber-adjustment.md：close 是混合序列，
+            # 跨除权日比值造假收益（301237.SZ 08-31→09-01：假 -29.01% vs 真 -1.27%）。
+            kl = _next_klines(db, ts, ev.trade_date, 5)
+            # 🔴 2026-09-13 DSH 修复：**绝不用 None 覆盖已有回填值**。
+            # 亲验到的真实事故（备份对照，唯一定位）：
+            #   `strategy_evolution` 里 trade_date=2026-09-07 的 126 行，因 `pct_5d` 窗口
+            #   到数据末日（09-11）为止**永远填不满** ⇒ 每轮回填都被判 pending；
+            #   而本处原先**无条件赋值**，09-12 夜间断网后 `kline_daily` 短暂不全的那一次，
+            #   `_next_klines` 返回空序列 → `forward_return_pct` 返回 None → 把**已回填好的
+            #   104 行 pct_1d/pct_3d 就地写成 None**（pct_1d 121→17、pct_3d 120→17，
+            #   其余 16 个交易日分毫未动；行数与 created_at 均未变 ⇒ 是覆盖不是重建）。
+            # ⇒ 取不到值就**保持原值**：宁可暂缺，不可把有变成没有。
+            wrote = False
+            v1 = forward_return_pct(kl, 1)
+            if v1 is not None:
+                wrote = wrote or ev.pct_1d is None  # 「写成」只认「空格被填上」，重写同值不算
+                ev.pct_1d = v1
                 # R 倍数（D8⑤）：1 日收益 / 单笔风险%（风险=入场与止损的距离）
-                if ev.pct_1d is not None and ev.risk_pct and ev.risk_pct > 0:
-                    ev.r_1d = round(ev.pct_1d / ev.risk_pct, 2)
-            if k3 and k3.close:
-                ev.pct_3d = round((k3.close - sel_close) / sel_close * 100, 2)
-                ev.win_3d = 1 if ev.pct_3d > 0 else 0
-                ev.hit_3d = 1 if ev.pct_3d >= HIT_3D_THRESHOLD else 0
-            if k5 and k5.close:
-                ev.pct_5d = round((k5.close - sel_close) / sel_close * 100, 2)
+                if ev.risk_pct and ev.risk_pct > 0:
+                    ev.r_1d = round(v1 / ev.risk_pct, 2)
+            v3 = forward_return_pct(kl, 3)
+            if v3 is not None:
+                wrote = wrote or ev.pct_3d is None
+                ev.pct_3d = v3
+                ev.win_3d = 1 if v3 > 0 else 0
+                ev.hit_3d = 1 if v3 >= HIT_3D_THRESHOLD else 0
+            v5 = forward_return_pct(kl, 5)
+            if v5 is not None:
+                wrote = wrote or ev.pct_5d is None
+                ev.pct_5d = v5
             # max_5d（后续 5 个交易日内最高涨幅；满 5 个交易日才统计，统一用 high 口径）
-            if k5 and k5.close:
+            # ⚠️ 残留：high 同样来自混合序列，无法用 pct_chg 还原盘中高点 ⇒ 本字段未随本单改正（见回执局限）
+            if len(kl) >= 5:
                 max_high = None
-                for i in range(1, 6):
-                    kk = _next_kline(db, ts, ev.trade_date, i)
+                for kk in kl[:5]:
                     if kk and kk.high:
                         p = (kk.high - sel_close) / sel_close * 100
                         if max_high is None or p > max_high:
                             max_high = p
                 if max_high is not None:
+                    wrote = wrote or ev.max_5d is None
                     ev.max_5d = round(max_high, 2)
-            filled += 1
-            if filled % 100 == 0:
+            if wrote:
+                filled += 1
+            processed += 1
+            if processed % 100 == 0:
                 db.flush()
         db.commit()
-        if filled:
-            logger.info("进化-回填：%d 条", filled)
+        # 无条件打日志（含 pending=0）——否则「没活干」与「没干活」在日志里长得一样
+        logger.info("进化-回填：pending=%d filled=%d skipped=%d", pending_n, filled, pending_n - filled)
         return filled
     except Exception as exc:  # noqa: BLE001
         db.rollback()
@@ -642,6 +862,13 @@ def refine_skills() -> dict:
             groups.setdefault(key, []).append(ev)
 
         for (env, stype), items in groups.items():
+            # 估值口径污染隔离闸（DSH 09-16 裁定）：冻结期该策略样本只读不参与 ⇒
+            # 整体跳过（含 L1 板块级），既有 evolution_skill 行**不刷新**（保留、不置 0、不删行）
+            items, _diag = contamination_gate(stype, items)
+            if not items:
+                logger.info("进化-提炼·估值口径冻结：%s 本轮不参与（%s；剔除污染样本 %d 条）",
+                            stype, _diag["reason"], _diag["dirty_n"])
+                continue
             updated += _write_skill(env, stype, "all", items, min_samples=0)
 
             # L1 板块级技能（真实板块；morning_dim/全部 不重复写）
@@ -733,7 +960,9 @@ def line_progress(db=None, min_samples: int = 20) -> list[dict]:
     """进化理想·三线达标进度（Q1，2026-09-01 老大拍板定稿）。
 
     短线/波段/长线各自的 胜率/盈亏比/E(R) 当前值与达标判定，
-    达标线 = trading_style.LINE_TARGETS（分线取值：50/45/40 + 盈亏比>1.5 + E(R)>0）。
+    达标线 = trading_style.LINE_TARGETS（**判据 v2**，2026-09-11 老大拍板：短线**取消胜率门槛**、
+    改绑 strict 闸门 + 盈亏比>1.5 + E(R)>0；波段 45% / 长线 40% 维持三条件不变。
+    渲染一律用 `conditions_total`，勿硬编码 /3）。
 
     口径：每条线按 TRADING_STYLES 策略集合汇总 strategy_evolution 已回填记录；
     各策略按自身周期窗口（eval_window.eval_field）取表现字段；

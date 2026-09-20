@@ -467,6 +467,90 @@ export interface MasterDashboard {
   ts: string
 }
 
+// ---------------- 进化理想 · 三线达标进度（短线/波段/长线，E3） ----------------
+
+/** 单条达标线的目标口径（胜率分线取值 + 盈亏比 + E(R)，源自 evaluate_line） */
+export interface LineTargets {
+  line: string // short / mid / long
+  win_rate_target: number // 分线胜率目标（%）：短线 50 / 波段 45 / 长线 40
+  payoff_target: number // 盈亏比目标：1.5
+  er_target: number // 期望收益 E(R) 目标：0
+  win_rate_ok: boolean
+  payoff_ok: boolean
+  er_ok: boolean
+  passed: number // 达标项数 0-3
+  all_passed: boolean
+}
+
+/** 三线达标进度（GET /evolution/line-progress 返回项） */
+export interface LineProgress {
+  line: string // short / mid / long
+  label: string // ⚡ 短线客 / 📈 波段客 / 🏦 长线客
+  n: number // 样本数（<20 → insufficient）
+  insufficient: boolean
+  win_rate: number | null // 胜率（%，0-100）
+  payoff: number | null // 盈亏比
+  avg_ret: number | null // E(R) 平均收益（%）
+  passed: number
+  all_passed: boolean
+  targets: LineTargets
+}
+
+// ---------------- 进化理想 · 三线达标进度 v2（成本/环境/换手率三模块） ----------------
+
+/** 三线达标进度 v2 单线（GET /evolution/line-progress-v2，v1 超集） */
+export interface LineProgressV2 {
+  line: string // short / mid / long
+  label: string
+  win_rate: number | null // 胜率（%，0-100）
+  payoff: number | null // 盈亏比
+  er_gross: number | null // 裸收益 E(R)（不含成本，%）
+  er_net: number | null // 成本后 E(R)（%）
+  cost_impact: number | null // er_gross - er_net（后端算好下发）
+  turnover_annual: number | null // 年换手率（%）
+  annual_cost: number | null // 年化成本（%）
+  net_annual_return: number | null // 成本后年化（%）
+  avg_ret: number | null // E(R) 平均收益（%，bullet meta 沿用 v1 口径）
+  turnover_basis?: string | null // 换手口径说明（如「假设每日全换手 ×250 交易日」）
+  insufficient: boolean // 样本 <20
+  active_today: boolean | null // 该线在当前环境态是否可出手（E(R)>0；按线绑定，非全局开关）
+  position_band: string | null // 该线自己的仓位带，如 "2~4"（不带「成」字，前端追加）
+  targets: LineTargets // v1 裸收益口径（向后兼容，勿用做达标徽章）
+  targets_net?: LineTargets // **成本后权威判定**（单 0235/0306：徽章只认这个；v1 回退时缺省）
+  status?: string // pass / near / fail / insufficient / env-insufficient / env-alert
+  status_net?: string // 成本后状态：pass / fail / insufficient（徽章取此值）
+}
+
+/** 环境总览卡（v2，首屏顶部） */
+export interface EnvOverview {
+  current_state: string // 冰点 / 复苏 / 高潮 / 退潮
+  samples: number // 环境样本天数（<20 → 灰态「仅供参考」）
+  days_total?: number // 环境序列总天数
+  position_band: string // 仓位参考带区间，如 "0~2"（0-10 成，不带「成」字）
+  is_active_today: boolean // 今日是否出手（env_alert 判定输入）
+  alert: boolean // 退潮 + 出手 → 红色警示条（后端算好下发）
+  alert_text?: string // 警示文案（由后端按当前态生成，**勿前端硬编码**）
+  as_of?: string | null // 环境数据截止交易日
+  matrix_source?: string // 矩阵数据来源自证
+}
+
+/** 环境 × 三线矩阵行（3×4 展开） */
+export interface EnvMatrixRow {
+  line: string // short / mid / long
+  env_state: string // 冰点 / 复苏 / 高潮 / 退潮
+  win_rate: number | null
+  er: number | null
+  samples: number // <20 → 数据不足灰态
+  status?: string // env-insufficient 等
+}
+
+/** line-progress-v2 完整响应 */
+export interface LineProgressV2Resp {
+  lines: LineProgressV2[]
+  env: EnvOverview | null
+  env_matrix: EnvMatrixRow[] | null
+}
+
 // ---------------- 操作预判（复盘核心） ----------------
 
 export interface OperationForecast {
@@ -1117,6 +1201,10 @@ export const api = {
   // 策略自我进化
   evolutionDashboard: () => get<EvolutionDashboard>('/api/v1/evolution/dashboard'),
   evolutionMaster: () => get<MasterDashboard>('/api/v1/evolution/master'),
+  // 进化理想 · 三线达标进度（短线/波段/长线）
+  lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
+  // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）
+  lineProgressV2: () => get<LineProgressV2Resp>('/api/v1/evolution/line-progress-v2'),
   watchlist: () => get<WatchItem[]>('/api/v1/watchlist'),
   addWatch: (ts_code: string, group_name = '默认') => post<{ id: number }>('/api/v1/watchlist', { ts_code, group_name }),
   removeWatch: (id: number) => del(`/api/v1/watchlist/${id}`),
@@ -1148,8 +1236,9 @@ export const api = {
   tailScreen: (limit = 10, threshold = 70, date = '') =>
     get<TailResult>(`/api/v1/tail/screen?limit=${limit}&threshold=${threshold}${date ? `&date=${date}` : ''}`),
   tailStats: (days = 30) => get<TailStats>(`/api/v1/tail/stats?days=${days}`),
-  microDragon: (limit = 10) => get<MicroDragonResult>(`/api/v1/microdragon/screen?limit=${limit}`),
-  reboundScreen: (limit = 10) => get<ReboundResult>(`/api/v1/rebound/screen?limit=${limit}`),
+  // bg=true：大盘页轻量预览 —— 只读当日锁定结果，未锁定时后端只触发一次后台生成并返回「未就绪」
+  microDragon: (limit = 10, bg = false) => get<MicroDragonResult>(`/api/v1/microdragon/screen?limit=${limit}${bg ? '&bg=true' : ''}`),
+  reboundScreen: (limit = 10, bg = false) => get<ReboundResult>(`/api/v1/rebound/screen?limit=${limit}${bg ? '&bg=true' : ''}`),
   emotion: () => get<Emotion>(`/api/v1/emotion/today`),
   marketNews: () => get<MarketNews>(`/api/v1/market/news`),
   dailyBrief: () => get<DailyBrief>('/api/v1/market/daily-brief'),

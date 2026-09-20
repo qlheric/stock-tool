@@ -23,11 +23,15 @@ def refine_stocks(
     candidates: list[dict],
     top_n: int = DEFAULT_TOP_N,
     min_signal_score: float = -10,
+    source: str = "",
 ) -> list[dict]:
     """对初选候选做深度精选。
 
     candidates: [{symbol, name, score, reasons/hits, ...}]（初选结果）
     返回按精选分排序的 top_n，附精选理由。
+
+    `source`（2026-09-20 ⑪ 埋点）：**仅供影子埋点标注调用入口**（`screener_<id>` / `industry_*` /
+    `morning`），**不参与任何选股/排序逻辑、不影响返回值**。
     """
     if not candidates:
         return []
@@ -87,7 +91,17 @@ def refine_stocks(
     # 方向优先（买入 > 观望），再按精选分
     dir_rank = {"buy": 0, "hold": 1, "sell": 2}
     refined.sort(key=lambda x: (dir_rank.get(x["direction"], 1), -x["refine_score"]))
-    return refined[:top_n]
+    top = refined[:top_n]
+    # 【2026-09-19 DSH · 件⑲ 影子实验（老大已准「可以」）】**只记录、不改输出**：
+    #   同一候选池再按**事前写死**的反向分排一遍（设计件 §二），落影子台账；
+    #   任何异常一律吞掉（两层 try/except），**返回对象与改动前完全相同**（同一个 list）。
+    try:
+        from app.services.refine_shadow_service import record as _shadow_record
+        # ⑪ 埋点（2026-09-20）：额外把**完整候选池** `refined` 交给埋点落库（台账那一份仍是 `top`）
+        _shadow_record(top, source=source, pool=refined)
+    except Exception:
+        pass
+    return top
 
 
 def _build_reasons(c: dict, signal: dict, resonance, trend_label: str) -> list[str]:

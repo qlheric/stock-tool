@@ -1,4 +1,4 @@
-# 提权：杀掉所有 uvicorn 服务进程（SYSTEM 身份，普通用户无法杀）
+﻿# 提权：杀掉所有 uvicorn 服务进程（SYSTEM 身份，普通用户无法杀）
 $ErrorActionPreference = "Stop"
 $killed = @()
 Get-CimInstance Win32_Process | Where-Object {

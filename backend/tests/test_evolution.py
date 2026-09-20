@@ -20,13 +20,14 @@ class TestNextKline:
     CODE = "TEST00.SH"
 
     @pytest.fixture(autouse=True)
-    def _cleanup(self):
+    def _cleanup(self, test_db_guard):
         yield
         from app.core.database import SessionLocal
         from app.models.kline import KlineDaily
 
         db = SessionLocal()
         try:
+            test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
             db.query(KlineDaily).filter(KlineDaily.ts_code == self.CODE).delete()
             db.commit()
         finally:

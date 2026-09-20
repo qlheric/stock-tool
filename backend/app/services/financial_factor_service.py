@@ -19,6 +19,7 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.financial_factor import FinancialFactor
 from app.models.kline import KlineDaily
+from app.models.stock import StockBasic
 
 logger = get_logger("financial_factor", "calc")
 
@@ -191,8 +192,22 @@ class _Series:
 # 拉取 + 落库
 # ---------------------------------------------------------------------------
 
-def _sample_pool(db, limit: int) -> list[str]:
-    """样本池：最近交易日成交额前 N 只沪深活跃股（排除北交所 .BJ，其日 K 永久缺口）。"""
+def _sample_pool(db, limit: int | None) -> list[str]:
+    """样本池：limit=None 取全 A 活跃非 ST 非北交所（扩池用）；否则最近交易日成交额前 N（排除 .BJ）。
+
+    北交所 .BJ 日 K 永久缺口（memory 高频 #9）；ST 股财务失真——两者一并剔除。
+    """
+    if limit is None:
+        rows = (
+            db.query(StockBasic.ts_code)
+            .filter(
+                StockBasic.is_active == 1,
+                ~StockBasic.name.like("%ST%"),
+                ~StockBasic.ts_code.like("%.BJ"),
+            )
+            .all()
+        )
+        return [r[0] for r in rows]
     latest = db.query(func.max(KlineDaily.trade_date)).scalar()
     rows = (
         db.query(KlineDaily.ts_code)
@@ -224,7 +239,7 @@ def upsert_financial_factor(db, rows: list[dict]) -> int:
     return n
 
 
-def fetch_financial_factors(limit: int = 300, start: str = "20230101", end: str = "") -> dict:
+def fetch_financial_factors(limit: int | None = 300, start: str = "20230101", end: str = "") -> dict:
     """拉取样本池财务因子并落库（fina_indicator 主源 + income 逐股补 comp_type）。
 
     fina_indicator / income 均逐只股票拉取（两接口都不支持按报告期拉全市场，实测 period 参数报错
@@ -242,8 +257,9 @@ def fetch_financial_factors(limit: int = 300, start: str = "20230101", end: str 
     ok = fail = rows = 0
     try:
         pool = _sample_pool(db, limit)
-        logger.info("财务因子拉取：样本池 %d 只（成交额前 %d）", len(pool), limit)
-        for ts_code in pool:
+        mode = "全 A 扩池" if limit is None else "成交额前 %d" % limit
+        logger.info("财务因子拉取：样本池 %d 只（%s）", len(pool), mode)
+        for i, ts_code in enumerate(pool):
             try:
                 fina = adapter.fina_indicator(ts_code, start, end)
                 # comp_type 从 income 逐股补齐（fina_indicator 无 comp_type；income 不支持 period
@@ -256,6 +272,9 @@ def fetch_financial_factors(limit: int = 300, start: str = "20230101", end: str 
             except Exception as exc:  # noqa: BLE001
                 fail += 1
                 logger.error("财务因子拉取失败 %s: %s", ts_code, exc)
+            # 扩池长任务进度：每 500 只落一行进度，后台跑时可观测（防"静默长任务"）
+            if (i + 1) % 500 == 0:
+                logger.info("财务因子拉取进度：%d/%d，成功 %d，失败 %d，落库 %d 行", i + 1, len(pool), ok, fail, rows)
         logger.info("财务因子拉取完成：成功 %d，失败 %d，落库 %d 行", ok, fail, rows)
     finally:
         db.close()

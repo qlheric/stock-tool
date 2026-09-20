@@ -18,6 +18,7 @@ from app.models.indicator import IndicatorDaily
 from app.models.kline import KlineDaily
 from app.models.replay import StrategyEvolutionReplay
 from app.models.stock import StockBasic
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("replay", "calc")
 
@@ -173,9 +174,13 @@ def _trade_dates_between(start: str, end: str) -> list[str]:
         db.close()
 
 
-def run_replay(start_date: str, end_date: str, strategy_ids: list[str] | None = None) -> dict:
-    """批量回放 [start_date, end_date] 每个交易日，幂等 upsert 落库 replay 表。"""
+def run_replay(start_date: str, end_date: str, strategy_ids: list[str] | None = None, batch_id: str = "") -> dict:
+    """批量回放 [start_date, end_date] 每个交易日，幂等 upsert 落库 replay 表。
+
+    batch_id：分账批次标识（派单 20260910-2315），可整体回滚/对比；不传时默认 `r<start>_<end>`。
+    """
     strategy_ids = strategy_ids or REPLAY_STRATEGIES
+    batch_id = batch_id or f"r{start_date}_{end_date}"
     dates = _trade_dates_between(start_date, end_date)
     db = SessionLocal()
     recorded = 0
@@ -206,13 +211,15 @@ def run_replay(start_date: str, end_date: str, strategy_ids: list[str] | None = 
                             emotion_phase=rec["emotion_phase"],
                             environment="全部",
                             factors=rec["factors"],
+                            replay_batch=batch_id,
+                            factor_snapshot="{}",  # 回放 v1 初选不落因子值，因子值由因子试错骨架单独算
                             created_at=_now(),
                         )
                     )
                     recorded += 1
             db.commit()
             logger.info("回放 %s 完成，累计 %d 条", d, recorded)
-        return {"dates": len(dates), "recorded": recorded, "from": start_date, "to": end_date}
+        return {"dates": len(dates), "recorded": recorded, "from": start_date, "to": end_date, "batch_id": batch_id}
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("回放失败: %s", exc)
@@ -234,6 +241,20 @@ def _next_kline(db, ts_code: str, base_date: str, offset: int):
         .all()
     )
     return rows[offset - 1] if len(rows) >= offset else None
+
+
+def _next_klines(db, ts_code: str, base_date: str, n: int):
+    """选股日 base_date **之后**的前 n 个交易日 K 线（升序，供前向收益累乘）。"""
+    return (
+        db.execute(
+            select(KlineDaily)
+            .where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date > base_date)
+            .order_by(KlineDaily.trade_date.asc())
+            .limit(n)
+        )
+        .scalars()
+        .all()
+    )
 
 
 def backfill_replay() -> int:
@@ -269,18 +290,21 @@ def backfill_replay() -> int:
             )
             if sel_row is None or not sel_row.close:
                 continue
-            sel_close = sel_row.close
-            k1 = _next_kline(db, ts, ev.trade_date, 1)
-            k3 = _next_kline(db, ts, ev.trade_date, 3)
-            k5 = _next_kline(db, ts, ev.trade_date, 5)
-            if k1 and k1.close:
-                ev.pct_1d = round((k1.close - sel_close) / sel_close * 100, 2)
-            if k3 and k3.close:
-                ev.pct_3d = round((k3.close - sel_close) / sel_close * 100, 2)
-                ev.win_3d = 1 if ev.pct_3d > 0 else 0
-                ev.hit_3d = 1 if ev.pct_3d >= HIT_3D_THRESHOLD else 0
-            if k5 and k5.close:
-                ev.pct_5d = round((k5.close - sel_close) / sel_close * 100, 2)
+            # pct_N = 选股日后 N 个交易日的累计收益（复权红线：Π(1+pct_chg/100)，禁 close 比值）
+            # 口径与 evolution_service.backfill_evolution 对齐；依据 decisions/2026-09-11-price-caliber-adjustment.md
+            kl = _next_klines(db, ts, ev.trade_date, 5)
+            # 🔴 判据守卫（2026-09-14 DSH 立，与 evolution_service/tail/watch 对齐）：取不到值就不写
+            _v1 = forward_return_pct(kl, 1)
+            if _v1 is not None:
+                ev.pct_1d = _v1
+            _v3 = forward_return_pct(kl, 3)
+            if _v3 is not None:
+                ev.pct_3d = _v3
+                ev.win_3d = 1 if _v3 > 0 else 0
+                ev.hit_3d = 1 if _v3 >= HIT_3D_THRESHOLD else 0
+            _v5 = forward_return_pct(kl, 5)
+            if _v5 is not None:
+                ev.pct_5d = _v5
             filled += 1
             if filled % 100 == 0:
                 db.flush()

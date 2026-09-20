@@ -121,13 +121,13 @@
 }
 .money-gate-main { display: flex; flex-direction: column; gap: 2px; }
 .money-gate-label { font-size: 15px; font-weight: 700; }
-.money-gate-advice { font-size: 12px; opacity: 0.85; }
-.money-gate-green { color: var(--down); border-color: rgba(125,255,176,0.3); background: rgba(125,255,176,0.08); }
-.money-gate-green .money-gate-dot { background: var(--down); box-shadow: 0 0 10px rgba(125,255,176,0.8); }
-.money-gate-yellow { color: #ffd98a; border-color: rgba(255,217,138,0.3); background: rgba(255,217,138,0.08); }
-.money-gate-yellow .money-gate-dot { background: #ffd98a; box-shadow: 0 0 10px rgba(255,217,138,0.8); }
-.money-gate-red { color: var(--up); border-color: rgba(255,107,107,0.3); background: rgba(255,107,107,0.08); }
-.money-gate-red .money-gate-dot { background: var(--up); box-shadow: 0 0 10px rgba(255,107,107,0.8); }
+.money-gate-advice { font-size: 12px; color: var(--fg-soft); opacity: 1; }
+.money-gate-green { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 30%, transparent); background: color-mix(in srgb, var(--accent-2) 8%, transparent); }
+.money-gate-green .money-gate-dot { background: var(--accent-2); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-2) 80%, transparent); }
+.money-gate-yellow { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent); }
+.money-gate-yellow .money-gate-dot { background: var(--warning); box-shadow: 0 0 10px color-mix(in srgb, var(--warning) 80%, transparent); }
+.money-gate-red { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent); }
+.money-gate-red .money-gate-dot { background: var(--warning); box-shadow: 0 0 10px color-mix(in srgb, var(--warning) 80%, transparent); }
 .money-gate-pending { color: var(--muted); border-color: var(--card-border); background: rgba(255,255,255,0.04); }
 .money-gate-pending .money-gate-dot { background: var(--muted); box-shadow: none; }
 

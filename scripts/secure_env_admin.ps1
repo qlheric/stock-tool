@@ -1,4 +1,4 @@
-# 提权：收紧 .env 权限（仅当前用户 + SYSTEM + Administrators，移除 Users/Authenticated Users）
+﻿# 提权：收紧 .env 权限（仅当前用户 + SYSTEM + Administrators，移除 Users/Authenticated Users）
 $ErrorActionPreference = "Stop"
 $env_file = "G:\workagent1\stock-tool\.env"
 $user = "$env:USERDOMAIN\$env:USERNAME"

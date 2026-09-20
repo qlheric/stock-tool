@@ -28,6 +28,41 @@ def _denorm_date(d: str) -> str:
     return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) >= 8 else d
 
 
+# 估值长表列：库内 indicator 名 → daily_basic 宽表字段名
+VALUATION_FIELDS = (("pe_ttm", "pe_ttm"), ("pb", "pb"), ("ps_ttm", "ps_ttm"))
+
+
+def to_valuation_long(rows: list[dict], trade_date: str) -> list[dict]:
+    """`daily_basic` 全市场宽表 → 估值长表（纯函数，便于单测）。
+
+    入参 rows 每行形如 `{ts_code, trade_date, pe_ttm, pb, ps_ttm, ...}`（其余字段忽略）。
+    规则：① 每只股票 × 3 个指标各一行；② **数值为空/非数则跳过该行**——
+    绝不写 `value=None`（回填戒律 AGENTS v1.8.4①：取不到值保持原值，不用 None 覆盖）；
+    ③ `trade_date` 一律用入参（官方行内 `trade_date` 已是 `YYYYMMDD`，直接取会与库内
+    `YYYY-MM-DD` 格式不一致）。
+    """
+    out: list[dict] = []
+    d = str(trade_date)[:10]
+    for row in rows or []:
+        ts_code = str(row.get("ts_code") or "").strip()
+        if not ts_code:
+            continue
+        for indicator, field in VALUATION_FIELDS:
+            raw = row.get(field)
+            if raw is None:
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if value != value:  # NaN（float('nan') 自身不等于自身）
+                continue
+            out.append(
+                {"ts_code": ts_code, "indicator": indicator, "trade_date": d, "value": value}
+            )
+    return out
+
+
 class TushareAdapter(BaseAdapter):
     name = "tushare"
 
@@ -88,6 +123,33 @@ class TushareAdapter(BaseAdapter):
         )
         return df.to_dict("records") if df is not None else []
 
+    def _latest_shares(self) -> dict[str, dict]:
+        """最近一个交易日全市场股本快照 {ts_code: {total_share, float_share}}，单位**万股**。
+
+        ⚠️ 股本两列**不在 `stock_basic`**：该接口会**静默丢弃** `total_share/float_share`
+        （实测 fields 被丢弃且不报错），旧实现据此 `or 0` ⇒ 两列恒为 0.0、定时任务重跑
+        永远补不上。正确来源 = `daily_basic`。
+        停牌股当日无记录 ⇒ 不返回该 ts_code（下游 `upsert` 用 `if rec.get(x)` 判空，
+        0 不覆盖已有值，故缺口不会被写成 0）。
+        """
+        from datetime import datetime, timedelta
+
+        today = datetime.now()
+        # 20 天窗口：覆盖春节等最长休市，确保区间内必有交易日
+        cal = self.trade_cal(
+            _denorm_date((today - timedelta(days=20)).strftime("%Y%m%d")),
+            _denorm_date(today.strftime("%Y%m%d")),
+        )
+        if not cal:
+            return {}
+        self._throttle()
+        df = self._api().daily_basic(
+            trade_date=_norm_date(max(cal)), fields="ts_code,total_share,float_share"
+        )
+        if df is None or df.empty:
+            return {}
+        return {r["ts_code"]: r for r in df.to_dict("records")}
+
     @retry(max_tries=3)
     def get_stock_list(self) -> list[dict]:
         """全量 A 股基础信息（含行业/上市日期/股本）——兼容早期接口。"""
@@ -97,11 +159,13 @@ class TushareAdapter(BaseAdapter):
         df = self._api().stock_basic(
             exchange="",
             list_status="L",
-            fields="ts_code,symbol,name,industry,market,list_date,total_share,float_share",
+            fields="ts_code,symbol,name,industry,market,list_date",
         )
+        shares = self._latest_shares()
         records = []
         for _, row in df.iterrows():
             ts_code = str(row["ts_code"])
+            sh = shares.get(ts_code) or {}
             records.append(
                 {
                     "ts_code": ts_code,
@@ -109,12 +173,14 @@ class TushareAdapter(BaseAdapter):
                     "name": str(row["name"]).strip(),
                     "industry": str(row.get("industry") or ""),
                     "market": str(row.get("market") or ""),
-                    "list_date": str(row.get("list_date") or "")[:10],
-                    "total_share": float(row.get("total_share") or 0),
-                    "float_share": float(row.get("float_share") or 0),
+                    # 8 位 YYYYMMDD → 库内既有格式 YYYY-MM-DD（原 `[:10]` 对 8 位串是空操作）
+                    "list_date": _denorm_date(str(row.get("list_date") or "")),
+                    "total_share": float(sh.get("total_share") or 0),
+                    "float_share": float(sh.get("float_share") or 0),
                 }
             )
-        logger.info("Tushare 股票列表获取完成，共 %d 只", len(records))
+        logger.info("Tushare 股票列表获取完成，共 %d 只（股本 %d 只有值）",
+                    len(records), len(shares))
         return records
 
     @retry(max_tries=3)
@@ -126,6 +192,17 @@ class TushareAdapter(BaseAdapter):
             fields="ts_code,trade_date,close,pe_ttm,pb,ps_ttm,total_mv,circ_mv,turnover_rate",
         )
         return df.to_dict("records") if df is not None else []
+
+    @retry(max_tries=3)
+    def valuation_long(self, trade_date: str) -> list[dict]:
+        """某交易日全市场估值**长表**：`(ts_code, indicator, trade_date, value)`。
+
+        形态转换（2026-09-16 派单 20260916-1155 ①）：百度链路「逐股 × 逐指标」需
+        5,543 × 2 次请求/日，改为 `daily_basic` **单次调用拿全市场**（约 5,000 行 ×
+        3 指标），请求量下降 4 个数量级；顺带补齐百度链路从未采过的 `ps_ttm`。
+        """
+        rows = self.daily_basic(trade_date)
+        return to_valuation_long(rows, trade_date)
 
     @retry(max_tries=3)
     def daily(self, ts_code: str, start: str, end: str) -> list[dict]:

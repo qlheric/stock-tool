@@ -25,6 +25,15 @@ from pathlib import Path
 
 ROOT = Path(r"G:\workagent1\stock-tool")
 LOG = ROOT / "logs" / "watchdog.log"
+# 🔴 2026-09-14 DSH：后端控制台输出**不再挂 LOG**（watchdog.log 7 小时涨到 ≈60MB 的根因）。
+# 旧行为：_launch_service 把后端 stdout/stderr 直接接在 LOG 上 ⇒
+#   ① 后端句柄常驻 ⇒ watchdog 每分钟 rename 轮转 LOG 必失败（WinError 32，12×1s 重试噪声）；
+#   ② 后端控制台输出（日志双写 + akshare tqdm 进度条）把 LOG 撑爆，实测尾部 3000 行里 80% 是进度条。
+# 新行为：走独立文件 CONSOLE_LOG（拉起前若 >5MB 先轮转，此刻旧后端已死、句柄可释放），
+#   并给后端置 STOCKTOOL_CONSOLE=0 / STOCKTOOL_TQDM=0（见 backend/app/core/logging.py）⇒
+#   控制台只剩 uvicorn 自身启动行与真异常栈，量级 KB 级；watchdog.log 回归「只记 watchdog 事件」。
+CONSOLE_LOG = ROOT / "logs" / "backend_console.log"
+_CONSOLE_ROTATE_MB = 5
 LOCK = ROOT / "logs" / "watchdog.lock"
 _LOCK_TTL = 120  # 秒：锁文件超过此时间视为过期（前一个 watchdog 异常退出后仍可拉起）
 
@@ -36,6 +45,19 @@ _COOLDOWN_SECONDS = 1800  # 30 分钟冷却：防误判导致的"杀-启"循环
 KILL_PS1 = ROOT / "scripts" / "kill_service_admin.ps1"
 
 
+def _rotate_logs_quietly() -> None:
+    """日志砖头治理（2026-09-12 DSH）：本进程每分钟跑一次，文件一空闲就把大日志轮转掉。"""
+    try:
+        import subprocess
+        subprocess.run(
+            [str(ROOT / 'backend' / '.venv' / 'Scripts' / 'python.exe'), '-X', 'utf8',
+             str(ROOT / 'scripts' / 'rotate_logs.py')],
+            capture_output=True, timeout=30,
+        )
+    except Exception:
+        pass
+
+
 def _log(msg: str) -> None:
     try:
         LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -43,6 +65,27 @@ def _log(msg: str) -> None:
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [watchdog] {msg}\n")
     except Exception:  # noqa: BLE001
         pass
+
+def _rotate_console_log() -> None:
+    """拉起前轮转后端控制台日志（≥5MB 才动）。
+
+    只在拉起前做：此刻旧后端已死或正在死，句柄释放才有机会 rename 成功。
+    重试 12×1s —— 旧进程被杀后句柄释放有延迟（同 LOG 的 WinError 32 经验）。
+    """
+    for _try in range(12):
+        try:
+            if CONSOLE_LOG.exists() and CONSOLE_LOG.stat().st_size > _CONSOLE_ROTATE_MB * 1024 * 1024:
+                dst = CONSOLE_LOG.with_name(
+                    CONSOLE_LOG.name + "." + time.strftime("%Y%m%d-%H%M"))
+                CONSOLE_LOG.rename(dst)
+                _log("rotated %s -> %s (%.1f MB), waited %ds"
+                     % (CONSOLE_LOG.name, dst.name, dst.stat().st_size / 1048576, _try))
+            break
+        except Exception as exc:  # noqa: BLE001
+            if _try >= 11:
+                _log("rotate %s skipped after 12 tries: %s" % (CONSOLE_LOG.name, exc))
+            else:
+                time.sleep(1)
 
 
 def _acquire_lock() -> bool:
@@ -130,7 +173,11 @@ def _kill_service() -> bool:
 
 
 def _launch_service() -> None:
-    """拉起 uvicorn（无窗口）。"""
+    """拉起 uvicorn（无窗口）。
+
+    2026-09-14 DSH：stdout/stderr 改挂 CONSOLE_LOG（**不再挂 LOG**），并显式关掉后端
+    控制台日志与控制台进度条 —— 见文件头 CONSOLE_LOG 处注释。
+    """
     backend = ROOT / "backend"
     py = backend / ".venv" / "Scripts" / "python.exe"
     if not py.exists():
@@ -138,9 +185,13 @@ def _launch_service() -> None:
     if not py.exists():
         _log(f"python not found under {backend / '.venv' / 'Scripts'}")
         return
-    _log(f"launching: {py.name} -m uvicorn app.main:app --port 8765")
+    _log(f"launching: {py.name} -m uvicorn app.main:app --port 8765 (console -> {CONSOLE_LOG.name})")
     try:
-        with LOG.open("a", encoding="utf-8", errors="replace") as f:
+        _rotate_console_log()
+        env = os.environ.copy()
+        env["STOCKTOOL_CONSOLE"] = "0"  # app 日志不再双写控制台（分类文件已含全部记录）
+        env["STOCKTOOL_TQDM"] = "0"     # 静音 akshare 的 tqdm 进度条（占旧日志尾部 80%）
+        with CONSOLE_LOG.open("a", encoding="utf-8", errors="replace") as f:
             subprocess.Popen(
                 [str(py), "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8765",
                  "--no-access-log"],
@@ -148,6 +199,7 @@ def _launch_service() -> None:
                 creationflags=subprocess.CREATE_NO_WINDOW,
                 stdout=f,
                 stderr=subprocess.STDOUT,
+                env=env,
             )
     except Exception as exc:  # noqa: BLE001
         _log(f"launch failed: {exc}")
@@ -189,6 +241,22 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # 2026-09-12 DSH：**拉起前先轮转**（此刻旧后端已死、句柄已释放）——
+    #   否则新后端会把 stdout 挂在同一个 watchdog.log 上，文件被持续持有、永远轮不动。
+    #   重试 12×1s：旧进程被杀后句柄释放有延迟（实测首次直接 rename 会 WinError 32）。
+    for _try in range(12):
+        try:
+            if LOG.exists() and LOG.stat().st_size > 20 * 1024 * 1024:
+                dst = LOG.with_name(LOG.name + "." + time.strftime("%Y%m%d-%H%M"))
+                LOG.rename(dst)
+                _log("rotated %s -> %s (%.1f MB), waited %ds" % (LOG.name, dst.name, dst.stat().st_size / 1048576, _try))
+            break
+        except Exception as exc:  # noqa: BLE001
+            if _try >= 11:
+                _log("rotate before spawn skipped after 12 tries: %s" % exc)
+            else:
+                time.sleep(1)
+    _rotate_logs_quietly()
     try:
         main()
     except Exception as exc:  # noqa: BLE001

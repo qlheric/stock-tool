@@ -11,7 +11,7 @@ from app.models.futures_market import MarketDaily
 from app.services.fetch_ext_service import update_market
 
 
-def test_update_market_none_prev_close(monkeypatch):
+def test_update_market_none_prev_close(monkeypatch, test_db_guard):
     item_code = "TEST_NONE_GUARD"
     today = dt.date.today().isoformat()
     yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
@@ -26,9 +26,10 @@ def test_update_market_none_prev_close(monkeypatch):
 
     monkeypatch.setattr(fund_adapter.FundAdapter, "get_fx_spot", _fake_fx_spot)
 
-    # 插入一条前一日 close=None 的历史记录（复现 NoneType 报错场景）
+    # item_code 为专属合成码（真实库不会用到），但仍是写入 → 先过隔离保险
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除/写入（P0 2026-09-11）
         db.query(MarketDaily).filter(MarketDaily.item_code == item_code).delete()
         db.add(MarketDaily(
             item_code=item_code, item_name="测试",
@@ -46,6 +47,7 @@ def test_update_market_none_prev_close(monkeypatch):
         # 清理测试数据
         db = SessionLocal()
         try:
+            test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
             db.query(MarketDaily).filter(MarketDaily.item_code == item_code).delete()
             db.commit()
         finally:

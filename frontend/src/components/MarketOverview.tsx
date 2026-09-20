@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type DailyBrief, type Emotion, type EtfResult, type External, type FundOverview, type IndexQuote, type MarketNews, type MicroDragonResult, type MorningResult, type Overview, type RealPosition, type ReboundResult, type SearchResult, type TailResult, type WatchItem } from '../api/client'
 import RealPositionPanel from './RealPositionPanel'
 import TempGauge from './TempGauge'
+import E3HomeStrip from './E3HomeStrip'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -460,6 +461,7 @@ function MarketOverview({
   onKnowledge,
   onJournal,
   onStockCard,
+  onE3,
 }: {
   onPick: (code: string) => void
   onIndexPick: (code: string) => void
@@ -480,6 +482,7 @@ function MarketOverview({
   onKnowledge: () => void
   onJournal: () => void
   onStockCard: () => void
+  onE3: () => void
 }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [external, setExternal] = useState<External | null>(null)
@@ -526,11 +529,14 @@ function MarketOverview({
     async function load() {
       try {
         // 并行加载（各接口均有服务端缓存，互不阻塞）
-        const [ov, ext, etfData, fundData, emoData, watchData, realData] = await Promise.all([
-          api.overview(),
-          api.external(),
+        // 防御：本组全部 catch(() => null) —— 任一接口失败只降级该项，不让 Promise.all
+        // 整体 reject 导致后续 setState 全不执行（断网/超时下首页整屏空白）。
+        // 资金概览（fund-overview）已移出本 15s 轮询：它是全市场快照重活（日志「采集 55xx 只快照」），
+        // 改由下方 loadFund 独立 30 分钟刷新（2026-09-15 大盘页重活收敛）。
+        const [ov, ext, etfData, emoData, watchData, realData] = await Promise.all([
+          api.overview().catch(() => null),
+          api.external().catch(() => null),
           api.etfScreen('all', 5).catch(() => null),
-          api.fundOverview().catch(() => null),
           api.emotion().catch(() => null),
           api.watchlist().catch(() => null), // 自选股价格随刷新滚动
           api.realPositions().catch(() => null), // 真实持仓（手动录入）
@@ -550,7 +556,6 @@ function MarketOverview({
           setOverview(ov)
           setExternal(ext)
           if (etfData) setEtf(etfData)
-          if (fundData) setFund(fundData)
           if (emoData) setEmotion(emoData)
           if (watchData) setWatchItems(watchData)
           setWatchLoaded(true)
@@ -563,13 +568,17 @@ function MarketOverview({
         if (!cancelled) setError(e instanceof Error ? e.message : String(e))
       }
     }
-    // 功能精选（早盘宝/盘尾宝/微龙战法），失败静默降级
+    // 功能精选（早盘宝/盘尾宝/微龙战法/A杀反抽）：4 个请求**同一 tick 并发**（单个 Promise.all，
+    // 不拆成多个 interval）。微龙/反抽传 bg=true：大盘页只读当日锁定结果，未锁定时后端只触发
+    // 一次后台生成并返回「未就绪」，不在请求里跑全市场扫描（2026-09-15 大盘页重活收敛）。
+    let featuresRetried = false
+    let featuresRetryTimer: ReturnType<typeof setTimeout> | undefined
     async function loadFeatures() {
       const [m, t, d, r, w] = await Promise.all([
         api.morningScreen(3).catch(() => null),
         api.tailScreen(3, 70).catch(() => null),
-        api.microDragon(3).catch(() => null),
-        api.reboundScreen(3).catch(() => null),
+        api.microDragon(3, true).catch(() => null),
+        api.reboundScreen(3, true).catch(() => null),
         api.watchlist().catch(() => [] as WatchItem[]),
       ])
       if (m) setMorningTop(m)
@@ -578,6 +587,12 @@ function MarketOverview({
       if (r) setReboundTop(r)
       if (w) setWatchItems(w)
       setWatchLoaded(true)
+      // 未就绪（后台生成中）只补取一次，不重复触发；后端另有「在跑锁 + 10 分钟冷却」兜底
+      const notReady = (x: { status?: string } | null) => x?.status === 'generating'
+      if (!featuresRetried && (notReady(d) || notReady(r))) {
+        featuresRetried = true
+        featuresRetryTimer = setTimeout(() => { if (!cancelled) loadFeatures() }, 60 * 1000)
+      }
     }
     load()
     loadFeatures()
@@ -590,6 +605,16 @@ function MarketOverview({
     }
     loadNews()
     const newsTimer = setInterval(loadNews, 30 * 60 * 1000)
+    // 资金概览：全市场快照重活（5500+ 只）→ 独立 30 分钟刷新，不跟 15s 行情轮询
+    // （原实现挂在 load() 里：盘中每 15s 发请求、服务端 60s 缓存，等于每 60s 扫一次全市场）
+    async function loadFund() {
+      try {
+        const fd = await api.fundOverview()
+        if (!cancelled && fd) setFund(fd)
+      } catch { /* 静默降级 */ }
+    }
+    loadFund()
+    const fundTimer = setInterval(loadFund, 30 * 60 * 1000)
     // 盘中实时滚动：交易日 9:30-15:00 每 15s 全量刷新；盘外每 60s（4 tick）
     let tick = 0
     const timer = setInterval(() => {
@@ -651,6 +676,8 @@ function MarketOverview({
       clearInterval(timer)
       clearInterval(rtTimer)
       clearInterval(newsTimer)
+      clearInterval(fundTimer)
+      if (featuresRetryTimer) clearTimeout(featuresRetryTimer)
     }
   }, [])
 
@@ -661,17 +688,20 @@ function MarketOverview({
           <span className="logo-dot" />
           <h1>StockPulse <span className="brand-sub">· 市场脉搏</span></h1>
         </div>
-        <nav className="main-nav">
-          {/* 组① 风控 · 市场结构/排雷/风控 */}
+        {/* flexWrap：**防止再加一个入口就把「更多」挤出可视区**——
+            2026-09-11 事故：加了 1 个按钮 → .main-nav 内容 845px > 可视 765px → 不换行直接裁掉，
+            「更多」里的早盘宝/盘尾宝/复盘 全部点不到（老大报障）。宁可换行，不能静默消失。 */}
+        <nav className="main-nav" style={{ flexWrap: 'wrap' }}>
+          {/* 组① 常用（老大 2026-09-11 指定置前）：早盘宝 / 盘尾宝 / 复盘 */}
           <div className="nav-group">
-            <button className="nav-btn" onClick={onStruct} title="市场结构 · 龙虎榜/概念热度/北向资金/连板梯队">
-              <span className="nav-ico">📊</span>结构
+            <button className="nav-btn" onClick={onMorning} title="早盘宝 · 竞价选股 + 进化权重">
+              <span className="nav-ico">☀</span>早盘宝
             </button>
-            <button className="nav-btn" onClick={onTrap} title="个股排雷 · 财务暴雷/限售解禁/股权质押">
-              <span className="nav-ico">🛑</span>排雷
+            <button className="nav-btn" onClick={onTail} title="盘尾宝 · 尾盘选股 + 独立进化">
+              <span className="nav-ico">☾</span>盘尾宝
             </button>
-            <button className="nav-btn" onClick={onRisk} title="风控中心 · 年度收益/回撤预警/交易计划/持仓集中度">
-              <span className="nav-ico">🛡</span>风控
+            <button className="nav-btn" onClick={onReport} title="复盘 · 当日结论/操作预判/进化成效">
+              <span className="nav-ico">▤</span>复盘
             </button>
           </div>
           <div className="nav-divider" />
@@ -700,11 +730,13 @@ function MarketOverview({
           <div className="nav-divider" />
           <MoreMenu
             items={[
-              { icon: '☀', label: '早盘宝', onClick: onMorning },
-              { icon: '☾', label: '盘尾宝', onClick: onTail },
+              // 低频/专业入口（老大 2026-09-11：「结构/排雷/风控这些该隐藏的」）
+              { icon: '📊', label: '市场结构', onClick: onStruct },
+              { icon: '🛑', label: '个股排雷', onClick: onTrap },
+              { icon: '🛡', label: '风控中心', onClick: onRisk },
+              { icon: '🎯', label: '三线达标仪表盘', onClick: onE3 },
               { icon: '▤', label: 'ETF', onClick: onEtf },
               { icon: '⟲', label: '回测', onClick: onBacktest },
-              { icon: '▤', label: '复盘', onClick: onReport },
               { icon: '◈', label: '模拟盘', onClick: onSim },
               { icon: '📚', label: '战法知识库', onClick: onKnowledge },
               { icon: '📓', label: '交易日记', onClick: onJournal },
@@ -729,6 +761,9 @@ function MarketOverview({
           🛑 今日已触发日内熔断（当日亏损 ≥2%）：停止开新仓，持仓按卖出信号处理。
         </div>
       )}
+
+      {/* 三线达标进度 · 环境总览（首屏顶部，设计稿 §3.2；DSH 2026-09-11 加） */}
+      <E3HomeStrip onOpen={onE3} />
 
       {/* 每日决策摘要（今日结论） */}
       {brief && (

@@ -102,6 +102,7 @@
   --shadow-lg: 0 8px 28px rgba(0,0,0,0.38);   /* .panel 默认 */
   --shadow-xl: 0 12px 40px rgba(0,0,0,0.45);  /* .panel:hover */
   --shadow-glow-gold: 0 0 20px rgba(201,169,98,0.12);
+  --btn-ghost: rgba(255, 255, 255, 0.05);   /* 幽灵玻璃按钮：白透底（细边框玻璃由 --glass-border-white 承担） */
 
   /* ===== 动效 ===== */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);

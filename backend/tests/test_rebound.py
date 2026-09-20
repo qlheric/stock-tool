@@ -12,11 +12,17 @@ from app.services import rebound_service as rs
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
-    """模块级：测试后清理本模块写入的数据，避免污染。"""
+def _cleanup(test_db_guard):
+    """模块级：测试后清理本模块写入的数据，避免污染。
+
+    注意：9999%/99% 前缀只保证"删的都是自己 seed 的行"，不是隔离本身——
+    真正的隔离保证是 conftest 强制测试库 + 本 fixture 的 test_db_guard 双保险
+    （P0 2026-09-11：此前该测试直连 SessionLocal，无任何库级护栏）。
+    """
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)
         db.query(ReboundWatch).filter(ReboundWatch.ts_code.like("9999%")).delete()
         db.query(ReboundTrigger).filter(ReboundTrigger.ts_code.like("9999%")).delete()
         db.query(ReboundSkill).filter(ReboundSkill.band.like("99%")).delete()

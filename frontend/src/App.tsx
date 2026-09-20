@@ -19,6 +19,7 @@ import TrapPage from './components/TrapPage'
 import KnowledgePage from './components/KnowledgePage'
 import JournalPage from './components/JournalPage'
 import StockCardPage from './components/StockCardPage'
+import E3Dashboard from './components/E3Dashboard'
 
 type View =
   | { kind: 'market' }
@@ -39,6 +40,7 @@ type View =
   | { kind: 'knowledge' }
   | { kind: 'journal' }
   | { kind: 'stockcard' }
+  | { kind: 'e3' }
   | { kind: 'stock'; code: string }
   | { kind: 'index'; code: string }
 
@@ -120,37 +122,47 @@ function App() {
   // 支持 URL 直达：?index=000001 / ?stock=600519 / ?view=report
   const params = new URLSearchParams(window.location.search)
   const v = params.get('view')
-  const initView: View = v === 'report'
+  const initView: View = v === 'e3'
+    ? { kind: 'e3' }
+    : v === 'report'
     ? { kind: 'report' }
     : v === 'screener'
       ? { kind: 'screener' }
-      : v === 'morning'
-        ? { kind: 'morning' }
-        : v === 'tail'
-          ? { kind: 'tail' }
-          : v === 'dragon'
-            ? { kind: 'dragon' }
-            : v === 'rebound'
-              ? { kind: 'rebound' }
-              : v === 'etf'
-            ? { kind: 'etf' }
-            : v === 'risk'
-              ? { kind: 'risk' }
-              : v === 'struct'
-                ? { kind: 'struct' }
-                : v === 'trap'
-                  ? { kind: 'trap' }
-                  : v === 'knowledge'
-                    ? { kind: 'knowledge' }
-                    : v === 'journal'
-                      ? { kind: 'journal' }
-                      : v === 'stockcard'
-                        ? { kind: 'stockcard' }
-                        : params.get('index')
-                  ? { kind: 'index', code: params.get('index')! }
-                  : params.get('stock')
-                    ? { kind: 'stock', code: params.get('stock')! }
-                    : { kind: 'market' }
+      : v === 'alerts'
+        ? { kind: 'alerts' }
+        : v === 'backtest'
+          ? { kind: 'backtest' }
+          : v === 'watch'
+            ? { kind: 'watch' }
+            : v === 'sim'
+              ? { kind: 'sim' }
+              : v === 'morning'
+                ? { kind: 'morning' }
+                : v === 'tail'
+                  ? { kind: 'tail' }
+                  : v === 'dragon'
+                    ? { kind: 'dragon' }
+                    : v === 'rebound'
+                      ? { kind: 'rebound' }
+                      : v === 'etf'
+                        ? { kind: 'etf' }
+                        : v === 'risk'
+                          ? { kind: 'risk' }
+                          : v === 'struct'
+                            ? { kind: 'struct' }
+                            : v === 'trap'
+                              ? { kind: 'trap' }
+                              : v === 'knowledge'
+                                ? { kind: 'knowledge' }
+                                : v === 'journal'
+                                  ? { kind: 'journal' }
+                                  : v === 'stockcard'
+                                    ? { kind: 'stockcard' }
+                                    : params.get('index')
+                                      ? { kind: 'index', code: params.get('index')! }
+                                      : params.get('stock')
+                                        ? { kind: 'stock', code: params.get('stock')! }
+                                        : { kind: 'market' }
   const [view, setView] = useState<View>(initView)
   const [authed, setAuthed] = useState(false)
 
@@ -273,6 +285,15 @@ function App() {
   if (view.kind === 'stockcard') {
     return <StockCardPage onBack={() => setView({ kind: 'market' })} />
   }
+  if (view.kind === 'e3') {
+    // 三线达标仪表盘 v2（进化理想）：三线胜率进度 + 环境总览 + 环境×三线矩阵 + 成本后 E(R)
+    return (
+      <div className="page">
+        <button className="back-btn" onClick={() => setView({ kind: 'market' })}>← 大盘</button>
+        <E3Dashboard />
+      </div>
+    )
+  }
   return (
     <div className="page">
       <MarketOverview
@@ -295,6 +316,7 @@ function App() {
         onKnowledge={() => setView({ kind: 'knowledge' })}
         onJournal={() => setView({ kind: 'journal' })}
         onStockCard={() => setView({ kind: 'stockcard' })}
+        onE3={() => setView({ kind: 'e3' })}
       />
       <footer className="footer">本工具仅供学习研究，不构成投资建议 · 数据来源：新浪/腾讯/东财/乐咕/百度</footer>
     </div>

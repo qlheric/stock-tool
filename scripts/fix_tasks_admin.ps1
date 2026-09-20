@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # 提权脚本：StockPulseWatchdog 增加「开机触发」+ 自愈频率 1 分钟
 # 1. AtStartup 触发器：开机立即运行 watchdog（不等 5 分钟）
 # 2. 每 1 分钟时间触发器：服务死亡后最快 1 分钟内自愈

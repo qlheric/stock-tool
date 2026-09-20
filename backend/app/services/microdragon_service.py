@@ -17,6 +17,8 @@
 【预期差特征】成本优势明显但逻辑存在失效风险 → 标注"博弈预期差"标签
 """
 import datetime as dt
+import threading
+import time
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -27,6 +29,7 @@ from app.core.logging import get_logger
 from app.models.enhance import FinancialMetric
 from app.models.kline import KlineDaily
 from app.models.stock import StockBasic
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("microdragon", "calc")
 
@@ -70,6 +73,85 @@ def _fetch_spot() -> list[dict]:
     from app.collectors.spot_adapter import fetch_spot
 
     return fetch_spot(require_fund=True)
+
+
+# ==================== 当日锁定 + 后台生成（复用 tail_service 范式，2026-09-15）====================
+# 背景：微龙战法原读路径每次缓存过期（600s）都重跑一次全市场扫描（实测日志「采集 5562 只快照」），
+# 大盘页与微龙页重复触发 ⇒ 与盘尾宝/早盘宝统一为「当日锁定」：当天生成一次后只读锁定结果。
+def _microdragon_cache_path(today: str):
+    """微龙战法当日结果文件（锁定：当天生成后不再重复全市场扫描）。"""
+    from app.core.config import DATA_DIR
+
+    d = DATA_DIR / "microdragon"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"microdragon_{today}.json"
+
+
+def _load_locked_result(today: str):
+    """读当日已锁定的微龙战法结果；无则 None。"""
+    import json
+
+    p = _microdragon_cache_path(today)
+    try:
+        if p.exists():
+            with p.open("r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("微龙战法锁定结果读取失败: %s", exc)
+    return None
+
+
+def _save_locked_result(today: str, result: dict) -> None:
+    """落盘当日微龙战法结果（当日锁定）。
+
+    空结果不落锁（同盘尾宝 9-04 空手锁死事故口径）：数据源正常但漏斗后 0 只是合理结论，
+    若落锁则当天无法再生成；数据源故障在漏斗前已由快照条数体现，不经过本函数。
+    """
+    import json
+
+    if not result.get("results"):
+        logger.info("微龙战法：%s 空结果，不落锁（当天可重新生成）", today)
+        return
+    try:
+        p = _microdragon_cache_path(today)
+        p.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("微龙战法锁定结果落盘失败: %s", exc)
+
+
+# 后台生成去重：同一时刻只允许一个全市场扫描在跑；10 分钟冷却避免空结果时被前端反复触发。
+# ponytail: 进程内标志（同早盘宝 _exclusive_generate 口径），多进程部署再换文件锁。
+_scan_lock = threading.Lock()
+_last_kick_ts = 0.0
+_KICK_COOLDOWN_SEC = 600.0
+
+
+def kick_async_generate(limit: int = 10) -> bool:
+    """后台跑一次当日微龙战法并落锁，立即返回（不阻塞请求）。
+
+    返回是否真的起了任务：已在跑 / 冷却期内 → False（前端「未就绪不重复触发」的服务端兜底）。
+    """
+    global _last_kick_ts
+
+    if not _scan_lock.acquire(blocking=False):
+        logger.info("微龙战法：已有生成任务在跑，本次不重复触发")
+        return False
+    if time.monotonic() - _last_kick_ts < _KICK_COOLDOWN_SEC:
+        _scan_lock.release()
+        logger.info("微龙战法：距上次后台生成不足 %.0fs，本次不重复触发", _KICK_COOLDOWN_SEC)
+        return False
+    _last_kick_ts = time.monotonic()
+
+    def _run() -> None:
+        try:
+            run_micro_dragon(limit=limit)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("微龙战法后台生成失败: %s", exc)
+        finally:
+            _scan_lock.release()
+
+    threading.Thread(target=_run, daemon=True).start()
+    return True
 
 
 def _load_financial(ts_code: str) -> list[dict]:
@@ -213,12 +295,18 @@ def _stock_industry(ts_code: str) -> str:
         db.close()
 
 
-def run_micro_dragon(limit: int = 10) -> dict:
+def run_micro_dragon(limit: int = 10, bg: bool = False) -> dict:
     """运行微龙战法：市值漏斗 → 财务拐点 → 低关注度 → 信号确认。
+
+    核心语义（当日锁定，2026-09-15 起）：当天第一次生成后结果落盘锁定，之后任何调用
+    （大盘页/微龙页刷新）都直接返回锁定结果，不重复全市场扫描 —— 与盘尾宝/早盘宝同范式。
 
     保护（防误导数据）：
     1. 非交易日：返回空（不采集不入库）
     2. 交易日但 9:25 前：快照仍是上一交易日数据，返回 pending
+    3. bg=True（大盘页轻量预览用）：未锁定时**不在请求里跑全市场扫描**，只触发一次后台
+       生成并立即返回 status=generating（响应结构与 pending 一致，前端类型不变）；
+       默认 bg=False 保持战法页「同步生成一次」的原有行为。
     """
     from app.utils.trade_calendar import is_trade_day
 
@@ -236,20 +324,33 @@ def run_micro_dragon(limit: int = 10) -> dict:
             "results": [],
             "stats": None,
         }
+    pending = {
+        "date": today,
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "is_trade_day": True,
+        "status": "pending",
+        "available_time": "09:25",
+        "horizon": {"key": "long", "label": "长线", "advice": "微龙战法为产业研究型长线（3月以上）：隐形龙头+财务拐点，逢回调分批布局，验证指标不及预期才离场；波动仓位可做T降成本。"},
+        "scanned": 0,
+        "mv_funnel": 0,
+        "results": [],
+        "stats": None,
+    }
     if now < dt.time(9, 25):
         logger.info("微龙战法：%s 未到生成时间（%s < 9:25），不生成数据", today, now.strftime("%H:%M"))
-        return {
-            "date": today,
-            "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "is_trade_day": True,
-            "status": "pending",
-            "available_time": "09:25",
-            "horizon": {"key": "long", "label": "长线", "advice": "微龙战法为产业研究型长线（3月以上）：隐形龙头+财务拐点，逢回调分批布局，验证指标不及预期才离场；波动仓位可做T降成本。"},
-            "scanned": 0,
-            "mv_funnel": 0,
-            "results": [],
-            "stats": None,
-        }
+        return pending
+
+    # 当日锁定：已生成 → 直接返回（不重新全市场扫描）
+    locked = _load_locked_result(today)
+    if locked is not None:
+        logger.info("微龙战法：%s 已锁定当日结果（%d 只），直接返回", today, len(locked.get("results") or []))
+        return locked
+
+    # 大盘页轻量预览：未锁定 → 只触发后台生成，请求立即返回未就绪
+    if bg:
+        kicked = kick_async_generate(limit)
+        logger.info("微龙战法：%s 未锁定，后台生成已触发=%s（本次不在请求里扫描全市场）", today, kicked)
+        return {**pending, "status": "generating", "reason": "当日微龙战法结果后台生成中，稍后刷新"}
 
     from app.services.refine_service import resolve_ts_code
     from app.services.signal_service import get_signal
@@ -360,7 +461,7 @@ def run_micro_dragon(limit: int = 10) -> dict:
     _backfill()
     stats = compute_stats()
 
-    return {
+    result = {
         "date": dt.date.today().isoformat(),
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "horizon": {"key": "long", "label": "长线", "advice": "微龙战法为产业研究型长线（3月以上）：隐形龙头+财务拐点，逢回调分批布局，验证指标不及预期才离场；波动仓位可做T降成本。"},
@@ -385,6 +486,8 @@ def run_micro_dragon(limit: int = 10) -> dict:
         ],
         "stats": stats,
     }
+    _save_locked_result(result["date"], result)  # 当日锁定（空结果不落锁）
+    return result
 
 
 def _record_picks(results: list[DragonCandidate], spot_map: dict) -> None:
@@ -412,6 +515,13 @@ def _record_picks(results: list[DragonCandidate], spot_map: dict) -> None:
                     ts_code=r.ts_code,
                     symbol=r.symbol,
                     name=r.name,
+                    # close = **选股时刻实时快照价**（非选股日收盘价）。
+                    # 本路径由 `api/routers/microdragon.py` 的 GET /screen 触发、**无调度任务**
+                    # ⇒ 落库时刻 = 有人翻开微龙页那一刻：盘中翻页时该值 ≠ 当日收盘
+                    # （实测 107 行里 67 行与选股日收盘偏差 <0.5%、26 行偏负、14 行偏正，
+                    #   极值 −5.68%/+3.45%；id=4 002546.SZ 08-17 存 8.35 vs 当日收 8.62 = −3.13%）。
+                    # 故**任何"选股日收盘"语义必须另取 `kline_daily`**，不得直接拿本字段当基准。
+                    # 依据：派单 20260912-1145 核查报告（Pending-Review/2026-09-13-microdragon-close-field-p0-claude.md §一/§五 B1）。
                     close=s.get("price"),
                     score=r.score,
                     margin_trend=r.margin_trend,
@@ -457,15 +567,30 @@ def _backfill() -> None:
             )
             if not krows:
                 continue
-            base = p.close or krows[0].pre_close or 0
+            # 基准：优先取 `kline_daily` 的**选股日收盘**（口径与其他板块一致），
+            # 否则退回 `p.close`（盘中快照价，仅兜底）、再退次日 pre_close。
+            # 依据：派单 20260912-1210 §一.1②（范式同 tail_service.py:866-874）。
+            # ⚠️ `p.close` 是「选股时刻实时快照价」而非收盘价（见 _record_picks 注文），
+            #    直接拿它当基准会让 max_5d 系统性失真 ⇒ 必须先试 K 线。
+            sel_close = (
+                db.execute(
+                    select(KlineDaily.close).where(
+                        KlineDaily.ts_code == p.ts_code, KlineDaily.trade_date == p.pick_date
+                    )
+                ).scalar_one_or_none()
+            )
+            base = sel_close or p.close or krows[0].pre_close or 0
             if base <= 0:
                 continue
-            if len(krows) >= 1:
-                p.pct_1d = round((krows[0].close / base - 1) * 100, 2)
-            if len(krows) >= 3:
-                p.pct_3d = round((krows[2].close / base - 1) * 100, 2)
-            if len(krows) >= 5:
-                p.pct_5d = round((krows[4].close / base - 1) * 100, 2)
+            # 复权红线：前向收益一律 Π(1+pct_chg/100) 逐日累乘，禁 close 比值
+            # （close 是「前复权快照 + 裸价追加」混合序列，跨除权日造假收益）
+            # 🔴 判据守卫（2026-09-14 DSH 立，与 tail/watch 对齐）：**取不到值就不写**。
+            # 原为无条件赋值 ⇒ 断网导致 kline 不全时会**把已回填的好数据覆盖成 None**
+            # （2026-09-13 实测：evolution_service 因此写坏 09-07 的 104 行）。绝不重演。
+            for _n, _attr in ((1, "pct_1d"), (3, "pct_3d"), (5, "pct_5d")):
+                _v = forward_return_pct(krows, _n)
+                if _v is not None:
+                    setattr(p, _attr, _v)
             # max_5d：满 5 个交易日才统计（窗口未满不写）
             if len(krows) >= 5:
                 highs = [k.high for k in krows[:5] if k.high]

@@ -344,7 +344,7 @@ function DrawdownTab() {
           </span>
           {intraday && (
             <span className={`strategy-monitor ${intraday.frozen ? 'fail' : 'normal'}`}>
-              日内熔断 ≤-{fmt(intraday.threshold, 0)}% → 当前 {intraday.day_pct > 0 ? '+' : ''}{fmt(intraday.day_pct)}%
+              日内熔断 ≤-{fmt(Math.abs(intraday.threshold), 0)}% → 当前 {intraday.day_pct > 0 ? '+' : ''}{fmt(intraday.day_pct)}%
               {intraday.frozen ? ' · 已熔断，今日停止开新仓' : ' · 未熔断'}
             </span>
           )}

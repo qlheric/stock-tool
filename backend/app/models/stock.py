@@ -12,7 +12,7 @@ class StockBasic(Base):
     symbol = Column(String(8), nullable=False)  # 600519
     name = Column(String(32), nullable=False)
     industry = Column(String(32), default="")
-    market = Column(String(4), default="")  # SH / SZ / BJ
+    market = Column(String(4), default="")  # 板块：主板/创业板/科创板/北交所（**不是**交易所后缀）
     list_date = Column(String(10), default="")
     total_share = Column(Float, default=0.0)  # 万股
     float_share = Column(Float, default=0.0)  # 万股

@@ -6,6 +6,7 @@
     python -m scripts.ic_check_financial
 """
 from app.core.logging import get_logger
+from app.services.factor_admission import admission_check
 from app.services.financial_factor_service import FACTOR_FIELDS, compute_factor_ic
 
 logger = get_logger("ic_check_financial", "calc")
@@ -27,6 +28,12 @@ def main() -> None:
                 f"{factor}\t{h}日\t{cross}\t{fmt(s['mean'])}\t{fmt(s['std'])}\t"
                 f"{fmt(s['ir'])}\t{fmt(s['t'])}\t{fmt(s['p'])}"
             )
+        # 显著性准入表（先数据后权重闸门）：因子 × 窗口 × 判定 × 方向
+        gate = admission_check(result["horizons"])
+        for h, j in sorted(gate["horizons"].items()):
+            print(f"{factor}\t{h}日准入\t{j['verdict']}\t方向{j['direction'] or '-'}")
+        print(f"{factor}\t整体准入\t{gate['verdict']}\t方向{gate['direction'] or '-'}"
+              + (f"\t{'；'.join(gate['reasons'])}" if gate["reasons"] else ""))
 
 
 if __name__ == "__main__":

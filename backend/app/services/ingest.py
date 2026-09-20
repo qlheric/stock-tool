@@ -40,6 +40,14 @@ def upsert_stock_basic(db: Session, records: list[dict]) -> tuple[int, int]:
                 existing.industry = rec["industry"]
             if rec.get("market"):
                 existing.market = rec["market"]
+            # 补齐 UPDATE 分支原漏写的三列（缺陷：对已存在的行永远刷不新）。
+            # 沿用本文件 `if rec.get(x)` 风格 ⇒ 空值/0 不覆盖已有值，不会用缺口盖掉数据。
+            if rec.get("list_date"):
+                existing.list_date = rec["list_date"]
+            if rec.get("total_share"):
+                existing.total_share = rec["total_share"]
+            if rec.get("float_share"):
+                existing.float_share = rec["float_share"]
             updated += 1
     db.commit()
     logger.info("股票基础信息入库完成: 新增 %d, 更新 %d", created, updated)

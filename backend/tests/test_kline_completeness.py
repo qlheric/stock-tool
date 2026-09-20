@@ -16,10 +16,11 @@ PREV = "2099-01-01"
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
+def _cleanup(test_db_guard):
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
         db.query(KlineDaily).filter(KlineDaily.ts_code.like(f"{PREFIX}%")).delete()
         db.commit()
     finally:

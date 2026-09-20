@@ -36,6 +36,14 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 async def lifespan(_app: FastAPI):
     # 启动时自动建表（后续步骤 ORM 模型加入后生效）
     Base.metadata.create_all(bind=engine)
+    # 启动补列兜底闸门（灰度 · 默认关闭）：SCHEMA_SELFHEAL=on 才补列，只 ADD COLUMN
+    # 失败不得阻塞启动 —— 全异常吞掉记日志（2026-09-12 派单 20260912-1235）
+    try:
+        from app.core.schema_selfheal import selfheal_columns
+
+        selfheal_columns(engine, logger)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("schema 自愈闸门异常（已忽略，不影响启动）: %s", exc)
     logger.info("应用启动完成，数据库: %s", engine.url)
     start_scheduler()
     # 启动即写调度器活性标记（D7）：watchdog 活性检查用，防止首个心跳到来前被误判停摆
@@ -79,15 +87,20 @@ async def lifespan(_app: FastAPI):
             if not st["need"]:
                 return  # K 线已基本齐全
             logger.info("启动自愈：今日 K 线仅 %s 条（基准 %s），后台补拉…", st["count"], st["base"])
-            fetch_daily_kline_safe(incremental_days=5)
-            # 补拉后回填胜率
-            try:
-                from app.collectors.jobs import _run_winrate_backfill
+            # require_today=True：走到这里就是「今日缺」；首轮全无当日 ⇒ 自动重试 1 轮
+            _res = fetch_daily_kline_safe(incremental_days=5, require_today=True)
+            if not (_res or {}).get("today_cnt"):
+                # 不谎报成功（09-17 的教训：补拉"跑完"≠当日已入库）
+                logger.error("启动自愈**未成功**：补拉返回 %s，今日 K 线仍未入库", _res)
+            else:
+                # 补拉后回填胜率（仅当日确有落库时才值得做）
+                try:
+                    from app.collectors.jobs import _run_winrate_backfill
 
-                _run_winrate_backfill()
-            except Exception:  # noqa: BLE001
-                pass
-            logger.info("启动自愈：今日数据补齐完成")
+                    _run_winrate_backfill()
+                except Exception:  # noqa: BLE001
+                    pass
+                logger.info("启动自愈：今日数据补齐完成（当日 %s 只）", _res.get("today_cnt"))
         except Exception as exc:  # noqa: BLE001
             logger.warning("启动自愈失败: %s", exc)
 

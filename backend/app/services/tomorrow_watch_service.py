@@ -19,21 +19,36 @@ from sqlalchemy import or_, select
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("watch", "calc")
 
 # 趋势组策略（收盘后扫描，K 线已定，公平）
+# 🔴 不再硬编码 horizon（2026-09-13 减法专项）：周期一律由 `_watch_horizon()` 问真源，
+#    原先第 4 位是字面量，构成**第二份口径表** —— 实测 `momentum_strong` 自报 `short`、
+#    真源为 `short_mid`，同一策略两个权威答案（库内 57 行）。
 TREND_STRATEGIES = [
-    ("breakout", "trend_breakout", "强势突破", "short_mid"),
-    ("pullback", "trend_pullback", "回踩低吸", "mid"),
-    ("trend_follow", "trend_follow", "趋势跟随", "mid"),
+    ("breakout", "trend_breakout", "强势突破"),
+    ("pullback", "trend_pullback", "回踩低吸"),
+    ("trend_follow", "trend_follow", "趋势跟随"),
 ]
 # 反转组策略
 REVERSAL_STRATEGIES = [
-    ("bottom_reversal", "reversal_bottom", "底部反转", "mid_long"),
-    ("oversold_bounce", "reversal_oversold", "超跌反弹", "short"),
+    ("bottom_reversal", "reversal_bottom", "底部反转"),
+    ("oversold_bounce", "reversal_oversold", "超跌反弹"),
 ]
 TOP_N = 10  # 最终候选数
+
+
+def _watch_horizon(source: str) -> str:
+    """关注来源（裸名）→ 周期，**唯一真源派生**。
+
+    `watch_pick.source` 存裸名（`momentum_limit`），真源键带 `watch_` 前缀；
+    `trading_style.horizon_of()` 已做裸名归一（2026-09-13 加防），此处只负责拼前缀。
+    """
+    from app.services.trading_style import horizon_of
+
+    return horizon_of(f"watch_{source}")
 MAX_PER_SOURCE = 6  # 每组最多取 6（保证多源覆盖）
 
 
@@ -64,8 +79,9 @@ def build_tomorrow_watch(limit: int = TOP_N, date: str = "") -> dict:
     groups: list[dict] = []
 
     # ① 趋势组
-    for sid, src, label, horizon in TREND_STRATEGIES:
+    for sid, src, label in TREND_STRATEGIES:
         try:
+            horizon = _watch_horizon(src)
             r = run_screener(strategy_id=sid, limit=10)
             group_items = []
             for item in (r.get("results") or [])[:MAX_PER_SOURCE]:
@@ -79,8 +95,9 @@ def build_tomorrow_watch(limit: int = TOP_N, date: str = "") -> dict:
             logger.warning("明日关注-趋势 %s 失败: %s", sid, exc)
 
     # ② 反转组
-    for sid, src, label, horizon in REVERSAL_STRATEGIES:
+    for sid, src, label in REVERSAL_STRATEGIES:
         try:
+            horizon = _watch_horizon(src)
             r = run_screener(strategy_id=sid, limit=10)
             group_items = []
             for item in (r.get("results") or [])[:MAX_PER_SOURCE]:
@@ -228,7 +245,7 @@ def _add_momentum(seen: dict, date: str) -> None:
             },
             "momentum_limit",
             "涨停梯队",
-            "short",
+            _watch_horizon("momentum_limit"),
         )
     # 放量强势（非涨停，涨幅 5-9.5%，量比≥2）
     strong_cnt = 0
@@ -265,7 +282,7 @@ def _add_momentum(seen: dict, date: str) -> None:
             },
             "momentum_strong",
             "放量强势",
-            "short",
+            _watch_horizon("momentum_strong"),
         )
 
 
@@ -340,15 +357,18 @@ def _backfill_watch() -> None:
             )
             if not krows:
                 continue
-            base = p.close or krows[0].pre_close or 0
-            if base <= 0:
-                continue
-            if len(krows) >= 1:
-                p.pct_1d = round((krows[0].close / base - 1) * 100, 2)
-            if len(krows) >= 3:
-                p.pct_3d = round((krows[2].close / base - 1) * 100, 2)
-            if len(krows) >= 5:
-                p.pct_5d = round((krows[4].close / base - 1) * 100, 2)
+            # ⚠️ 原 `base = p.close or krows[0].pre_close or 0` + `if base <= 0: continue`
+            #    已于 2026-09-12 清除（派单 `20260912-1210` §二 死变量清理）：
+            #    9-11 口径修正后 `pct_*` 改走 Π(1+pct_chg/100)、本函数又无 `max_5d` 块
+            #    ⇒ `base` 唯一用途只剩那道跳过闸门，是**死变量**（且会误导后来者以为它承载基准语义）。
+            #    实测：`watch_pick` 216 行中该闸门**触发 0 次**（197 放过 / 19 无 K 线）
+            #    ⇒ 删除**行为零变化**。证据：`data/reports/b1_gray_20260912.json`。
+            # 复权红线（9-11 决定 · 派单 2150）：前向收益一律 Π(1+pct_chg/100) 逐日累乘，
+            # 禁用跨除权日的 close 端点比值（krows 已从 watch_date 次日起）
+            for _n, _attr in ((1, "pct_1d"), (3, "pct_3d"), (5, "pct_5d")):
+                _v = forward_return_pct(krows, _n)
+                if _v is not None:  # None = 窗口未满/数据缺失 ⇒ 与原语义一致，不写库
+                    setattr(p, _attr, _v)
             updated += 1
         db.commit()
         if updated:

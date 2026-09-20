@@ -8,8 +8,9 @@
 import datetime as dt
 
 import akshare as ak
+import pandas as pd
 
-from app.collectors.base import BaseAdapter, retry
+from app.collectors.base import BaseAdapter, SourceFormatError, retry
 from app.collectors.sentiment import analyze as analyze_sentiment
 from app.core.logging import get_logger
 
@@ -35,9 +36,34 @@ class EnhanceAdapter(BaseAdapter):
 
     @retry(max_tries=3)
     def get_news(self, symbol: str, ts_code: str, limit: int = 20) -> list[dict]:
-        """个股新闻（含情感分析）。"""
+        r"""个股新闻（含情感分析）。
+
+        2026-09-17 修 P1（派单 20260917-1205）：akshare 内部对「新闻内容」列做
+        `.str.replace(r"　", "", regex=True)`（见 `.venv\...\akshare\news\news_stock.py:116`，
+        全包扫描仅此 1 处）。该列在 pandas 3.x + pyarrow 25.0.1 下 dtype = `string[pyarrow]`
+        ⇒ `str.replace` 被路由到 **RE2**，而 RE2 **不支持 `\u` 转义** ⇒
+        `ArrowInvalid: Invalid regular expression: invalid escape sequence: \u`
+        ⇒ 09-12 19:30 起新闻 100% 失败（触发变量 = pyarrow 于 09-12 08:55 装入 venv）。
+
+        修法 = **甲案（最小面）**：仅本次调用包 `pd.option_context("mode.string_storage", "python")`
+        ⇒ 该列退化为 python `str` dtype、`str.replace` 走 Python `re`，U+3000 正常解析。
+        选甲的依据（实测）：全 akshare 包内 `.str.replace` 带 `\u` 转义的**只有这 1 处**
+        （`00-Inbox\Drafts\2026-09-17-r189-akshare-u-escape-scan-claude.py` 实测 count=1）
+        ⇒ 乙案（全局 `mode.string_storage="python"`）无额外收益，却要承担全局切换
+        Arrow 后端的影响面。红线：**未改 site-packages、未动 venv**。
+        """
         self._throttle()
-        df = ak.stock_news_em(symbol=symbol)
+        try:
+            # 作用面仅限本次调用，退出 with 后立即还原，不改全局 pandas 状态
+            with pd.option_context("mode.string_storage", "python"):
+                df = ak.stock_news_em(symbol=symbol)
+        except Exception as exc:  # noqa: BLE001
+            # 解析/接口格式类失败（RE2/ArrowInvalid、字段缺失等）：**重试无意义，且不得计入熔断**
+            # ——否则单只坏股会把整条新闻源熔断、连带整批股票被跳过（09-12 起 6 天零产出的机理）。
+            # 归入 SourceFormatError ⇒ base.retry 直接 re-raise：不重试、不计失败数。
+            if "Invalid regular expression" in str(exc) or "Arrow" in type(exc).__name__:
+                raise SourceFormatError(f"新闻接口解析失败 {symbol}: {exc}") from exc
+            raise
         if df is None or df.empty:
             return []
         records = []

@@ -153,6 +153,8 @@ def run_industry_screener(industry: str, limit: int = 10) -> dict:
 
     db = SessionLocal()
     try:
+        # 🔴 P0-a 前置闸（2026-09-16）：指标未就绪 ⇒ 显式失败，绝不退化成「0 命中」
+        assert_indicator_ready(db)
         valid = _get_ts_codes_with_indicator(db)
         valid6 = {tc.split(".")[0] for tc in valid}
         stock_map = {
@@ -166,6 +168,7 @@ def run_industry_screener(industry: str, limit: int = 10) -> dict:
 
         candidates: list[dict] = []
         scanned = 0
+        market_date = _latest_market_date(db)  # 🔴 停牌闸用，见 _fresh_bar_ok
         for sym in board_symbols:
             stock = stock_map.get(sym)
             if not stock or not stock.is_active or sym not in valid6:
@@ -175,6 +178,9 @@ def run_industry_screener(industry: str, limit: int = 10) -> dict:
             scanned += 1
             klines, indicators = _load_data(db, stock.ts_code)
             if not klines or not indicators:
+                continue
+            # 🔴 2026-09-14：当日必须有行情（停牌股不得入选），见 _fresh_bar_ok
+            if not _fresh_bar_ok(klines[-1].trade_date, market_date):
                 continue
 
             hits: list[str] = []
@@ -205,8 +211,8 @@ def run_industry_screener(industry: str, limit: int = 10) -> dict:
             "行业精选 %s：扫描 %d 只，潜质命中 %d 只，进入精选",
             industry, scanned, len(preliminary),
         )
-        refined = _refine(preliminary, top_n=min(limit, 10))
-        # 策略自我进化闭环（D3，2026-08-29）：行业精选补进化权重读取。
+        # ⑪ 埋点：行业入口单独标 source，便于分入口回放
+        refined = _refine(preliminary, top_n=min(limit, 10), source=f"industry_{industry}")
         # 进化记录 stype="industry"、板块=该行业名（与 master_strategy 分组口径一致）；
         # 两级架构：读 (env, board=industry, "industry") L1 板块级权重，无则回退链到 L2 总兜底。
         try:
@@ -288,6 +294,70 @@ def _load_data(db, ts_code: str, kline_limit: int = 120, ind_limit: int = 60):
     klines = list(reversed(krows))
     indicators = {r.trade_date: r for r in reversed(irows)}
     return klines, indicators
+
+
+def _latest_market_date(db) -> str | None:
+    """全市场最新交易日 = `kline_daily` 的最大 `trade_date`。"""
+    from sqlalchemy import func
+
+    return db.execute(select(func.max(KlineDaily.trade_date))).scalar()
+
+
+class IndicatorNotReady(RuntimeError):
+    """指标未就绪：`kline_daily` 已进新 bar，而 `indicator_daily` 还没算到该日。
+
+    🔴 2026-09-16 P0（DSH 亲历现场 16:58 实测）：`run_screener(strategy_id='value_pick')`
+    初选 0 / 精选 0，而同刻数据面完全正常（`valuation_daily` 09-15 覆盖 5,549 只）——
+    根因就是 **`kline_daily` MAX=2026-09-16（15:35 posttrade 刚写）> `indicator_daily`
+    MAX=2026-09-15**：`_load_data` 取到的最后一根 bar 在 `indicators` 字典里查不到
+    ⇒ `eval_condition` 对**每一只**返回 `(False, "无指标")` ⇒ **全策略 0 命中**。
+    窗口 = 日常 **15:35 → 20:30**（现指标任务跑完为止），即老大报的「点选股不显示内容」同源。
+
+    为何必须**显式失败**而不是返回 0 命中：0 命中是**合法业务结果**（行情差时应有），
+    与「数据没准备好」在出口上无法区分 ⇒ 前端显示空白、记录层写空、缓存按数据版本键落盘，
+    故障被静默吞掉。故此处**抛出**：API 层转 `code 502`、调用层 catch 后不记录。
+    """
+
+
+def assert_indicator_ready(db) -> tuple[str | None, str | None]:
+    """指标就绪前置闸（两入口共用）：返回实测 `(kline_max, indicator_max)`。
+
+    判据 = `kline MAX > indicator MAX` ⇒ **未就绪**（另有：kline 有数据而 indicator 全空，
+    同属「指标未就绪」，一并拦）。`trade_date` 是 `String(10)` 的 ISO 日期 ⇒ 直接字符串比较。
+    日界容忍：两值相等即就绪（盘前 kline 与 indicator 同为上一交易日，正常出票）。
+    """
+    from sqlalchemy import func
+
+    k_max = db.execute(select(func.max(KlineDaily.trade_date))).scalar()
+    i_max = db.execute(select(func.max(IndicatorDaily.trade_date))).scalar()
+    if k_max and (not i_max or k_max > i_max):
+        msg = (
+            # 用 ASCII 箭头而非「⇒」：Windows GBK 日志出口会把它写成 ⇒ 转义（实测）
+            f"指标未就绪：kline_daily MAX={k_max} > indicator_daily MAX={i_max or '(空)'}，"
+            f"最后一根 bar 无对应指标 -> 拒绝出票（不是「0 命中」）"
+        )
+        # 两个日期值必须进日志（DSH 派单 P0-a 明确要求），便于排障时一眼看出窗口
+        logger.warning("选股前置闸拦下：%s", msg)
+        raise IndicatorNotReady(msg)
+    return k_max, i_max
+
+
+def _fresh_bar_ok(last_bar_date: str, market_date: str | None) -> bool:
+    """🔴 2026-09-14 DSH：候选股「最后一根 bar 的日期」必须 == 全市场最新交易日。
+
+    事故事实（库内实测，`scripts/dsh_deadrow_mechanism.py` 可复跑）：
+    `_load_data` **不接收日期参数**，永远取该股最新 120 根 bar ⇒ 对**停牌股**它就是
+    **停牌前的陈旧 bar**；条件照样命中 ⇒ 选中 ⇒ 而记录层盖「当天」⇒
+    该股当天根本没有行情 ⇒ 前瞻收益无从算起 ⇒ `strategy_evolution` 里 **341 行（28.8%）死行**
+    （209 行选股日 > 该股最后一根 bar、132 行落在两段 bar 之间；涉及 24 只；陈旧 bar 落后 1~52 天）。
+    这些行**永久不可测**（源里同样没有那几天），且每轮回填都被重算 = 永久无效功。
+    更实际的是：**停牌股买不进**，混在选股结果里直接浪费操作位。
+
+    口径说明：用「== 全市场最新交易日」而**不是**「== today」——
+    后者会让盘前调用（此时全市场最新交易日 = 上一交易日）把正常结果一起清零；
+    前者盘前盘后都成立。
+    """
+    return bool(market_date) and last_bar_date == market_date
 
 
 def eval_condition(cond: str, klines: list, indicators: dict, params: dict | None = None,
@@ -484,12 +554,116 @@ def eval_condition(cond: str, klines: list, indicators: dict, params: dict | Non
     return False, f"未知条件 {cond}"
 
 
+# ---------------- 当日结果缓存（2026-09-15 二刀：选股器「秒开」） ----------------
+# 语义（对齐 tail_service「当日锁定」范式，见 tail_service._load_locked_result）：
+#   同一 (策略/条件集, limit, 交易日, 数据版本) 的结果落盘，同键重复调用直接返回缓存，
+#   不再重跑全市场条件评估 + 六维精选。判据：第二次调用 < 200 ms 且结果逐字段一致。
+# 数据版本 = **参与计算的各表最新日期**拼接 —— 任一表出现新数据，键即变化、缓存自然失效。
+#   DSH 派单指定 kline_daily + indicator_daily 两表；实测 `_refine → signal_service.get_signal`
+#   还会读 stock_news / financial_metric / valuation_daily 三表 ⇒ 只取前两表会在新闻或
+#   估值更新后返还过期结果，故一并纳入（超集，只增不减）。
+_CACHE_VERSION_SOURCES: tuple[tuple[str, str], ...] = (
+    ("kline", "SELECT MAX(trade_date) FROM kline_daily"),
+    ("indicator", "SELECT MAX(trade_date) FROM indicator_daily"),
+    ("news", "SELECT MAX(publish_time) FROM stock_news"),
+    # financial_metric 用 report_date（无 end_date 列；写错过一次，靠下面 try 兜住没炸）
+    ("financial", "SELECT MAX(report_date) FROM financial_metric"),
+    ("financial_factor", "SELECT MAX(end_date) FROM financial_factor"),
+    ("valuation", "SELECT MAX(trade_date) FROM valuation_daily"),
+)
+
+# 版本串记忆化：(时刻, 值)。`indicator_daily` 无 trade_date 索引 ⇒ 单次 MAX 全表扫 153 ms，
+# 5 次查询 ~160 ms 直接把「< 200 ms」判据吃光。版本只用于**判定缓存是否失效**，容许
+# 最多 60 s 滞后（采集任务按点跑、预计算 15:45 固定）⇒ 60 s TTL 换掉这段扫描。
+_VERSION_TTL = 60.0
+_VERSION_MEMO: dict = {"at": 0.0, "val": ""}
+
+
+def _data_version(db) -> str:
+    """参与选股计算的各表最新日期拼接串（任一表更新 ⇒ 版本变化）；60 s 内复用。"""
+    import time as _time
+
+    from sqlalchemy import text
+
+    now = _time.monotonic()
+    if _VERSION_MEMO["val"] and now - _VERSION_MEMO["at"] < _VERSION_TTL:
+        return _VERSION_MEMO["val"]
+
+    parts = []
+    for name, sql in _CACHE_VERSION_SOURCES:
+        try:
+            v = db.execute(text(sql)).scalar()
+        except Exception:  # noqa: BLE001  表缺失/字段变更不应阻断选股
+            v = None
+        parts.append(f"{name}={v or ''}")
+    val = "|".join(parts)
+    _VERSION_MEMO.update(at=now, val=val)
+    return val
+
+
+def _cache_key(strategy_id: str, conds: list[str], limit: int,
+               market_date: str, version: str) -> str:
+    """缓存键：策略/条件集 + limit + 交易日 + 数据版本。
+
+    条件集**排序后**入键 ⇒ 同一组条件的书写顺序不同也命中同一缓存。
+    limit 必须入键：它同时决定初选截断 `results[:max(limit,30)]` 与精选 `top_n=min(limit,10)`。
+    """
+    import hashlib
+
+    raw = f"{strategy_id}|{','.join(sorted(conds))}|{limit}|{market_date}|{version}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _cache_path(key: str):
+    from app.core.config import DATA_DIR
+
+    d = DATA_DIR / "screener"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"screen_{key}.json"
+
+
+def _load_cached(key: str) -> dict | None:
+    """读当日缓存结果；无则 None。"""
+    import json
+
+    p = _cache_path(key)
+    try:
+        if p.exists():
+            with p.open("r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("选股缓存读取失败（回退实算）: %s", exc)
+    return None
+
+
+def _save_cached(key: str, result: dict) -> None:
+    """落盘缓存结果。
+
+    与 tail_service 的「空结果不落锁」**有意不同**：该处空手锁死是因为键只含日期、
+    数据源稍后可恢复（9-04 事故）；此处键含**数据版本**，同一版本下空结果可复现、
+    不存在「恢复后取不回」的问题 ⇒ 空结果同样落缓存（否则热门策略 0 命中时每次点击
+    都白跑一遍全市场，秒开判据落空）。
+    """
+    import json
+
+    try:
+        p = _cache_path(key)
+        p.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("选股缓存落盘失败（不影响本次返回）: %s", exc)
+
+
 def run_screener(
     strategy_id: str = "",
     conditions: list[str] | None = None,
     limit: int = 50,
+    use_cache: bool = True,
 ) -> dict:
-    """运行选股。strategy_id 与 conditions 二选一。"""
+    """运行选股。strategy_id 与 conditions 二选一。
+
+    use_cache=True 时命中当日缓存直接返回（秒开）；False 强制实算并覆盖缓存
+    （收盘后预计算任务与手工排障用）。
+    """
     db = SessionLocal()
     try:
         if strategy_id and strategy_id in STRATEGIES:
@@ -500,6 +674,24 @@ def run_screener(
             strategy_name = "自定义条件"
         else:
             return {"strategy": "", "results": [], "total": 0, "scanned": 0}
+
+        # 🔴 P0-a 前置闸（2026-09-16）：指标未就绪 ⇒ **不产出、不缓存、不记录**，
+        # 直接抛错。位置在缓存读写**之前**：未就绪时既不得读旧键、更不得落新键。
+        assert_indicator_ready(db)
+
+        market_date = _latest_market_date(db)  # 停牌闸用（见 _fresh_bar_ok）；缓存键也用
+        cache_key = ""
+        if use_cache:
+            try:
+                cache_key = _cache_key(strategy_id, conds, limit, market_date or "", _data_version(db))
+                hit = _load_cached(cache_key)
+                if hit is not None:
+                    logger.info("选股缓存命中 %s（key=%s，命中 %d 只，直接返回）",
+                                strategy_name, cache_key, hit.get("total"))
+                    return hit
+            except Exception as exc:  # noqa: BLE001  缓存故障一律回退实算，不得阻断选股
+                logger.warning("选股缓存检查失败（回退实算）: %s", exc)
+                cache_key = ""
 
         ts_codes = _get_ts_codes_with_indicator(db)
         stock_map = {
@@ -517,13 +709,27 @@ def run_screener(
         }
 
         # 多因子：批量加载财务/估值（ROE/毛利率/负债率/增速/PE/PB/PEG），供基本面条件使用
+        # 2026-09-15 DSH：**只在条件真的用到基本面/估值时才加载** —— 原实现无条件加载，而
+        #   load_fundamentals 的估值查询曾拉全表 756 万行（实测 156.5 秒，占整次选股 ~90%）；
+        #   5/8 内置策略（breakout / pullback / trend_follow / oversold_bounce / momentum_mid）根本不需要。
+        _FUND_CONDS = {"profit_growth", "revenue_growth", "pe_reasonable", "pb_low", "peg_low",
+                       "net_profit_positive", "roe_good", "margin_good"}
         fundamentals = {}
-        try:
-            from app.services.factor_service import load_fundamentals
+        if any(c in _FUND_CONDS for c in conds):
+            try:
+                from app.services.factor_service import load_fundamentals
 
-            fundamentals = load_fundamentals(ts_codes)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("基本面因子加载失败（技术因子继续）: %s", exc)
+                fundamentals = load_fundamentals(ts_codes)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("基本面因子加载失败（技术因子继续）: %s", exc)
+        else:
+            # 不加载基本面，但新闻条件仍需新闻批量缓存（实测 0.1 秒，顺手带上）
+            try:
+                from app.services.factor_service import _load_news_batch
+
+                _load_news_batch(ts_codes)
+            except Exception:  # noqa: BLE001
+                pass
 
         # 终极进化参数：读取进化出的最优因子参数（如 RSI 阈值），合并默认后按条件传入
         evolved_cond_params: dict[str, dict] = {}
@@ -541,6 +747,7 @@ def run_screener(
 
         results = []
         scanned = 0
+        # market_date 已在函数开头取（缓存键复用同一值，避免同一次调用两次查库口径漂移）
         for ts_code in ts_codes:
             stock = stock_map.get(ts_code)
             if not stock or not stock.is_active:
@@ -551,6 +758,9 @@ def run_screener(
                 continue
             klines, indicators = _load_data(db, ts_code)
             if not klines or not indicators:
+                continue
+            # 🔴 2026-09-14：当日必须有行情（停牌股不得入选），见 _fresh_bar_ok
+            if not _fresh_bar_ok(klines[-1].trade_date, market_date):
                 continue
 
             hits = []
@@ -581,7 +791,21 @@ def run_screener(
         preliminary = results[: max(limit, 30)]
         logger.info("选股初选 %s：扫描 %d 只，命中 %d 只，进入精选", strategy_name, scanned, len(preliminary))
 
-        refined = _refine(preliminary, top_n=min(limit, 10))
+        # ⑪ 埋点 source 与下方 shadow_strategy 同口径（screener_<id> / screener_custom）
+        refined = _refine(preliminary, top_n=min(limit, 10),
+                          source=f"screener_{strategy_id}" if strategy_id else "screener_custom")
+        # 三件套接入①：方向过滤影子（先影子后切换，默认不改对外输出）。
+        # 组装 turn_map → apply_direction_filter → 落 shadow_pick；DIR_FILTER_ACTIVE=True 才切换。
+        try:
+            from app.services.shadow_service import apply_direction_shadow, switch_output
+            from app.services.three_piece_config import DIR_FILTER_ACTIVE
+
+            shadow_strategy = f"screener_{strategy_id}" if strategy_id else "screener_custom"
+            kept = apply_direction_shadow(shadow_strategy, refined, "refine_score")
+            if DIR_FILTER_ACTIVE:
+                refined = switch_output(kept, "refine_score")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("选股器 %s 方向过滤影子失败（放行）: %s", strategy_id, exc)
         # 策略自我进化闭环：应用中枢权重（强化>1 加分 / 淘汰<1 减分，宁缺毋滥）
         try:
             from app.services.master_strategy_service import get_strategy_weight
@@ -610,7 +834,7 @@ def run_screener(
                 logger.info("选股器 %s 应用板块级进化权重 %d 只（环境 %s）", strategy_id, applied, env)
         except Exception as exc:  # noqa: BLE001
             logger.warning("选股器 %s 权重应用失败: %s", strategy_id, exc)
-        return {
+        out = {
             "strategy": strategy_name,
             "results": refined,
             "total": len(refined),
@@ -618,16 +842,41 @@ def run_screener(
             "scanned": scanned,
             "ts": dt.datetime.now().isoformat(timespec="seconds"),
         }
+        # 落缓存（含 `ts`）：命中时原样返回第一次的 `ts` ⇒ 两次调用**逐字段一致**（判据要求）
+        if cache_key:
+            _save_cached(cache_key, out)
+        return out
     finally:
         db.close()
 
 
-def _refine(preliminary: list[dict], top_n: int = 10) -> list[dict]:
-    """深度精选：对初选结果用六维信号+趋势共振二次筛选，合并初选行情与板块。"""
+def precompute_screener_cache() -> dict:
+    """收盘后预计算 8 个内置策略并落缓存（供 15:45 定时任务调用）。
+
+    顺序执行而非并发：选股内部是 SQLite 全表读，并发只会互相抢锁。
+    单策略失败不影响其余（返回 {策略: 命中数}，失败记 -1）。
+    """
+    out: dict[str, int] = {}
+    for sid in CORE_EVOLUTION_STRATEGIES:
+        try:
+            r = run_screener(strategy_id=sid)
+            out[sid] = r.get("total", 0)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("预计算 %s 失败: %s", sid, exc)
+            out[sid] = -1
+    logger.info("选股缓存预计算完成：%s", out)
+    return out
+
+
+def _refine(preliminary: list[dict], top_n: int = 10, source: str = "") -> list[dict]:
+    """深度精选：对初选结果用六维信号+趋势共振二次筛选，合并初选行情与板块。
+
+    `source` 仅透传给影子埋点（⑪，2026-09-20）标注调用入口，不参与选股逻辑。
+    """
     from app.services.refine_service import refine_stocks
     from app.services.board_service import get_board
 
-    refined = refine_stocks(preliminary, top_n=top_n)
+    refined = refine_stocks(preliminary, top_n=top_n, source=source)
     # 初选信息映射（行情/行业/当日涨跌）
     pre_map = {r["symbol"]: r for r in preliminary}
     merged = []

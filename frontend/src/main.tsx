@@ -12,6 +12,7 @@ import './styles/morning-etf.css'
 import './styles/tail-microdragon.css'
 import './styles/emotion-risk.css'
 import './styles/state.css'
+import './styles/e3.css'
 import './styles/utilities.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

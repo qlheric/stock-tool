@@ -43,6 +43,8 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
   const [error, setError] = useState('')
   const [mode, setMode] = useState<Mode>('strategy')
   const [showCount, setShowCount] = useState(20)
+  // 扫描已耗时（秒）：用来区分「在跑」与「卡住」——计时器还在跳 = 在跑；数字冻住 = 大概率卡住。
+  const [elapsed, setElapsed] = useState(0)
   // 行业精选状态
   const [industries, setIndustries] = useState<IndustryInfo[]>([])
   const [activeIndustry, setActiveIndustry] = useState('')
@@ -54,6 +56,16 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
 
   // 盘中 2s 实时滚动：入选股票现价/涨跌跳动
   const rt = useRealtimeQuotes(result?.results.map((r) => r.symbol) ?? [])
+
+  // 扫描计时：running 期间每秒 +1，结束归零。数字在跳 = 请求确实在跑。
+  useEffect(() => {
+    if (!running) {
+      setElapsed(0)
+      return
+    }
+    const t = setInterval(() => setElapsed((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [running])
 
   const run = useCallback(async () => {
     setRunning(true)
@@ -197,7 +209,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
         <div className="screener-actions">
           {mode !== 'industry' && (
             <button className="run-btn" onClick={run} disabled={running || (mode === 'custom' && customConds.length === 0)}>
-              {running ? '扫描中…' : '开始选股'}
+              {running ? `扫描中… ${elapsed}s` : '开始选股'}
             </button>
           )}
           {result && (
@@ -221,7 +233,7 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
           <EmptyState
             icon="🔍"
             title="选择策略开始选股"
-            desc="选择内置策略或自定义条件，点击「开始扫描」全市场选股（扫描约 30-60 秒）"
+            desc="选择内置策略或自定义条件，点击「开始扫描」全市场选股。首次实算约 12-45 秒（含基本面因子的策略偏慢）；当日已算过的策略直接返回缓存，秒回。"
           />
         </div>
       )}

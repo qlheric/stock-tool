@@ -1,4 +1,6 @@
-# recovery_watch.ps1 - network recovery sentinel for stock-tool (ASCII only, PS5.1 safe)
+# SUPERSEDED 2026-09-14: use scripts\dsh_offline_alert.py instead (it adds push+ alerts
+# and gap/offline reporting; this script only logged transitions and did not bypass the proxy).
+﻿# recovery_watch.ps1 - network recovery sentinel for stock-tool (ASCII only, PS5.1 safe)
 # Fired by dsh timer-agent every 10 minutes. Logs NET UP/DOWN transitions only.
 $ErrorActionPreference = 'SilentlyContinue'
 $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'

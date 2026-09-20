@@ -15,6 +15,8 @@ data/
 logs/
 backups/
 .pip-tmp/
+# E2E 隔离落点（logs_e2e\data · \logs · 冻结母本 frozen\ 最大 ~2.6GB，2026-09-19 R263 加）
+logs_e2e/
 
 # 环境变量与密钥（绝不入库；保留 .env.example 作为模板）
 .env
@@ -25,3 +27,6 @@ backups/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# 回放面板缓存（Claude 短线攻坚用，单文件 ~700-900MB，2026-09-11 DSH 加）
+.cache/

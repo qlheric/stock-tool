@@ -148,7 +148,8 @@ export default function BacktestPage({ onBack }: { onBack: () => void }) {
               </div>
               <div className="bt-stat">
                 <span className="bt-label">最大回撤</span>
-                <span className="bt-value down">-{fmt(result.stats.max_drawdown)}%</span>
+                {/* 单 0306 三.2：前缀符号 + 有符号数 必须包 Math.abs，防「-−1.2%」双负号 */}
+                <span className="bt-value down">-{fmt(Math.abs(result.stats.max_drawdown))}%</span>
               </div>
               <div className="bt-stat">
                 <span className="bt-label">夏普比率</span>

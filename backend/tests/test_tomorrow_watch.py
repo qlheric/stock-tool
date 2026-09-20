@@ -15,10 +15,13 @@ from app.services.tomorrow_watch_service import (
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
+def _cleanup(test_db_guard):
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
+        # 范围删：build_tomorrow_watch 会写入真实 ts_code，无法用测试前缀收窄，
+        # 故靠 conftest 强制测试库 + test_db_guard 双保险
         db.query(WatchPick).filter(WatchPick.watch_date >= "2026-08-17").delete()
         db.commit()
     finally:
@@ -28,6 +31,8 @@ def _cleanup():
 class TestBuild:
     def test_build_history_8_18(self):
         """8-18（历史交易日）生成明日关注：is_ready=True 且含候选。"""
+
+
         r = build_tomorrow_watch(limit=10, date="2026-08-18")
         assert r["is_ready"] is True
         assert r["date"] == "2026-08-18"
@@ -85,3 +90,10 @@ class TestReportIntegration:
         assert isinstance(items, list)
         for it in items:
             assert "source" in it or "source_label" in it
+
+
+# 🔴 慢测试标记（2026-09-13 DSH 实测，加法专项）：本文件跑真选股/重活，
+# 单文件耗时 >8 分钟（`run_screener` 单次实测 162 秒）。
+# 默认 `pytest` 不跑它（见 backend/pyproject.toml 的 addopts = -m "not slow"）；
+# 要跑本文件：`pytest tests/test_tomorrow_watch.py -m slow`；要跑全部：`pytest -m ""`。
+pytestmark = pytest.mark.slow

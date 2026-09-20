@@ -249,7 +249,11 @@ export default function TailPage({ onBack, onPick }: { onBack: () => void; onPic
         </div>
       )}
 
-      {active && !loading && (
+      {/* 今日选股结果区（胜率统计 / 扫描概览 / 入选列表）—— 前置条件：当日选股**已生成**。
+          `status='pending'`（未到尾盘选股时间）时当日尚无结论 ⇒ 整块不渲染，
+          否则会与上方 `:245` 的「不生成"今日"选股」同屏互斥（把盘中 0 只读成当日结论）。
+          与同页 `data_source_error`（early return、同样不渲染今日结论）取齐。 */}
+      {active && !loading && active.status !== 'pending' && (
         <>
           {/* 胜率统计（验证选股能力） */}
           {active.stats && (

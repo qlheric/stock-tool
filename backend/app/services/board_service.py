@@ -133,7 +133,9 @@ def backfill_board_em() -> dict:
             board = None
             for attempt in range(3):
                 try:
-                    board = _em_f10_industry(stock.symbol, stock.market or _infer_market(stock.symbol), session)
+                    # 后缀恒由代码前缀推断：StockBasic.market 现已改为「主板/创业板/科创板/北交所」
+                    # （板块语义），不再兼容 SECUCODE 后缀，直接透传会让 '600519.主板' 查空。
+                    board = _em_f10_industry(stock.symbol, _infer_market(stock.symbol), session)
                     if board:
                         break
                 except Exception as exc:  # noqa: BLE001

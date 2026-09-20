@@ -13,10 +13,11 @@ from app.services.master_strategy_service import get_strategy_weight, run_evolut
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
+def _cleanup(test_db_guard):
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
         db.query(MasterStrategy).delete()
         db.query(StrategySkillWeight).delete()
         db.query(StrategyEvolution).filter(StrategyEvolution.trade_date == "2026-08-16").delete()

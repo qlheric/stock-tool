@@ -2,7 +2,7 @@
 
 > 本文档是**所有延时工作（有截止日的部署/实现任务）与定时工作（每日 cron 任务）的唯一权威记录**。
 > 更新规则：新增/完成一项 → 更新本文档（状态/完成日期）；到期提醒由 `job_due_reminder`（每日 cron）读取本文档"延时工作"的 due_date，当天准点推送微信。
-> 记录位置：`G:\workagent1\stock-tool\knowledge\schedule.md`（本文档）。
+> **唯一权威 = 仓库侧本文件**（`G:\workagent1\stock-tool\knowledge\schedule.md`）；Vault 镜像（`01-Projects/Active/stock-tool/knowledge/schedule.md`）与代码 `jobs._DUE_ITEMS` 都只是它的**副本**，改一处必须同刻同步另两处 —— 裁定与判据见文末「三、权威源裁定」。
 
 ---
 
@@ -20,46 +20,104 @@
 | D8  | **投资理论落地批次（学习闭环 P0×5）**：①早盘宝情绪闸门（冰点/退潮不选股）②momentum_12m 改 12-1 月动量 ③波动率目标乘数+T+1/涨跌停约束 ④止损 ATR 分档+移动止损 ⑤R 记录落库+E(R) 期望值进化评估  | **①②③④⑤ 全部 done**（8-30 实现，回归通过后部署）                                                | 2026-08-31    | 09:15 | 依据 decisions/2026-08-29-investment-theory-study.md；②8-29 上线；①③④⑤ 8-30 实现（情绪闸门+前端展示/波动率目标+T1约束/ATR分档1.5-3×+吊灯移动止损/R列迁移+E(R)负期望强制观察）；新增 18 个测试；全量回归后随 D9 一起部署                                                                 |
 | D9  | **Tushare 接入**（用户 8-29 注册免费档）：适配器+日历兜底+每日交叉校验                                                                               | **done**（✅ 全部完成：8-31 21:42 部署上线；**9-01 21:05 首跑通过**——新股校验"本地无缺失"+估值对账通过，DSH 复核闭环） | 2026-08-31    | 09:15 | 见 decisions/2026-08-30-tushare-integration.md：**免费档全接口 1次/小时**，只能每日校验级调用；2000分=200元/年已购（9-01），限频已放宽                                                                                                                         |
 | D10 | **外部大脑（Obsidian）共享配置**：Claude Code + 豆包 + WorkBuddy 接入 `G:/Obsidian/AI_Project_Memory`                                      | **done（8-30 DSH 验收通过）**                                                           | 2026-08-31    | 09:15 | ✅ ①REST API https://127.0.0.1:27124（HTTPS 自签+Bearer，authenticated=True）②AGENTS.md ✓ ③~/.claude.json mcpServers=obsidian ✓ ④Claude 实测检索"早盘宝"18 条并定位踩坑记录 ✓ ⑤三 AI config.md 协作规范 ✓。用户 8-30 完成全部连接                              |
-| E1  | **进化理想·阶段0 基建**：Phase4 历史回放引擎（降门槛+分账记账）+ 回测框架 v1（样本外切分）+ 三线达标线写死；Tushare 充值接线                                               | **done**（9-07 批次 315d5c4 部署上线；9-09 台账同步修正）                                                          | 2026-09-07    | 09:15 | 见 decisions/2026-09-01-evolution-ideal-plan.md（六问定稿）；**Claude 任务12 ✅ 9-01 已交付验收（commit 4a8ab02，382/382 回归全过）**；豆包任务3 ✅（设计稿+高保真原型双验收）；WorkBuddy 任务5 ✅（里程碑清单已审）；老大充值 ✅（9-01）。剩余：DSH 三线达标线写死（9-07 前）+ 财务因子接线=任务13（9-08）        |
-| E2  | **阶段1 跑量**：回放 8-17 起全历史→回放样本库（分账）；Tushare 财务因子接线+基本面因子完整化；进化加显著性门槛                                                          | pending                                                                           | 2026-09-21    | 09:15 | 同 decisions/2026-09-01-evolution-ideal-plan.md                                                                                                                                                                              |
-| E3  | **阶段2 提速**：回放样本喂进化，三线逼近达标线；三线仪表盘+进化引导 UI 上线；模拟盘启动（样本外回测达标=准入）                                                               | pending                                                                           | 2026-10-12    | 09:15 | 同 decisions                                                                                                                                                                                                                 |
+| E1  | **进化理想·阶段0 基建**：Phase4 历史回放引擎（降门槛+分账记账）+ 回测框架 v1（样本外切分）+ 三线达标线写死；Tushare 充值接线                                               | **done**（9-07 批次 315d5c4 部署上线；9-09 台账同步修正）                                                          | 2026-09-07    | 09:15 | 见 decisions/2026-09-01-evolution-ideal-plan.md（六问定稿）；**Claude 任务12 ✅ 9-01 已交付验收（commit 4a8ab02，382/382 回归全过）**；豆包任务3 ✅（设计稿+高保真原型双验收）；WorkBuddy 任务5 ✅（里程碑清单已审）；老大充值 ✅（9-01）。剩余：DSH 三线达标线写死（9-07 前）+ 财务因子接线=任务13（9-08 已派，独立立项，见本表「任务13」行）        |
+| E2  | **阶段1 跑量**：回放 8-17 起全历史→回放样本库（分账）；Tushare 财务因子接线+基本面因子完整化；进化加显著性门槛                                                          | pending                                                                           | 2026-09-21    | 09:15 | 同 decisions/2026-09-01-evolution-ideal-plan.md；**承接**任务13 的完整财务因子接线+基本面因子完整化、E7 的 C/D 历史落库；**9-19 进度**：影子回放库 **20 截面 / 99,661 行**（a1 08-17~08-31 · a2 09-01~09-04 · a4 09-07 · a3 09-08~09-10 · a5 09-11）⇒ **09-12 起改日增量（`a6` 族）**：命令任务「E2 影子库日增量 21:40」周一至周五自动补「前向 5 日已齐」的到期截面（纯本地零额度）|
+| E3  | **阶段2 提速**：回放样本喂进化，三线逼近达标线；三线仪表盘+进化引导 UI 上线；模拟盘启动（样本外回测达标=准入）                                                               | pending                                                                           | 2026-10-12    | 09:15 | 同 decisions；仪表盘 v2（E3Dashboard）已于 9-11 上线并亲验（见 Tasks.md 09-11 §五）                                                                                                                                                         |
 | E4  | **阶段3 模拟验证**：模拟盘 1-2 月；每线达标→升小资金实盘；实盘导入通道开发（老大上传实盘数据）                                                                       | pending                                                                           | 2026-11-02    | 09:15 | 同 decisions                                                                                                                                                                                                                 |
 | E5  | **阶段4 实盘+ML**：小资金实盘 3 个月；LightGBM 排序模型；Q1 系统级目标整体验收（年度60%及格/80%达标）                                                          | pending                                                                           | 2026-12-01    | 09:15 | 同 decisions                                                                                                                                                                                                                 |
-| E6  | **前端关键路径 E2E 基建**（webapp-testing/Playwright 落地：主页/早盘宝/尾盘宝/选股器/进化理想 5 条冒烟路径）                                                 | pending                                                                           | 2026-09-21    | 09:15 | 见 decisions/2026-09-01-team-skills-audit.md；Claude 任务 14（阶段1 并行）                                                                                                                                                            |
-| E7  | **退潮日尾盘宝收紧**（统一情绪强度计：五阶段+1进2晋级率+NH-NL+跌停家数合成 0-100；尾盘宝三档收紧 40/25/15；早盘宝接入同一强度计）                              | pending（任务17 ✅ 已验收 7fcbf8d，随 9-07 批次部署）                                                                           | 2026-09-14    | 09:15 | 9-03 复盘老大拍板（退潮32分早盘宝0只/尾盘宝10只不对称）；Claude 任务17；口径见 03-Knowledge/How-To/vibe情绪周期进阶指标.md；C/D 历史落库另立项（E2）                                                                                                                                   |
+| E6  | **前端关键路径 E2E 基建**（webapp-testing/Playwright 落地：主页/早盘宝/尾盘宝/选股器/进化理想 5 条冒烟路径）                                                 | pending                                                                           | 2026-09-21    | 09:15 | 见 decisions/2026-09-01-team-skills-audit.md；Claude 任务 14（阶段1 并行）。**9-14 复核改判**：前端已有自建等价物 `frontend\e2e\backstop.py` + 28 件基线 + 23 条场景 ⇒ 剩余缺口＝基线维护 + 场景扩容（豆包出场景）                                                                                             |
+| E7  | **退潮日尾盘宝收紧**（统一情绪强度计：五阶段+1进2晋级率+NH-NL+跌停家数合成 0-100；尾盘宝三档收紧 40/25/15；早盘宝接入同一强度计）                              | **done（2026-09-14 台账收口）**——任务17 ✅ 已验收 `7fcbf8d`，随 9-07 批次部署上线                                                          | 2026-09-14    | 09:15 | 9-03 复盘老大拍板（退潮32分早盘宝0只/尾盘宝10只不对称）；**09-14 亲验：代码在位**（`emotion_service.py:709 calc_emotion_intensity` / `tail_service.py:519,703` 三档收紧 / `morning_service.py:157` 早盘宝改读统一强度计）；09-14 盘前巡检判定「已随 9-07 批次上线、派单侧已闭环」；C/D 历史落库并入 E2        |
+| 任务13 | **财务因子接线 · IC 闸门预备**（首批因子候选：筹码分布/上下影线/聪明钱/凸显性STR/球队硬币 → 先 IC/分组检验再进参数网格）                                                | **done（2026-09-09）**                                                              | 2026-09-09    | 09:15 | 单 `20260909-1015-claude-task13-ic-prep.md`：status done、done_at **2026-09-09 10:17:43**（应老大要求从 09-09 18:00 提前）；决策件 decisions/2026-09-09-financial-factor-ic-gate.md；**完整财务因子接线+基本面因子完整化 = E2（09-21）**                                                     |
+| 任务18 | **情绪因子重标定**：P0-1 补「昨日跌停今日表现」因子；P0-2 补因子 IC/IR 校验工具（全局/滚动 Spearman IC+IR）；P0-3 情绪择时「信号计数→仓位档位」量化                                     | **done（2026-09-11 提前闭环）**                                                        | 2026-09-11    | 09:15 | 单 `_archive\20260909-1810-claude-task18-p01p02.md`：status done、done_at **2026-09-11T23:4x**、**DSH 验收通过·销项**（原 due 09-11 18:00，表内旧记「09-14 检查点」已作废）；验收口径＝先出 IC/IR 数据再据此重标定权重，不再拍板；提案稿 `00-Inbox/Drafts/2026-09-04-task18-proposal-dsh.md`                                                    |
+| 任务19 | **运维韧性加固**（9-04 断网事故 4 项改进打包）：①补拉锁加 pid 存活检查 ②尾盘宝空结果不锁盘 ③断网重试熔断限流 ④锁语义统一复盘                                     | **done（2026-09-13）**                                                              | 2026-09-13    | 09:15 | 单 `_archive\20260907-0945-claude-task19-resilience.md`：status done（due 09-13 18:00）；事故背景 troubleshooting/2026-09-04-network-outage-scheduler-stall.md；表内旧记「09-14 检查点」已按派单实况更正                                                     |
 
-> 定时提醒机制：`job_due_reminder`（每日 09:15，早盘宝前）读取上表 due_date 为"今天"且状态 pending 的项，推送到微信提醒。到期需人工介入的项标记 done 后不再提醒。
+> 定时提醒机制：`job_due_reminder`（每日 09:15，早盘宝前）读取上表 due_date 为"今天"且**状态含 pending**的项，推送提醒；due_date 已过仍 pending 的另附"逾期 N 天"兜底（2026-08-31 立）。
+> **同刻自检（2026-09-09 立）**：每次 09:15 跑 `jobs.check_due_items_sync()`，比对代码 `_DUE_ITEMS` 与本表 —— 输出 **0 issue 为达标**，非 0 会随提醒一起推送「台账脱节」清单。
 
 ---
 
 ## 二、定时工作（每日 cron，自动执行）
 
 > 权威来源见 `app/collectors/scheduler.py`（build_scheduler 注册）。以下为汇总，改动代码后必须同步更新。
+> 核对方法：看当天 `logs\sys-YYYYMMDD.log` 的「调度器已启动」行 —— **2026-09-14 实测 25 个任务全注册**。
 
 | 时间 | 任务id | 功能 | 说明 |
 |---|---|---|---|
+| 03:00 | cleanup_caches | 缓存清理（勿删 frontend/dist） | 每日 |
+| 03:30 | backup | 数据库备份（保留 7 份） | 每日 |
+| */5 | heartbeat | 心跳自检（写 `scheduler_alive.txt` 活性标记，watchdog 据此判停摆） | 每 5 分钟 |
+| */30 | news_flash | 快讯刷新（`FLASH_RETENTION_HOURS=24`，只留 24h） | 每 30 分钟 |
 | 08:30 | pretrade | 盘前增量日K | mon-fri |
-| **09:15** | due_reminder | **到期提醒推送**（读日程清单 due_date=今天则推送） | 每日 |
-| **09:20** | evolution_check | **morning 进化核验 + 微信提醒**（淘汰0.3则告警） | mon-fri |
-| 09:26 | morning_screen | 早盘宝竞价选股 | mon-fri, 9:25-9:45 窗口 |
-| 09:30-15:00 | intraday | 盘中分钟线+预警 | mon-fri 每3分钟 |
-| 14:30 | tail_screen | 盘尾宝 | mon-fri |
+| **09:15** | due_reminder | **到期提醒推送**（读本表 due_date=今天且 pending）+ **台账脱节自检** | 每日 |
+| **09:20** | evolution_check | **morning 进化核验 + 提醒**（淘汰 0.3 则告警） | mon-fri |
+| 09:26 | morning_screen | 早盘宝竞价选股 | mon-fri（9:25–9:45 窗口，**错过不补**） |
+| 09:00–14:57（*/3） | intraday | **盘中桶 5 件事**：盘中大单刷新 / 预警扫描 / 日内熔断检查 / 模拟盘止损检查 / 持仓信号推送 | mon-fri 每 3 分钟；**2026-09-14 起分钟线采集已停用**（源侧 IP 反爬 + 堵调度线程池，老大拍板「停」） |
+| 14:30 | tail_screen | 尾盘宝 | mon-fri |
+| 15:30–22:00（*/30） | concept_backfill | 概念板块成分股增量补全（每批 20 板块，跳过已采防封） | 每日 |
 | 15:35 | posttrade | 盘后全市场日K | mon-fri |
-| 15:40 | minute_archive | 分钟线归档+清理 | mon-fri |
+| 15:40 | minute_archive | 分钟线**清理**（归档调用已于 2026-09-14 停用，`_cleanup_minute` 保留） | mon-fri |
 | 15:50 | risk_snapshot | 风控权益快照+回撤预警 | mon-fri |
 | 16:20 | market_struct | 市场结构采集 | mon-fri |
 | 16:35 | trap_data | 排雷数据采集 | mon-fri |
-| 15:30-22:00 */30 | concept_backfill | **概念板块成分股增量补全**（每30分钟一批20板块，跳过已采防封） | 每日 |
 | 19:30 | enhance_refresh | 增强数据时效刷新 | 每日 |
 | 20:00 | daily_data_ready | 今日数据就绪兜底 | 每日 |
-| 20:05 | strategy_evolution | **进化闭环**（记录→回填→技能→中枢→参数） | mon-fri |
-| 20:10 | daily_review | 复盘推送 | mon-fri |
-| 20:15 | emotion_daily / morning_stat | 情绪落库 / 早盘当统计 | mon-fri |
-| 20:30 | indicator_refresh | 全市场指标预计算 | 每日 |
-| 21:00 | daily_check | 数据自检+进化兜底+消息闭环+股票列表 | 每日 |
+| 20:05 | indicator_refresh | 全市场指标预计算 | 每日 |
+| 20:15 | emotion_daily / morning_stat | 情绪落库 / 早盘宝统计 | mon-fri |
+| 20:35 | strategy_evolution | **进化闭环**（记录→回填→技能→中枢→参数） | mon-fri |
+| 20:45 | daily_review | 复盘推送 | mon-fri |
+| 21:00 | daily_check | 数据自检 + 进化兜底 + 消息闭环 | 每日 |
 | 21:05 | stock_list_refresh | 股票列表增量 | 每日 |
-| 03:00 | cleanup_caches | 缓存清理（勿删 frontend/dist） | 每日 |
-| 03:30 | backup | 数据库备份（保留7份） | 每日 |
-| */5 | heartbeat | 心跳自检 | 每5分钟 |
 
-> **提醒准时性保障**：延时工作 D1-D3 由 due_reminder 在 due_date 当天 09:15 推送；D4 由 evolution_check 每天 09:20 核验。二者到点即推，不遗漏。
+---
+
+## 三、权威源裁定（2026-09-14 · DSH）
+
+**裁定：唯一权威 = 仓库侧 `G:\workagent1\stock-tool\knowledge\schedule.md`。** 其余两处是副本：
+
+| 位置 | 角色 | 义务 |
+|---|---|---|
+| 仓库侧 `G:\workagent1\stock-tool\knowledge\schedule.md` | **权威源**（改这里） | 任何排期变更在此落笔 |
+| Vault 侧 `01-Projects\Active\stock-tool\knowledge\schedule.md` | AI 共享**只读镜像** | 权威源改动后**逐字**复制（hash 必须相同） |
+| 代码 `backend\app\collectors\jobs.py::_DUE_ITEMS` | 提醒**执行面**（09:15 只读它） | due_date/status 与权威源逐项一致 |
+
+**判据（可复跑）**：① `jobs.check_due_items_sync()` 输出 **0 issue**；② 两份 `schedule.md` 的 SHA256 **相同**。
+
+**为什么是仓库侧而不是 Vault 侧**：`job_due_reminder` 的 `_SCHEDULE_MD_PATH` 硬编码指向仓库侧，**代码即执行面**；Vault 侧只被 AI 阅读。
+
+**为什么必须写这条裁定（实测依据）**：2026-09-14 实测两侧**双向漂移**（各自缺对方的内容）——
+- 仓库侧（14,651B / mtime 09-09 09:24 / CRLF）**缺**：任务18、任务19 两行 + 「团队任务排期」整段；
+- Vault 侧（17,071B / mtime 09-07 09:44 / LF）**缺**：9-09 老大拍板 A（D1 due_date 09-07→09-22）与 E1 done 状态；
+- 旧口径「按 mtime 取新」在此**不成立**（Vault mtime 更旧但内容更全）⇒ 必须钉死方向，不靠 mtime。
+
+**已知结构性缺口（本次未动刀，建议单独立项）**：`scripts\sync_knowledge_mirror.py` 只覆盖 `decisions/troubleshooting/evolutions/briefs` 四个**子目录**，**不覆盖 knowledge 根层**（`schedule.md` / `INDEX.md`）——这正是本次漂移的成因；且其"按 mtime 取新"策略对根层文件不安全。
+
+---
+
+## 四、变更记录
+
+- **2026-09-14 台账收口（DSH · 派单 `20260914-1545-dsh-schedule-authority-closeout`）**：① E7 由 pending **收口为 done**（任务17 `7fcbf8d` 已验收并随 9-07 批次部署，09-14 代码亲验在位）② 新增 任务13 / 任务18 / 任务19 三行（均 **done**，due 按派单实况更正为 09-09 / 09-11 / 09-13）③ D1 due_date 与 9-09 拍板补齐 ④ 「定时工作」表补 `news_flash`、更正 `intraday`（分钟线采集已于 09-14 停用，桶内其余 5 件保留）与 `minute_archive`（只清理不归档）⑤ 新增本文件「三、权威源裁定」⑥ 两侧逐字同步 + 行尾统一 CRLF（Vault 侧原为 LF，**内容零改动**）⑦ `_DUE_ITEMS` 的 E7 同步为 done（代码侧，**待服务重载生效**）。
+
+- **2026-09-18 定时工作表时点同步（DSH · 盘前巡检）**：① 「二、定时工作」表 20 点段三行**与代码漂移已纠正** —— 09-17「甲案」整链重排（老大 11:2x 亲批）后实际执行面为 **20:00 日K就绪 → 20:05 指标 → 20:35 进化 → 20:45 复盘**；本表原仍记 20:05 进化 / 20:10 复盘 / 20:30 指标（根因见 Tasks.md 09-17 §一 P0 条：进化跑在指标之前 ⇒ `IndicatorNotReady` 拦截选股侧记录，受影响 11 个交易日）② 判据 = `backend\app\collectors\scheduler.py` 实读 job id↔cron 映射（`indicator_refresh` L340 / `strategy_evolution` L276 / `daily_review` L260）+ 运行进程 09-17 11:36 启动自报时点 ③ 三处一份真源同步：仓库侧 → Vault 镜像（**SHA256 相同**）；`jobs._DUE_ITEMS` **不受影响**（本次只动「二、定时工作」表，未动「一、延时工作」表）④ 留底 `schedule.md.bak-dsh-20260918-0900`。
+
+---
+
+## 📅 团队任务排期（DSH 9-06 对账补登 · 状态截至 2026-09-14）
+
+> ⚠️ 本表是**分工快照**（谁干什么），**状态与截止日以「一、延时工作」表为唯一权威**；两表冲突时以「一」为准。
+
+| 任务 | 负责人 | 截止 | 状态（2026-09-14） |
+|---|---|---|---|
+| 任务13 财务因子（IC 闸门预备） | Claude | 9-09 | ✅ 已验收（done 09-09 10:17）；完整接线并入 E2 |
+| 任务14 E2E 基建 | Claude | 9-21 | ✅ 已验收（7d393d6），随部署；9-14 改判为「基线维护+场景扩容」 |
+| 任务16 尾盘宝故障态前端 | Claude | 9-07 | ✅ 已验收（0f8820e），随部署 |
+| 任务17 情绪强度计（=E7） | Claude | 9-14 | ✅ 已验收（7fcbf8d），已随 9-07 部署；09-14 台账收口为 done |
+| 任务18 情绪因子重标定 | Claude | 9-11 | ✅ 已交付验收（done_at 9-11 23:4x，DSH 销项） |
+| 任务19 运维韧性 | Claude | 9-13 | ✅ 已交付（单 status done，due 09-13 18:00） |
+| 任务20 tushare HTTPS | Claude | 9-07 | ✅ 已验收已 commit（e2a790d） |
+| 任务21 scheduler P1/P2 | Claude | 9-06 | ✅ 随 9-07 批次（原「交付待验收」） |
+| 任务22 dsh 容忍 patch | Claude | 9-05 | ✅ 已验收（重启通过） |
+| v2.4.2 评分器自进化挂钩 | wb→cb-worker | 9-07 | 已批，随部署（wb 9-11 停用，职责移交 CB-Worker） |
+| E3 三线仪表盘 | 豆包（设计）/ DSH（落地） | — | ✅ v2 已上线并亲验（9-11，见 Tasks.md 09-11 §五） |
+| Beta3 收口 | DSH | 9-05 | ✅ 0.2.0-beta3 已 commit |
+| 9-07 部署批次 | DSH | 9-07 | ✅ 七件套 + 任务20/21 + v2.4.2 |
+| 9-14 收盘统一重载 | DSH | 9-14 | ✅ 4 项改动生效（pid 78380→63200→46508，health 200） |

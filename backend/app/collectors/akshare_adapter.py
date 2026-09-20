@@ -22,7 +22,7 @@ import json
 import akshare as ak
 import requests
 
-from app.collectors.base import BaseAdapter, retry
+from app.collectors.base import BaseAdapter, SourceFormatError, retry
 from app.collectors._timeout_patch import (  # noqa: F401  全局 15s 超时补丁（get/post/Session）
     _DEFAULT_TIMEOUT,
 )
@@ -248,6 +248,29 @@ class AkshareAdapter(BaseAdapter):
 
     # ---------- 分钟线 ----------
 
+    @staticmethod
+    def _probe_sina_minute_blocked() -> str:
+        """轻量探测新浪分钟线端点，给出**准确**的失败原因（只在该源已失败时调用，成本可忽略）。"""
+        import requests
+
+        url = (
+            "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_=/"
+            "CN_MarketDataService.getKLineData?symbol=sh600519&scale=5&ma=no&datalen=1"
+        )
+        try:
+            r = requests.get(
+                url,
+                timeout=8,
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn"},
+            )
+            if r.status_code == 456 or "拒绝访问" in r.text:
+                return "HTTP %s 拒绝访问 ⇒ **源侧 IP 反爬**，非格式问题" % r.status_code
+            if r.status_code == 200 and "=(" in r.text:
+                return "HTTP 200 且含 JSONP ⇒ 可能是真·格式变更，需查 akshare 版本"
+            return "HTTP %s ⇒ 非反爬，需人工判读" % r.status_code
+        except Exception as exc:  # noqa: BLE001
+            return "探测失败 %s: %s" % (type(exc).__name__, exc)
+
     @retry(max_tries=3)
     def get_kline_minute(
         self,
@@ -258,13 +281,35 @@ class AkshareAdapter(BaseAdapter):
         """单只股票分钟线（新浪源，仅返回最近约 8 个交易日滚动窗口）。
 
         freq: 1 / 5 / 15 / 30 / 60（分钟）
+
+        🔴 2026-09-14 诊断更正（DSH 亲测，3 轮采样，脚本 `dsh_diag_net_flap.py`）：
+        本方法失败**不是**"返回体格式变更"，而是 **源侧对本机 IP 反爬/限流**：
+          · 新浪分钟线端点稳定返回 **HTTP 456 + 「拒绝访问」HTML**
+            （原文含「你的 IP 存在异常访问(例如: 爬虫/攻击/探测 等)」）⇒ akshare 拿到 HTML，
+            `data_text.split("=(")[1]` 越界 ⇒ 裸 IndexError。
+          · 东财 `push2his` 分钟线**间歇**（3 次采样 = 200 / 连接重置 / 连接重置）；
+            腾讯分钟线域名 `web.ifzq.gtimg.cn` **不可达**。
+          · 对照：baidu 200×3、腾讯实时 `qt.gtimg.cn` 200×3 ⇒ **本机网络正常**，是**源侧限流**。
+        ⇒ **2026-09-11 我把同一现象误判为"返回体变更"，此处更正。**
+        ⚠️ **未采取的方案**：用本机 Clash 代理换出口 IP 绕反爬 —— 灰色做法且会恶化 IP 信誉，
+        **需老大拍板**，不在代码里擅自启用。
         """
         self._throttle()
-        df = ak.stock_zh_a_minute(
-            symbol=to_sina_symbol(symbol),
-            period=freq,
-            adjust=adjust,
-        )
+        try:
+            df = ak.stock_zh_a_minute(
+                symbol=to_sina_symbol(symbol),
+                period=freq,
+                adjust=adjust,
+            )
+        except (IndexError, KeyError, ValueError) as exc:
+            # 属"源/格式失败"不是"网络失败" → 抛 SourceFormatError：不重试、不计熔断。
+            # 2026-09-11 事故根因：此处抛裸 IndexError → @retry 记 3 次失败 → 两只股票即触发
+            # 全局熔断 → 首页「数据源失败 / 数据源熔断中」（连腾讯快照源一起被误伤）。
+            # 2026-09-14：附上**源侧探测结论**，让"是反爬还是真格式变更"一眼可判（我在 09-11 判错过）。
+            raise SourceFormatError(
+                f"ak.stock_zh_a_minute 取数失败（{type(exc).__name__}: {exc}）"
+                f"；源侧探测：{self._probe_sina_minute_blocked()}"
+            ) from exc
         if df is None or df.empty:
             return []
         records = []

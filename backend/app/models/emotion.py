@@ -26,6 +26,9 @@ class EmotionDaily(Base):
     prev_limit_up_avg_pct = Column(Float)  # 昨日涨停股今日平均涨幅%
     prev_limit_up_win_rate = Column(Float)  # 昨日涨停股今日上涨比例%
 
+    # 亏钱效应（昨日跌停今日表现，任务18 P0-1 新增列，迁移脚本先行）
+    prev_limit_down_avg_pct = Column(Float)  # 昨日跌停股今日平均涨幅%
+
     # 晋级率（今日涨停中昨日也涨停的比例）
     promotion_rate = Column(Float)  # 晋级率%
 

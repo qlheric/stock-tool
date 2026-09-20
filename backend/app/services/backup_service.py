@@ -45,16 +45,58 @@ def backup_now() -> dict:
     return {"path": str(dst), "size_mb": size_mb, "kept": kept}
 
 
+_SIDECAR_SUFFIXES = ("-wal", "-shm")  # SQLite WAL 模式下的附属件后缀
+
+
+def _remove_sidecars(db_path: Path) -> None:
+    """删除某个备份库的同名 `-wal` / `-shm` 附属件（存在才删）。
+
+    背景：backup API 落盘的 `.db` 头继承源库 `journal_mode=WAL`，
+    被任何连接打开就会生成 `-wal`/`-shm`；只删 `.db` 会留下孤儿附属件。
+    """
+    for suffix in _SIDECAR_SUFFIXES:
+        side = db_path.with_name(db_path.name + suffix)
+        try:
+            side.unlink(missing_ok=True)
+        except OSError as exc:  # noqa: BLE001
+            logger.warning("删除附属件失败 %s: %s", side.name, exc)
+
+
+def _purge_orphan_sidecars() -> int:
+    """清理备份目录中「已无同名 `.db`」的孤儿 `-wal`/`-shm`，返回清理件数。
+
+    仅处理无主孤儿：同名 `.db` 仍存在的附属件一律不动（可能正被连接持有）。
+    `ponytail:` 每次轮转全目录扫一遍——目录量级 = BACKUP_KEEP，无需索引。
+    """
+    removed = 0
+    for suffix in _SIDECAR_SUFFIXES:
+        for side in BACKUP_DIR.glob(f"stock_tool_*.db{suffix}"):
+            if side.with_name(side.name[: -len(suffix)]).exists():
+                continue
+            try:
+                side.unlink()
+                removed += 1
+                logger.info("清理孤儿附属件：%s", side.name)
+            except OSError as exc:  # noqa: BLE001
+                logger.warning("清理孤儿附属件失败 %s: %s", side.name, exc)
+    return removed
+
+
 def _cleanup_old() -> int:
-    """删除超出保留数量的最旧备份。返回当前保留份数。"""
+    """删除超出保留数量的最旧备份（含其同名 WAL/SHM 附属件），并清一次孤儿附属件。
+
+    返回当前保留份数。
+    """
     files = sorted(BACKUP_DIR.glob("stock_tool_*.db"))
     while len(files) > BACKUP_KEEP:
         oldest = files.pop(0)
         try:
             oldest.unlink()
+            _remove_sidecars(oldest)
             logger.info("删除旧备份：%s", oldest.name)
         except OSError as exc:  # noqa: BLE001
             logger.warning("删除旧备份失败 %s: %s", oldest.name, exc)
+    _purge_orphan_sidecars()
     return len(files)
 
 

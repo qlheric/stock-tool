@@ -14,10 +14,13 @@
 输出：Top N 股票 + 逐因子理由 + 操作建议（重点布局/关注/观察）
 """
 import datetime as dt
+import functools
+import threading
 from dataclasses import dataclass
 
 from app.core.logging import get_logger
 from app.collectors.base import retry
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("morning", "calc")
 
@@ -25,6 +28,54 @@ logger = get_logger("morning", "calc")
 TOP_N = 10
 MIN_SCORE = 50  # 低于此分不入选
 BID_AMOUNT_MIN = 3e4  # 竞价成交额下限 3 亿元（腾讯快照 amount 单位为万元，3亿 = 3e4 万元）
+
+# 早盘宝生成互斥（2026-09-11 事故 · P1）：
+# run_morning_screen 是「读锁定 → 选股 → 写库 → 锁定」的长流程（实测约 25s）。
+# 原实现只在流程**开头**查"已完成锁定"，而锁定写在**流程末尾** ⇒ 两次调用若错开在
+# 流程中间（今日 09:32:49 与 09:33:14），第二次查不到锁定 → **重新选股又写一批**
+# （竞价快照已变 → 选出不同的票）→ 当天 morning_pick 6 行、页面只显示锁定批 3 行。
+# 缺的是「生成中」互斥，不是「已完成」检查 ⇒ 非阻塞锁：抢不到就不重复选股。
+_generate_lock = threading.Lock()
+
+
+def _exclusive_generate(fn):
+    """生成互斥装饰器：同一时刻只允许一个早盘宝生成流程在跑。
+
+    抢不到锁的调用**立即返回** `{"status": "generating"}`（不阻塞、不重复选股），
+    调用方（APScheduler / 前端轮询）稍后重试即可拿到流程末尾落盘的锁定结果。
+
+    语义说明：锁包在 `run_morning_screen` 最外层，连"非交易日/竞价窗口/missed"等
+    快速只读分支也一并纳入 —— 它们无副作用且耗时在毫秒级，不影响正确性，
+    换来的是**无需改动函数内部缩进**（否则要 try/finally 包住 100+ 行）。
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _generate_lock.acquire(blocking=False):
+            today = dt.date.today().isoformat()
+            logger.info("早盘宝：%s 已有生成任务在运行，本次跳过（不重复选股）", today)
+            return {
+                "date": today,
+                "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "is_trade_day": True,
+                "status": "generating",
+                "horizon": {
+                    "key": "short",
+                    "label": "短线",
+                    "advice": "竞价选股为当日短线博弈（1-5日）：开盘结合竞价强度与盘面快进快出，严格止损，不过度持股。",
+                },
+                "scanned": 0,
+                "qualified": 0,
+                "preliminary_count": 0,
+                "results": [],
+                "suggestion_dist": {},
+            }
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _generate_lock.release()
+
+    return wrapper
 
 
 @retry(max_tries=3)
@@ -79,15 +130,21 @@ def _load_locked_result(today: str):
     return None
 
 
-def _save_locked_result(today: str, result: dict) -> None:
-    """落盘当日早盘宝结果（锁定：盘前选出的股票当天不变）。"""
+def _save_locked_result(today: str, result: dict) -> bool:
+    """落盘当日早盘宝结果（锁定：盘前选出的股票当天不变）。返回是否落盘成功。
+
+    返回 bool 供调用方做「锁定成功才允许写 morning_pick」的判据（2026-09-11 P1）：
+    否则写库成功、锁定失败时，第二天重跑会重新选股，而库里仍留着上一轮的票 → 库/锁定不一致。
+    """
     import json
 
     try:
         p = _morning_cache_path(today)
         p.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
+        return True
     except Exception as exc:  # noqa: BLE001
         logger.warning("早盘宝锁定结果落盘失败: %s", exc)
+        return False
 
 
 def _emotion_gate(today: str) -> dict | None:
@@ -134,6 +191,7 @@ def _emotion_gate(today: str) -> dict | None:
     return None
 
 
+@_exclusive_generate
 def run_morning_screen(limit: int = TOP_N) -> dict:
     """运行早盘宝（盘前宝）：竞价初选 → 六维信号深度精选（≤10）。
 
@@ -239,6 +297,17 @@ def run_morning_screen(limit: int = TOP_N) -> dict:
 
     refined = _deep_refine(preliminary, top_n=min(limit, 10))
 
+    # 三件套接入②：方向过滤影子（先影子后切换，默认不改对外输出；保留下方 bid/进化权重逻辑不变）。
+    try:
+        from app.services.shadow_service import apply_direction_shadow, switch_output
+        from app.services.three_piece_config import DIR_FILTER_ACTIVE
+
+        kept = apply_direction_shadow("morning", refined, "refine_score")
+        if DIR_FILTER_ACTIVE:
+            refined = switch_output(kept, "refine_score")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("早盘宝方向过滤影子失败（放行）: %s", exc)
+
     # 3b. 进化权重（中枢闭环统一入口：强化>1 加分 / 观察0.8 减分 / 淘汰<0.5 剔除整组）
     try:
         # 早盘宝"竞价能力维度独立进化"：每只候选按它命中的竞价能力维度（量比/高开/主力/趋势等）
@@ -257,9 +326,11 @@ def run_morning_screen(limit: int = TOP_N) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.warning("早盘宝进化权重失败: %s", exc)
 
-    # 胜率追踪：落库今日选股 + 回填历史 + 统计能力胜率
+    # 胜率追踪：回填历史 + 统计能力胜率。
+    # 当日选股记录 `_record_morning_picks` **不在**此处——已移到流程末尾「锁定成功之后」，
+    # 保证只有锁定成功的那一轮才写库（2026-09-11 P1）。`compute_stats` 过滤 pct_1d 非空，
+    # 当日新行 pct_1d 为 None 本就不计入，故本次调序对 stats 结果无影响。
     bid_map = {r.symbol: r for r in preliminary}
-    _record_morning_picks(refined, bid_map)
     _backfill_morning()
     stats = compute_stats()
 
@@ -304,8 +375,13 @@ def run_morning_screen(limit: int = TOP_N) -> dict:
         "auction_signal": _auction_signal(spot),
         "auction_trend": _auction_trend(_auction_signal(spot)),
     }
-    # 盘前锁定：首次生成即落盘，当天后续调用返回同一结果（不随盘中数据更新）
-    _save_locked_result(result["date"], result)
+    # 盘前锁定：首次生成即落盘，当天后续调用返回同一结果（不随盘中数据更新）。
+    # **先锁定、后落库**（2026-09-11 P1）：只有锁定成功的那一轮才允许写 morning_pick，
+    # 否则崩溃/异常时会留下「库里有行、锁定无文件」的脏数据（次日重跑又会重新选股）。
+    if not _save_locked_result(result["date"], result):
+        logger.error("早盘宝：%s 锁定落盘失败 → 放弃当日落库（避免库/锁定不一致）", result["date"])
+        return result
+    _record_morning_picks(refined, bid_map)
     logger.info("早盘宝：%s 生成 %d 只并锁定盘前结果", result["date"], len(refined))
     return result
 
@@ -344,7 +420,7 @@ def _deep_refine(preliminary: list[BidScore], top_n: int) -> list[dict]:
         }
         for r in preliminary
     ]
-    refined = refine_stocks(candidates, top_n=top_n)
+    refined = refine_stocks(candidates, top_n=top_n, source="morning")   # ⑪ 埋点：早盘宝入口
     # 合并竞价信息（价格/竞价涨幅/初选分/建议）
     bid_map = {r.symbol: r for r in preliminary}
     merged = []
@@ -696,10 +772,16 @@ FACTOR_GROUPS: list[tuple[str, str, callable]] = [
 
 
 def _record_morning_picks(refined: list[dict], bid_map: dict) -> None:
-    """把本次早盘宝精选结果写入 morning_pick（幂等）。"""
+    """把本次早盘宝精选结果写入 morning_pick（**按天幂等：当天只保留最后一次的锁定批**）。
+
+    2026-09-11 修正：原实现按 (pick_date, ts_code) **逐行**去重 → 同一天跑两批时，
+    两批的**不同股票**各留一行（实况 09:32 预跑 3 只 + 09:33 锁定 3 只 = 库 6 行，而页面
+    只显示锁定批 3 只，`picked` 计数与明细不一致）。改为**写前先清当天全部行、整批覆盖**，
+    重跑只覆盖不膨胀（DSH 判定当天语义应为幂等）。
+    """
     import json
 
-    from sqlalchemy import select
+    from sqlalchemy import delete
 
     from app.core.database import SessionLocal
     from app.models.morning_pick import MorningPick
@@ -709,26 +791,34 @@ def _record_morning_picks(refined: list[dict], bid_map: dict) -> None:
     today = dt.date.today().isoformat()
     db = SessionLocal()
     try:
+        # 按天幂等：先清掉当天旧批（含当日预跑批），再整批写入本次锁定结果
+        db.execute(delete(MorningPick).where(MorningPick.pick_date == today))
         for r in refined:
             bid = bid_map.get(r["symbol"])
-            exists = db.execute(
-                select(MorningPick).where(MorningPick.pick_date == today, MorningPick.ts_code == r["ts_code"])
-            ).scalar_one_or_none()
-            if exists:
-                continue
             factors = json.dumps(bid.detail if bid else {}, ensure_ascii=False)
+            # 三件套止损字段（2026-09-11）：entry=竞价价，SL 按分线（morning=short）。
+            # stop_price = entry×(1+SL)；risk_pct=|SL|（供回填 R 倍数/影子报告用）。
+            from app.services.three_piece_config import stop_for_strategy
+
+            entry = bid.price if bid else r.get("price")
+            sl = stop_for_strategy("morning")
+            stop_price = round(entry * (1 + sl), 2) if entry else None
+            risk_pct = round(abs(sl) * 100, 2)
             db.add(
                 MorningPick(
                     pick_date=today,
                     ts_code=r["ts_code"],
                     symbol=r["symbol"],
                     name=r["name"],
-                    close=bid.price if bid else r.get("price"),
+                    close=entry,
                     score=bid.score if bid else None,
                     refine_score=r.get("refine_score"),
                     suggestion=r.get("suggestion", "观察"),
                     direction=r.get("direction", "hold"),
                     factors=factors,
+                    entry_price=entry,
+                    stop_price=stop_price,
+                    risk_pct=risk_pct,
                 )
             )
         db.commit()
@@ -775,15 +865,17 @@ def _backfill_morning() -> None:
             base = p.day_close or p.close or krows[0].pre_close or 0
             if base <= 0:
                 continue
-            close_1d = krows[0].close if len(krows) >= 1 else None
-            close_3d = krows[2].close if len(krows) >= 3 else None
-            close_5d = krows[4].close if len(krows) >= 5 else None
-            if close_1d is not None:
-                p.pct_1d = round((close_1d / base - 1) * 100, 2)
-            if close_3d is not None:
-                p.pct_3d = round((close_3d / base - 1) * 100, 2)
-            if close_5d is not None:
-                p.pct_5d = round((close_5d / base - 1) * 100, 2)
+            # 复权红线：前向收益一律 Π(1+pct_chg/100) 逐日累乘，禁 close 比值
+            # （close 是「前复权快照 + 裸价追加」混合序列，跨除权日造假收益）
+            # 附带口径修正：旧版以 `day_close`（当日收盘/竞价基准）为分母，与其余四处
+            # 「选股日后第 N 日累计收益」口径不一致；新口径统一以选股日收盘为起点。
+            # 🔴 判据守卫（2026-09-14 DSH 立，与 tail/watch 对齐）：**取不到值就不写**。
+            # 原为无条件赋值 ⇒ 断网导致 kline 不全时会**把已回填的好数据覆盖成 None**
+            # （2026-09-13 实测：evolution_service 因此写坏 09-07 的 104 行）。绝不重演。
+            for _n, _attr in ((1, "pct_1d"), (3, "pct_3d"), (5, "pct_5d")):
+                _v = forward_return_pct(krows, _n)
+                if _v is not None:
+                    setattr(p, _attr, _v)
             # max_5d：满 5 个交易日才统计（窗口未满不写，避免系统性低估后不重算）
             if len(krows) >= 5:
                 highs = [k.high for k in krows[:5] if k.high]

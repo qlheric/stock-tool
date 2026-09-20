@@ -1,24 +1,19 @@
 /* ---------- 磨砂玻璃面板（通用） ---------- */
 .panel {
-  background: var(--card);
-  border: 1px solid var(--card-border);
-  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
   padding: 18px 20px;
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
   position: relative;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base), background var(--transition-base);
 }
 
 .panel:hover {
-  border-color: rgba(210, 175, 85, 0.32);
-  box-shadow:
-    0 10px 40px rgba(0, 0, 0, 0.42),
-    0 0 24px rgba(201, 169, 98, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  border-color: var(--glass-border-hover);
+  box-shadow: var(--glass-shadow-hover), var(--glass-highlight);
 }
 
 /* 面板顶部高光边 */
@@ -29,7 +24,7 @@
   left: 8%;
   right: 8%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(232, 201, 106, 0.5), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent-2) 50%, transparent), transparent);
   pointer-events: none;
 }
 
@@ -99,8 +94,8 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff3c4, var(--accent) 55%, #7a6018);
-  box-shadow: 0 0 12px rgba(232, 201, 106, 0.7), 0 0 24px rgba(201, 169, 98, 0.45);
+  background: radial-gradient(circle at 35% 30%, var(--accent-light), var(--accent) 55%, var(--accent-dark));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-2) 70%, transparent), 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent);
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -135,7 +130,7 @@
 .nav-divider {
   width: 1px;
   height: 16px;
-  background: linear-gradient(180deg, transparent, rgba(170, 140, 70, 0.45), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 45%, transparent), transparent);
   flex-shrink: 0;
   margin: 0 2px;
 }
@@ -160,8 +155,8 @@
 .topbar .nav-btn:hover {
   color: var(--accent-2);
   border-color: var(--card-border-hover);
-  background: rgba(201, 169, 98, 0.14);
-  box-shadow: 0 0 16px rgba(201, 169, 98, 0.28);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 28%, transparent);
   transform: translateY(-1px);
 }
 
@@ -173,8 +168,8 @@
 /* 战法组高亮：金色描边，突出选股入口 */
 .topbar .nav-group .dragon-nav-btn,
 .topbar .nav-btn[data-feature='rebound'] {
-  border-color: rgba(201, 169, 98, 0.4);
-  background: linear-gradient(180deg, rgba(201, 169, 98, 0.1), rgba(201, 169, 98, 0.04));
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--accent) 4%, transparent));
 }
 
 @keyframes pulse {
@@ -224,7 +219,7 @@
   background: var(--accent-soft);
   padding: 3px 10px;
   border-radius: 12px;
-  border: 1px solid rgba(201, 169, 98, 0.12);
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
   white-space: nowrap;
 }
 .market-status .dot {
@@ -232,7 +227,7 @@
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 6px rgba(201, 169, 98, 0.6);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
   animation: pulse 2s ease-in-out infinite;
 }
 .market-status.off {
@@ -309,7 +304,7 @@
   right: -20%;
   width: 70%;
   height: 70%;
-  background: radial-gradient(circle, rgba(224, 185, 74, 0.16), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 16%, transparent), transparent 70%);
   pointer-events: none;
 }
 
@@ -344,12 +339,12 @@
 
 .up {
   color: var(--up);
-  text-shadow: 0 0 14px rgba(255, 93, 110, 0.28);
+  text-shadow: 0 0 14px var(--up-glow);
 }
 
 .down {
   color: var(--down);
-  text-shadow: 0 0 14px rgba(46, 224, 138, 0.28);
+  text-shadow: 0 0 14px var(--down-glow);
 }
 
 .flat {

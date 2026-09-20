@@ -163,6 +163,19 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 交易日 15:45：选股结果预计算（二刀「秒开」）——排在 15:40 分钟线归档之后，
+    # 此时当日 K 线/指标已定，8 个内置策略各跑一次并落缓存 ⇒ 当天再点秒回。
+    scheduler.add_job(
+        jobs.job_screener_precompute,
+        CronTrigger(day_of_week="mon-fri", hour=15, minute=45, timezone=TZ),
+        id="screener_precompute",
+        name="选股缓存预计算",
+        replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 交易日 15:50：风控权益快照 + 回撤/单日亏损预警（P0）
     scheduler.add_job(
         jobs.job_risk_snapshot,
@@ -238,10 +251,12 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 交易日 20:10：收盘后推送每日复盘（20:00 今日数据就绪后执行，保证数据详细准确）
+    # 交易日 20:45：收盘后推送每日复盘（甲案 2026-09-17 重排：20:00 就绪 → 20:05 指标
+    # → 20:35 进化 → 20:45 复盘）。重排理由：原 20:10 的复盘**拿不到当日进化数据**，
+    # 因进化排 20:05 却抢跑在其数据源（指标 20:30）之前 ⇒ 「复盘带最新进化」从未成立。
     scheduler.add_job(
         jobs.job_daily_review,
-        CronTrigger(day_of_week="mon-fri", hour=20, minute=10, timezone=TZ),
+        CronTrigger(day_of_week="mon-fri", hour=20, minute=45, timezone=TZ),
         id="daily_review",
         name="每日复盘推送",
         replace_existing=True,
@@ -250,11 +265,14 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 交易日 20:05：策略自我进化（每日复盘数据产生后：20:00 数据就绪保障 K 线补全
-    # → 记录当日所有选股板块 → 回填表现 → 提炼技能 → 中枢进化下发权重 → 20:10 复盘推送用最新进化数据）
+    # 交易日 20:35：策略自我进化（甲案 2026-09-17 重排：20:00 数据就绪 → 20:05 指标 →
+    # 20:35 记录当日所有选股板块 → 回填表现 → 提炼技能 → 中枢进化下发权重 → 20:45 复盘用最新进化数据）
+    # 重排病灶：进化原排 20:05、其数据源 `indicator_refresh` 排 20:30 ⇒ 进化跑在数据源之前，
+    # 选股侧被 `assert_indicator_ready` 整段拦下（09-15 永久缺 90 条 / 09-08 全失）。
+    # 慢日安全网 = evolution_service._wait_indicator_ready（指标实测最慢 30m17s）。
     scheduler.add_job(
         jobs.job_strategy_evolution,
-        CronTrigger(day_of_week="mon-fri", hour=20, minute=5, timezone=TZ),
+        CronTrigger(day_of_week="mon-fri", hour=20, minute=35, timezone=TZ),
         id="strategy_evolution",
         name="策略自我进化",
         replace_existing=True,
@@ -311,10 +329,14 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 每日 20:30：全市场技术指标预计算（选股器技术因子的数据源，防止指标停更）
+    # 每日 20:05：全市场技术指标预计算（选股器技术因子的数据源，防止指标停更）
+    # 甲案 2026-09-17 提前：原 20:30 **无任何依赖依据**（git log -S 仅见基线提交 72a5c6b；
+    # compute_and_store 只读 kline_daily，而 kline 15:35 posttrade 即写定、20:00 只是复检，
+    # 实测 daily_data_ready 仅耗时 1.6~2.5 s）⇒ 提前到 20:05，让进化（20:35）拿到当日指标。
+    # 实测耗时 10m00s~30m17s（09-16/09-15/09-14）⇒ 慢日由进化侧等待逻辑兜底。
     scheduler.add_job(
         jobs.job_indicator_refresh,
-        CronTrigger(hour=20, minute=30, timezone=TZ),
+        CronTrigger(hour=20, minute=5, timezone=TZ),
         id="indicator_refresh",
         name="指标预计算",
         replace_existing=True,

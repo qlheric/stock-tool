@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.services.weixin_service import push_weixin
+from app.services.push_service import push_message
 
 today = dt.date.today().isoformat()
 
@@ -60,7 +60,7 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "w", encoding="utf-8") as f:
     f.write("\n".join(lines))
 
-push_weixin(
+push_message("复盘整理已落库",
     f"📝 整理已落库（22:00 前）：{out}\n"
     f"今日六件套待 9-07；DSH 主动意见已列。明早我向您汇报定稿 + 22:00 战报复核。老大晚安 🌙"
 )

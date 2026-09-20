@@ -3,10 +3,18 @@
 纯函数/内存测试，不连库、不碰生产锁文件（① 用 tmp_path 写临时锁文件、
 ② monkeypatch _tail_cache_path 指向 tmp_path、③ monkeypatch 重置熔断器状态）。
 """
+import itertools
+
 import pytest
 
 from app.collectors import base
 from app.services import fetch_service, tail_service
+
+
+@pytest.fixture(autouse=True)
+def _fresh_circuits(monkeypatch):
+    """每个用例一份全新的"按数据源"熔断注册表，模块级窗口不跨用例串味。"""
+    monkeypatch.setattr(base, "_circuits", {})
 
 
 # ---------- ① 补拉锁 pid 探活 ----------
@@ -95,3 +103,72 @@ def test_retry_success_resets_circuit(monkeypatch):
 
     assert ok() == "ok"
     assert base._circuit["failures"] == 0
+
+
+def test_circuit_isolated_per_source(monkeypatch):
+    """单源故障不得牵连其它源（2026-09-11 事故核心诉求）。
+
+    事故现场：新浪分钟线连续失败打开**全局**熔断 → 当时正常的腾讯快照源（5560 只可用）
+    也被一起挡掉，首页全盘「数据源失败」。改造后每个源各自计数、各自冷却，
+    坏源熔断冷却期内好源照常可用。
+    """
+    monkeypatch.setattr(base, "_CIRCUIT_THRESHOLD", 3)
+    monkeypatch.setattr(base, "_CIRCUIT_COOLDOWN", 60.0)
+    monkeypatch.setattr(base.time, "sleep", lambda _s: None)
+
+    @base.retry(max_tries=1)
+    def sina_minute():
+        raise ConnectionError("新浪分钟线断网")
+
+    @base.retry(max_tries=1)
+    def tencent_quote():
+        return "ok"
+
+    for _ in range(2):  # 未达阈值：照旧抛真实网络异常
+        with pytest.raises(ConnectionError):
+            sina_minute()
+    with pytest.raises(base.CircuitOpenError):  # 第 3 次达阈值 → 坏源自己熔断
+        sina_minute()
+    with pytest.raises(base.CircuitOpenError):  # 冷却期内该源快速失败
+        sina_minute()
+
+    assert tencent_quote() == "ok"  # 关键断言：另一数据源不受影响
+
+
+def test_global_fast_fail_when_many_sources_down(monkeypatch):
+    """全网故障（≥3 个**不同适配器**同时熔断）→ 全局快速失败，防止重试风暴。
+
+    全局闸门按适配器模块去重计数：同一上游的多个方法一起熔断只算 1 个适配器，
+    所以上一条用例的单源熔断不会误触发全局闸门。
+    """
+    monkeypatch.setattr(base, "_CIRCUIT_THRESHOLD", 1)
+    monkeypatch.setattr(base, "_GLOBAL_TRIP_SOURCES", 3)
+    monkeypatch.setattr(base.time, "sleep", lambda _s: None)
+
+    n = itertools.count()  # 伪造 3 个不同适配器 + 1 个健康适配器
+    monkeypatch.setattr(
+        base, "_source_key", lambda fn: f"app.collectors.adapter{next(n)}.{fn.__name__}"
+    )
+
+    @base.retry(max_tries=1)
+    def down_a():
+        raise ConnectionError("断网")
+
+    @base.retry(max_tries=1)
+    def down_b():
+        raise ConnectionError("断网")
+
+    @base.retry(max_tries=1)
+    def down_c():
+        raise ConnectionError("断网")
+
+    @base.retry(max_tries=1)
+    def healthy():
+        return "ok"
+
+    for fn in (down_a, down_b, down_c):  # 3 个适配器相继熔断 → 达全局阈值
+        with pytest.raises((ConnectionError, base.CircuitOpenError)):
+            fn()
+
+    with pytest.raises(base.CircuitOpenError):  # 全局闸门接管：健康源也被快速失败
+        healthy()

@@ -17,14 +17,17 @@ logger = get_logger("fetch_financial_factors", "data")
 
 def parse_args():
     p = argparse.ArgumentParser(description="拉取财务因子")
-    p.add_argument("--limit", type=int, default=300, help="样本池股票数")
+    p.add_argument("--limit", type=int, default=300, help="样本池股票数（成交额前 N，默认 300）")
+    p.add_argument("--full", action="store_true", help="全 A 扩池模式（活跃非 ST 非北交所，覆盖 --limit）")
     p.add_argument("--start", default="20230101", help="报告期起始 YYYYMMDD")
     return p.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    result = fetch_financial_factors(limit=args.limit, start=args.start)
+    # 扩池（--full）时 limit=None 走全 A universe；否则维持成交额前 N 的旧行为
+    limit = None if args.full else args.limit
+    result = fetch_financial_factors(limit=limit, start=args.start)
     logger.info("完成: %s", result)
 
 

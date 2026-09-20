@@ -1,4 +1,4 @@
-# 一键重启 stock-tool 服务（自提权）：杀 uvicorn -> watchdog 拉起 -> 验证 health
+﻿# 一键重启 stock-tool 服务（自提权）：杀 uvicorn -> watchdog 拉起 -> 验证 health
 # 用法：右键"使用 PowerShell 运行"或双击；弹 UAC 点"是"。
 # 日志：G:\workagent1\stock-tool\logs\restart_oneclick.log
 $ErrorActionPreference = "Continue"

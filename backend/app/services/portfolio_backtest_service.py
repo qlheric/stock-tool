@@ -7,7 +7,10 @@
 数据来源：tail_pick / morning_pick / dragon_pick（选股历史，含 pick_date + close + 回填涨跌）。
 
 市场环境分档：
-- 通过指数（上证）区间涨跌判断：区间涨 >5% = 牛市，<-5% = 熊市，否则震荡
+- 判定口径**唯一真源** = `market_environment_service.judge_environment`（收盘价 vs 20 日线 + 20 日线斜率），
+  本模块**不得**再写第二套口径（v1.8.4 真源戒律）。
+- 指数取数走真源 `index_service.get_index_kline`（指数不落库、只能在线取），**整个回测只取一次**，
+  再按每个选股日切片判定当日环境，避免逐行建连 / 逐行取数。
 - 分档统计各环境下策略的真实表现，避免"牛市有效、熊市失效"的假象。
 """
 import datetime as dt
@@ -17,7 +20,6 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.dragon_pick import DragonPick
-from app.models.kline import KlineDaily
 from app.models.morning_pick import MorningPick
 from app.models.rebound_trigger import ReboundTrigger
 from app.models.tail_pick import TailPick
@@ -32,30 +34,43 @@ PICK_MODELS = {
 }
 
 
-def _market_regime_before(pick_date: str, lookback: int = 20) -> str:
-    """判断选股日之前的市场环境（用上证指数过去 lookback 日涨跌）。"""
-    db = SessionLocal()
+def _regime_series(days: int = 150) -> list[tuple[str, str]]:
+    """取上证指数日线，返回按时间升序的 (trade_date, env) 序列。
+
+    环境判定调用真源 `judge_environment`（禁止自造第二套口径）；指数不落库，
+    故走真源 `get_index_kline` 在线取一次，供所有选股日切片复用。
+    数据不足（<25 根）时真源返回 unknown，该日不分档。
+    指数取数失败不抛异常，返回空列表（调用方据此判为「未分档」）。
+    """
+    from app.services.index_service import get_index_kline
+    from app.services.market_environment_service import judge_environment
+
     try:
-        rows = db.execute(
-            select(KlineDaily)
-            .where(
-                KlineDaily.ts_code == "000001.SH",
-                KlineDaily.trade_date <= pick_date,
-            )
-            .order_by(KlineDaily.trade_date.desc())
-            .limit(lookback + 1)
-        ).scalars().all()
-    finally:
-        db.close()
-    if len(rows) < 2:
-        return "震荡"
-    rows = list(reversed(rows))
-    ret = (rows[-1].close / rows[0].close - 1) * 100
-    if ret > 5:
-        return "牛市"
-    if ret < -5:
-        return "熊市"
-    return "震荡"
+        data = get_index_kline("000001", days=days)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("组合回测取上证指数失败，本轮不分档：%s", exc, exc_info=True)
+        return []
+
+    klines = (data or {}).get("klines") or []
+    series: list[tuple[str, str]] = []
+    closes: list[float] = []
+    for k in klines:  # 真源要求升序且无空值，空值行直接跳过（与 get_market_environment 同法）
+        if k.get("close") is None:
+            continue
+        closes.append(float(k["close"]))
+        series.append((str(k["trade_date"])[:10], judge_environment(closes)["env"]))
+    return series
+
+
+def _regime_at(series: list[tuple[str, str]], pick_date: str) -> str:
+    """取选股日「当日或之前最近一个交易日」的环境档（series 升序）。"""
+    reg = "unknown"
+    for d, env in series:
+        if d <= pick_date:
+            reg = env
+        else:
+            break
+    return reg
 
 
 def portfolio_backtest(source: str = "tail", days: int = 90) -> dict:
@@ -105,15 +120,16 @@ def portfolio_backtest(source: str = "tail", days: int = 90) -> dict:
         "avg_5d": _avg(p5),
     }
 
-    # 按市场环境分档：用选股日「之前 20 个交易日」的上证指数涨跌判断所处环境
+    # 按市场环境分档：真源口径 judge_environment，指数序列取一次后逐日切片
     from collections import defaultdict
 
+    series = _regime_series(days=max(days + 60, 120))
     regime_rows = defaultdict(list)
     for r in rows:
-        reg = _market_regime_before(r.pick_date, lookback=20)
-        regime_rows[reg].append(r)
+        regime_rows[_regime_at(series, r.pick_date)].append(r)
 
-    for reg in ("牛市", "熊市", "震荡"):
+    by_regime = []
+    for reg in ("牛", "熊", "震荡"):
         sub = regime_rows.get(reg, [])
         if len(sub) < 3:
             continue
@@ -128,4 +144,11 @@ def portfolio_backtest(source: str = "tail", days: int = 90) -> dict:
             }
         )
 
+    if not series:  # 指数不可得 ⇒ 明写「未分档」，不与「分档后样本不足」混同（防假完成态）
+        return {
+            "samples": len(rows),
+            "overall": overall,
+            "by_regime": [],
+            "regime_note": "指数数据不可用，未分档",
+        }
     return {"samples": len(rows), "overall": overall, "by_regime": by_regime}

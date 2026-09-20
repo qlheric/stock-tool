@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.services.weixin_service import push_weixin
+from app.services.push_service import push_message
 
 today = dt.date.today().isoformat()
 text = (
@@ -16,5 +16,5 @@ text = (
     f"· DSH 主动意见：9-07 后立即开回放参数进化试点（数据版已备）\n\n"
     f"您请讲——今晚聊什么，聊完我 22:00 前整理成部署计划。"
 )
-ok = push_weixin(text)
-print("opener bot=", ok)
+res = push_message("21:00 复盘开场", text)
+print("opener push+ =", res)

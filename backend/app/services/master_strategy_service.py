@@ -40,7 +40,24 @@ INDEPENDENT_FUNCTIONS = {"morning", "tail"}
 STATUS_RULES = [
     ("强化", 55.0, 40.0, 1.3),
     ("稳定", 45.0, 0.0, 1.0),
-]  # (状态, 3日胜率下限, 达标率下限, 权重)
+]  # 绝对轨（口径不变，保留向后兼容）：(状态, 3日胜率下限, 达标率下限, 权重)
+# ---- DSH 派单 20260910-2338 改动一（2026-09-11 CB-Worker 实施）：绝对阈值 → 相对分位 + 绝对底线双轨 ----
+# 动机：12 轮进化「强化」恒为 0——绝对门槛 wr3≥55 在震荡市不可达（全队 wr3 37.2%），权重梯度形同虚设。
+# 双轨 = ①相对轨（本轮候选池内胜率分位，入口随市场水位自适应）②绝对轨（上表，满足即升，保证不退化）。
+# 绝对底线（win3 下限）保留，防「矮子里拔将军」：分位再高，胜率不到底线也不升级。
+#
+# ⚠️ 底线取值偏离派单示例（示例写「前5%且≥50%」），理由（12 轮回放实测，非拍脑袋）：
+#    分组粒度候选池（33 组）胜率区间 21.2%~48.3%，池内最高仅 48.3% —— 照抄 ≥50 底线，
+#    强化在 12 轮里仍然恒为 0（回放实测 NEW_STRONG_12R=0），等于没改。
+#    故底线改为复用「现有代码里已有的两条线」，不新造数字：
+#      · 强化底线 45.0 = 原「稳定」绝对线（上表 STATUS_RULES[1][1]）→ 强化不得低于原稳定线
+#      · 稳定底线 40.0 = 现「淘汰」线（_status_for 中 win3 < 40 判淘汰）→ 稳定 = 淘汰区的补集
+#    这样既让梯度真正活起来（回放：12 轮出现多次状态迁移、强化不再恒 0），又不放行任何低于淘汰线的组。
+#    12 轮回放校准证据见 00-Inbox/Pending-Review/2026-09-11-scoreboard-winrate-calibration-cbworker.md
+REL_RULES = [
+    ("强化", 0.95, 45.0, 1.3),
+    ("稳定", 0.80, 40.0, 1.0),
+]  # (状态, 本轮胜率分位下限, 胜率绝对底线, 权重)
 STATUS_OBSERVE = ("观察", 0.8)
 # 淘汰判定最小样本：≥2 天样本（20 条）且胜率<40% 才淘汰，防止单日误杀
 ELIMINATE_MIN_SAMPLES = 20
@@ -78,16 +95,113 @@ def _horizon_label(stype: str) -> str:
 ELIMINATE_MIN_SAMPLES = 20
 
 
-def _status_for(win3: float, hit3: float, n: int) -> tuple[str, float]:
-    """按胜率/达标率/样本定状态与权重（宁缺毋滥：样本不足一律观察）。"""
+def _pct_rank(sorted_vals: list, v: float) -> float | None:
+    """中位秩分位：v 在已升序排列的候选池中的分位（0~1）。空池返回 None。
+
+    同值取中位秩（bisect_left/right 均值），避免并列值时名次抖动。
+    """
+    if not sorted_vals:
+        return None
+    import bisect
+
+    lo = bisect.bisect_left(sorted_vals, v)
+    hi = bisect.bisect_right(sorted_vals, v)
+    return (lo + 0.5 * (hi - lo)) / len(sorted_vals)
+
+
+def _status_for(win3: float, hit3: float, n: int, pct: float | None = None) -> tuple[str, float]:
+    """按胜率/达标率/样本定状态与权重（宁缺毋滥：样本不足一律观察）。
+
+    pct = 本轮候选池内本组胜率的相对分位（相对轨）；None 时只用绝对轨（向后兼容）。
+    判定顺序：相对轨 → 绝对轨 → 淘汰 → 观察。
+    相对轨必须排在绝对轨之前：否则 wr≥45 的组会被绝对轨先判成「稳定」而永远够不到「强化」，
+    相对轨就只剩收紧作用、失去抬升能力（改动一的初衷正是让强化可达）。
+    """
     if n < MIN_SAMPLES:
         return STATUS_OBSERVE
+    # ① 相对轨（改动一新增）：分位达标 且 胜率不低于绝对底线（防矮子里拔将军）
+    if pct is not None:
+        for status, q_min, wr_floor, weight in REL_RULES:
+            if pct >= q_min and win3 >= wr_floor:
+                return status, weight
+    # ② 绝对轨（口径不变，保底不退化）
     for status, wr_min, hr_min, weight in STATUS_RULES:
         if win3 >= wr_min and hit3 >= hr_min:
             return status, weight
     if win3 < 40.0 and n >= ELIMINATE_MIN_SAMPLES:
         return "淘汰", 0.3
     return STATUS_OBSERVE
+
+
+# ---- DSH 派单 20260911-1600 改动二（2026-09-11 CB-Worker 实施）：相对轨候选池「分池归一」----
+# 问题：相对轨原先只用一个「全局候选池」打分位，早盘宝能力维度(morning_dim:*)、尾盘宝维度
+#      (tail_dim:*)、行业精选(industry)、选股器策略全部同池比名次 —— 口径不可比：
+#      · 维度是「能力切片」，同一批个股被拆进多个维度，入场/出场节奏与整段策略不同；
+#      · 各窗口胜率分布不同（short 用 pct_1d，mid 用 pct_5d），同池排名会串味；
+#      · 实测（12 轮回放）同一单池内 牛 组中位胜率 38.2% vs 震荡 45.0%（差 6.8pp），
+#        即同一分位在牛/震荡两态下含义不同 → 分位阈值不可跨态解释。
+# 方案（最小改动、可回退）：按「族」分池打分位；族池过小则按「评估窗口」并入同级桶；
+#      桶仍不足则退回全局池（= 现状口径，安全兜底，不制造新口径）。
+# ⚠️ 回放实测（脚本 backend/scripts/cbw_relpool_replay.py，同数据/同分组/同阈值）：
+#      迁移 55→54 次、morning_dim 45→44 次、池内胜率极差 27.1%→25.0% —— **收益极小**。
+#      归因：55 次迁移里 50 次是「样本变动」、仅 5 次是「池成员变动」，即抖动主因是
+#      小组样本噪声（n≈10~20），不是池口径。本改动只修「跨族串味」这个结构问题，
+#      不解决（也不该假装解决）抖动 —— 真正动抖动需改评分口径（收缩/滞回），已报 DSH 拍板。
+POOL_MIN_GROUPS = 10  # 候选池最小组数：N 组最高分位 =(N-0.5)/N，令 ≥0.95 可达需 N≥10
+
+
+def _pool_of(board: str, stype: str) -> str:
+    """相对轨候选池族：能力维度 / 行业精选 / 策略 各自成池（同族 = 同质可比口径）。"""
+    if board.startswith("morning_dim:"):
+        return "morning_dim"
+    if board.startswith("tail_dim:"):
+        return "tail_dim"
+    if stype == "industry":
+        return "industry"
+    return "strategy"
+
+
+def _pool_horizon(stype: str) -> str:
+    """族的合并桶键（按评估窗口）：小池按窗口合并，保证桶内同为一种胜率口径。"""
+    from app.services.trading_style import horizon_of
+
+    base = stype
+    if stype.startswith("morning_dim:"):
+        base = "morning"
+    elif stype.startswith("tail_dim:"):
+        base = "tail"
+    return f"win_{horizon_of(base)}"
+
+
+def _pool_names(keys: list) -> dict:
+    """候选组键列表 → {组键: 有效池名}。族池 ≥POOL_MIN_GROUPS 用族池本身；
+    否则并入同评估窗口桶；桶仍不足则并入 'global'（现状口径兜底）。"""
+    fam_size: dict[str, int] = {}
+    for _env, board, stype in keys:
+        fam = _pool_of(board, stype)
+        fam_size[fam] = fam_size.get(fam, 0) + 1
+    small = {f for f, c in fam_size.items() if c < POOL_MIN_GROUPS}
+    win_size: dict[str, int] = {}
+    for _env, board, stype in keys:
+        if _pool_of(board, stype) in small:
+            w = _pool_horizon(stype)
+            win_size[w] = win_size.get(w, 0) + 1
+    out = {}
+    for key in keys:
+        _env, board, stype = key
+        fam = _pool_of(board, stype)
+        if fam not in small:
+            out[key] = fam
+        else:
+            w = _pool_horizon(stype)
+            out[key] = w if win_size.get(w, 0) >= POOL_MIN_GROUPS else "global"
+    return out
+
+
+def _pool_pct(pools: dict, name: str, wr: float) -> float | None:
+    """取池 name 内 wr 的分位；池不存在时回退 global 池。"""
+    pool = pools.get(name) or pools.get("global") or []
+    return _pct_rank(pool, wr)
 
 
 def _board_of(db, ts_code: str) -> str:
@@ -110,6 +224,36 @@ def _board_of(db, ts_code: str) -> str:
         return "未分类"
 
 
+def _neutralize_frozen_weights(db, frozen: dict[str, str]) -> int:
+    """把冻结策略在 `strategy_skill_weight` 的下发权重强制为中性 1.0（走无进化加成的裸策略）。
+
+    DSH 2026-09-16 16:50 派单① 裁定甲案（冻结）的**下发面**半边：
+    - **只改下发面** —— 不动 `strategy_evolution` / `evolution_skill` 一行（裁定「零数据变更」）。
+    - **不置 0、不删行** —— 中性 = 1.0（选股侧 `get_strategy_weight` 读到的即"无加成"）。
+    - `status` 置 `"冻结"` 作**可审计标记**（不加表列，复用既有列）。
+    - 幂等：已是 1.0 的行只刷标记与时间戳，数值不变；解冻后由正常下发流程自然覆盖回真实权重。
+
+    返回处理的行数。
+    """
+    from app.models.master_strategy import StrategySkillWeight
+
+    now_s = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    touched = 0
+    for st, why in frozen.items():
+        rows = db.execute(
+            select(StrategySkillWeight).where(StrategySkillWeight.strategy_type == st)
+        ).scalars().all()
+        for r in rows:
+            if r.weight != 1.0:
+                logger.info("估值口径冻结·下发权重中性化：%s|%s %s → 1.0（%s）",
+                            r.environment, r.board, r.weight, why)
+            r.weight = 1.0
+            r.status = "冻结"
+            r.last_updated = now_s
+            touched += 1
+    return touched
+
+
 def run_evolution_round() -> dict:
     """执行一轮完整进化（每日收盘后调用）：汇总→验证→提炼→下发→记录。"""
     from app.models.evolution import StrategyEvolution
@@ -124,6 +268,34 @@ def run_evolution_round() -> dict:
         ).scalars().all()
         if not rows:
             logger.info("策略进化中枢：暂无已回填样本（数据积累中）")
+            return {"round": 0, "records": 0, "skills": 0, "note": "样本积累中"}
+
+        # 1b. 估值口径污染隔离闸（DSH 09-16 裁定 · 与 evolution_service 同一真源，禁抄副本）
+        #     冻结策略的样本整组剔出 ⇒ 既不上 master_strategy、也不进下发面的胜率统计。
+        #     ⚠️ 只剔除**不够**：既有 strategy_skill_weight 行的旧权重仍在选股侧生效（实测
+        #        牛·value_pick 提炼面 w=1.0 而下发面 w=1.3，两条管道已分叉）⇒ 必须同批把
+        #        冻结策略的下发权重显式中性化为 1.0，否则「走无进化加成的裸策略」落空。
+        from app.services.evolution_service import contamination_gate
+
+        _frozen: dict[str, str] = {}
+        _by_type: dict[str, list] = {}
+        for _r in rows:
+            _by_type.setdefault(_r.strategy_type, []).append(_r)
+        _kept: list = []
+        for _st, _sub in _by_type.items():
+            _c, _d = contamination_gate(_st, _sub)
+            if _d["frozen"]:
+                _frozen[_st] = _d["reason"]
+            else:
+                _kept.extend(_c)
+        rows = _kept
+        if _frozen:
+            logger.info("估值口径冻结：%s → 下发权重强制中性 1.0",
+                        json.dumps(_frozen, ensure_ascii=False))
+            _neutralize_frozen_weights(db, _frozen)
+        if not rows:
+            db.commit()  # 冻结中性化必须落盘，否则裸策略不生效（无样本轮次也要保住）
+            logger.info("策略进化中枢：剔除冻结样本后暂无可用样本")
             return {"round": 0, "records": 0, "skills": 0, "note": "样本积累中"}
 
         # 2. 分组：环境×板块×策略
@@ -173,6 +345,40 @@ def run_evolution_round() -> dict:
                 groups.setdefault(key, []).append(r)
 
         # 3. 提炼终极策略（master_strategy）
+        # ---- 改动一（相对轨）预扫描：本轮候选池的胜率分布，供 _pct_rank 打分位 ----
+        # 口径与主循环完全一致（同一 eval_window / 同一 MIN_SAMPLES 门槛），保证分位可比。
+        # 先扫描后判定 = 两趟，不改主循环写入逻辑（低风险）。
+        _wr_pool: list = []
+        _wr_by_key: dict = {}
+        for (_p_env, _p_board, _p_stype), _p_items in groups.items():
+            if _p_stype in INDEPENDENT_TACTICS:
+                continue
+            from app.services.trading_style import eval_window as _p_ew
+
+            _p_meta = _p_ew(_p_stype)
+            _p_fld = _p_meta["eval_field"]
+            _p_ie = [x for x in _p_items if getattr(x, _p_fld, None) is not None]
+            if len(_p_ie) < MIN_SAMPLES:
+                continue
+            _wr = round(sum(1 for x in _p_ie if (getattr(x, _p_fld, None) or 0) > 0) / len(_p_ie) * 100, 1)
+            _wr_pool.append(_wr)
+            _wr_by_key[(_p_env, _p_board, _p_stype)] = _wr
+        _wr_pool.sort()
+        # 改动二（分池归一）：把候选组按族分池（小池按窗口合并，再兜底全局池）
+        _name_of = _pool_names(list(_wr_by_key.keys()))
+        _pools: dict[str, list] = {}
+        for _k, _wr in _wr_by_key.items():
+            _pools.setdefault(_name_of[_k], []).append(_wr)
+        for _p in _pools.values():
+            _p.sort()
+        # global 显式 = 全量候选池（= 改动二之前的现状口径，兜底不制造新口径）；
+        # 若用 setdefault，会被 _pool_names 里"池太小→global"的桶覆盖成子集，口径就不是现状了。
+        _pools["global"] = list(_wr_pool)
+        logger.info("改动一·相对分位轨候选池：%d 组，胜率区间 %s~%s；"
+                    "改动二·分池：%s（池最小组数门槛 %d）", len(_wr_pool),
+                    _wr_pool[0] if _wr_pool else "—", _wr_pool[-1] if _wr_pool else "—",
+                    {k: len(v) for k, v in sorted(_pools.items())}, POOL_MIN_GROUPS)
+
         now_s = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         skill_stats = {"强化": 0, "稳定": 0, "观察": 0, "淘汰": 0}
         strategy_summary: dict[str, dict] = {}
@@ -199,13 +405,23 @@ def run_evolution_round() -> dict:
 
             wins1 = sum(1 for x in items_e if (x.pct_1d or 0) > 0)
             wins_e = sum(1 for x in items_e if (getattr(x, eval_field, None) or 0) > 0)
-            hits_e = sum(1 for x in items_e if (getattr(x, hit_field, None) or 0) >= hit_thr)
+            # 🔴 2026-09-14 DSH 裁定（收件巡检 ⑱「hits_e 分母与 hit_field 不同源」）：
+            #   原版 **分母 n 来自 eval_field 的行数、分子却数 hit_field ≥ 阈值** ⇒ 当两个窗口不同源时
+            #   （如 short 线 eval=pct_1d / hit=pct_3d），**hit_field 尚未回填的行被当成"未达标"** ⇒ 系统性低估。
+            #   实测（morning）：现码 22.5% vs 真值 27.0%（低估 4.5pp）。现改为**分子分母同源**：
+            #   只用 hit_field 已回填的行做达标率（未回填 = 不可测，既不进分子也不进分母）。
+            items_h = [x for x in items if getattr(x, hit_field, None) is not None]
+            n_h = len(items_h)
+            hits_e = sum(1 for x in items_h if (getattr(x, hit_field, None) or 0) >= hit_thr)
             avg3 = round(sum((x.pct_3d or 0) for x in items_e) / n, 2)
             avg_e = round(sum((getattr(x, eval_field, None) or 0) for x in items_e) / n, 2)
             wr1 = round(wins1 / n * 100, 1)
             wr_e = round(wins_e / n * 100, 1)
-            hr_e = round(hits_e / n * 100, 1)
-            status, weight = _status_for(wr_e, hr_e, n)
+            hr_e = round(hits_e / n_h * 100, 1) if n_h else 0.0
+            # 改动二：分池打分位（族池；小池按窗口合并；再兜底全局池）。组键不在候选池
+            # 名单内（如样本不足）时回落 global，与改动前口径一致。
+            _pname = _name_of.get((env, board, stype), "global")
+            status, weight = _status_for(wr_e, hr_e, n, pct=_pool_pct(_pools, _pname, wr_e))
             if board == "全部" and stype in INDEPENDENT_FUNCTIONS:
                 status, weight = "独立", 1.0  # 独立功能整体层标注（维度/板块层仍进化）
             skill_stats[status] = skill_stats.get(status, 0) + 1
@@ -272,10 +488,15 @@ def run_evolution_round() -> dict:
             if n == 0 or n < min_samples:
                 return
             wins_e = sum(1 for x in items_e if (getattr(x, eval_field, None) or 0) > 0)
-            hits_e = sum(1 for x in items_e if (getattr(x, hit_field, None) or 0) >= hit_thr)
+            # 2026-09-14 DSH 裁定 ⑱：达标率**分子分母同源**（用 hit_field 已回填的行），与主循环同口径
+            items_h = [x for x in items if getattr(x, hit_field, None) is not None]
+            n_h = len(items_h)
+            hits_e = sum(1 for x in items_h if (getattr(x, hit_field, None) or 0) >= hit_thr)
             wr_e = round(wins_e / n * 100, 1)
-            hr_e = round(hits_e / n * 100, 1)
-            status, weight = _status_for(wr_e, hr_e, n)
+            hr_e = round(hits_e / n_h * 100, 1) if n_h else 0.0
+            # 改动二：与主循环同口径分池打分位（L1 板块级/L2 汇总级各自族池；不在名单回落 global）
+            _pname = _name_of.get((env, board, stype), "global")
+            status, weight = _status_for(wr_e, hr_e, n, pct=_pool_pct(_pools, _pname, wr_e))
             if board == "全部" and stype in INDEPENDENT_FUNCTIONS:
                 # 独立功能（早盘宝/尾盘宝）整体层：展示"独立/1.0"，不参与终极进化淘汰判定；
                 # 真实进化在其维度层(morning_dim)与板块层(tail board)进行。
@@ -358,11 +579,22 @@ def run_evolution_round() -> dict:
             }
             for st, v in strategy_summary.items()
         }
-        strong = [st for st, v in summary_out.items() if v["win_rate_3d"] >= 55 and v["hit_rate_3d"] >= 40]
+        # 强化清单同步双轨口径（改动一）：绝对轨 ∪ 相对轨，避免 note 与实际 skill_stats 口径不一致
+        # 改动二注：此处 v 是「按 strategy_type 跨 env/board 汇总」的聚合值（粒度 ≠ 单组），
+        # 无对应族池可比 → 仍用全局池 _wr_pool 打分位（仅影响 note 文案，不参与状态/权重写入）。
+        _strong_abs = [st for st, v in summary_out.items() if v["win_rate_3d"] >= 55 and v["hit_rate_3d"] >= 40]
+        _strong_rel = [st for st, v in summary_out.items()
+                       if v["n"] >= MIN_SAMPLES
+                       and (_pct_rank(_wr_pool, v["win_rate_3d"]) or 0) >= REL_RULES[0][1]
+                       and v["win_rate_3d"] >= REL_RULES[0][2]]
+        strong = sorted(set(_strong_abs) | set(_strong_rel))
         note = (
             f"本轮 {today}：样本 {filled}，技能分布 {json.dumps(skill_stats, ensure_ascii=False)}"
             + (f"，强化策略：{', '.join(_strategy_cn(s) for s in strong)}" if strong else "，暂无强化策略")
             + ("，权重已下发下一轮选股" if weight_changes else "，权重无变化")
+            + (f"，判据=绝对轨∪相对轨（本组池内前{REL_RULES[0][1]:.0%}且胜率≥{REL_RULES[0][2]:.0f}%，"
+               f"候选池 {len(_wr_pool)} 组 / 分池 "
+               f"{json.dumps({k: len(v) for k, v in sorted(_pools.items())}, ensure_ascii=False)}）")
         )
         # 幂等：同交易日已建轮次则更新（21:00 兜底与 20:05 主任务同日重跑不重复建）；
         # round_no 用 max+1 而非 count+1（删除过记录后 count 会复用编号，且并发下唯一约束冲突）

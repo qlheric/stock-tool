@@ -47,3 +47,6 @@ class StrategyEvolutionReplay(Base):
     risk_pct = Column(Float)
     r_1d = Column(Float)
     created_at = Column(String(19), default="")
+    # 分账字段（派单 20260910-2315）：replay_batch 可整体回滚/对比；factor_snapshot 存当日因子快照 JSON
+    replay_batch = Column(String(20), default="")
+    factor_snapshot = Column(Text, default="{}")

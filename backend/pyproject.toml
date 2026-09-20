@@ -9,6 +9,13 @@ dependencies = [
     "sqlalchemy>=2.0.30",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
+    # ↓ 补声明（2026-09-18 老大亲批「甲：补声明」）：二者是**历史既成事实**，
+    #   长期只存在于 venv、未进声明物。此处按**现测版本**补登，**不卸包、不动 venv**。
+    #   `pyarrow` 于 2026-09-12 08:55 出现在 venv（同一批 pip 装入，`REQUESTED` 标记在案）；
+    #   其缺席会导致 akshare 新闻接口在 pandas 3.0 的 `string[pyarrow]` 后端下抛 `ArrowInvalid`
+    #   （pandas 3.0 默认 `str` dtype 即 pyarrow 后端，`import pandas` 本身即加载 pyarrow）。
+    "pyarrow>=25.0.1",
+    "duckdb>=1.5.5",
 ]
 
 [project.optional-dependencies]
@@ -26,3 +33,13 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# 🔴 回归门槛（2026-09-13 DSH 减法专项实测）：
+#   默认 `pytest` **>10 分钟跑不完** —— 因为部分单测会跑**真选股**，
+#   而 `run_screener` 单测一次实测 **162 秒**（扫描 5508 只），单文件就要 13 分钟。
+#   ⇒ 重活单测打 `slow` 标记、**默认不跑**；要跑它们用 `pytest -m slow`，
+#     要跑全部用 `pytest -m ""`。**不得以"全量绿"当交付前提，也不得因"跑不动"就不跑**
+#     —— 改码后按受影响模块挑单测跑，并留下跑过哪些的名单。
+markers = [
+    "slow: 跑真选股 / 真回填等重活（run_screener 单次约 162s）。默认不跑，用 -m slow 显式运行。",
+]
+addopts = '-m "not slow"'

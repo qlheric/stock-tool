@@ -22,6 +22,7 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.kline import KlineDaily
 from app.models.tail_pick import TailPick
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("tail", "calc")
 
@@ -650,6 +651,17 @@ def run_tail_screen(limit: int = MAX_RESULTS, threshold: float = DEFAULT_THRESHO
     fused_list = [r for r in fused_list if r["composite_score"] >= threshold]
     fused_list.sort(key=lambda x: x["composite_score"], reverse=True)
 
+    # 三件套接入③：方向过滤影子（融合后、tail_dim 加权/收紧之前；默认不改对外输出）。
+    try:
+        from app.services.shadow_service import apply_direction_shadow, switch_output
+        from app.services.three_piece_config import DIR_FILTER_ACTIVE
+
+        kept = apply_direction_shadow("tail", fused_list, "composite_score")
+        if DIR_FILTER_ACTIVE:
+            fused_list = switch_output(kept, "composite_score")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("盘尾宝方向过滤影子失败（放行）: %s", exc)
+
     # 3b. 能力维度独立进化加权（D6①，2026-08-29，仿早盘宝 morning_dim）：
     #     每只按命中的 tail_dim 维度权重平均 × 板块级 tail 权重；无命中维度用整体权重兜底。
     #     尾盘宝是独立功能（保证买入后未来稳定上涨的短线/超短线策略），不因 master 对 tail 的
@@ -792,18 +804,28 @@ def _record_picks(results: list[dict]) -> None:
             ).scalar_one_or_none()
             if exists:
                 continue
+            # 三件套止损字段（2026-09-11）：entry=选股日快照价，SL 按分线（tail=short_mid→mid）。
+            from app.services.three_piece_config import stop_for_strategy
+
+            entry = r["price"]
+            sl = stop_for_strategy("tail")
+            stop_price = round(entry * (1 + sl), 2) if entry else None
+            risk_pct = round(abs(sl) * 100, 2)
             db.add(
                 TailPick(
                     pick_date=today,
                     ts_code=r["ts_code"],
                     symbol=r["symbol"],
                     name=r["name"],
-                    close=r["price"],
+                    close=entry,
                     score=r["composite_score"],
                     direction=r["direction"],
                     confidence=r["confidence"],
                     reasons=json.dumps(r["reasons"], ensure_ascii=False),
                     factors=json.dumps(r.get("factors") or {}, ensure_ascii=False),
+                    entry_price=entry,
+                    stop_price=stop_price,
+                    risk_pct=risk_pct,
                 )
             )
         db.commit()
@@ -853,15 +875,12 @@ def _backfill_results() -> None:
             base = base or krows[0].pre_close or 0
             if base <= 0:
                 continue
-            close_1d = _close_on_or_after(krows, 1)
-            close_3d = _close_on_or_after(krows, 3)
-            close_5d = _close_on_or_after(krows, 5)
-            if close_1d is not None:
-                p.pct_1d = round((close_1d / base - 1) * 100, 2)
-            if close_3d is not None:
-                p.pct_3d = round((close_3d / base - 1) * 100, 2)
-            if close_5d is not None:
-                p.pct_5d = round((close_5d / base - 1) * 100, 2)
+            # 复权红线（9-11 决定 · 派单 2150）：前向收益一律 Π(1+pct_chg/100) 逐日累乘，
+            # 禁用跨除权日的 close 端点比值（krows 已从选股日次日起 ⇒ 基准 = 选股日收盘）
+            for _n, _attr in ((1, "pct_1d"), (3, "pct_3d"), (5, "pct_5d")):
+                _v = forward_return_pct(krows, _n)
+                if _v is not None:  # None = 窗口未满/数据缺失 ⇒ 与原语义一致，不写库
+                    setattr(p, _attr, _v)
             # 5 日内最大涨幅（止盈潜力）：满 5 个交易日才统计
             if len(krows) >= 5:
                 highs = [k.high for k in krows[:5] if k.high]
@@ -875,13 +894,6 @@ def _backfill_results() -> None:
         logger.warning("盘尾宝回填失败: %s", exc)
     finally:
         db.close()
-
-
-def _close_on_or_after(krows: list, n: int) -> float | None:
-    """取第 n 个交易日的收盘价（krows 已按日期升序且从选股日次日开始）。"""
-    if len(krows) >= n:
-        return krows[n - 1].close
-    return None
 
 
 def compute_stats(days: int = 30) -> dict:

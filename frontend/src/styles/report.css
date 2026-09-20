@@ -666,18 +666,20 @@
 }
 
 .mini-btn {
-  background: transparent;
-  border: 1px solid var(--card-border);
-  color: var(--muted);
-  border-radius: 6px;
+  background: var(--btn-ghost);
+  border: 1px solid var(--glass-border-white);
+  color: var(--fg-soft);
+  border-radius: var(--radius-sm);
   padding: 3px 10px;
-  font-size: 12px;
+  font-size: var(--fs-base);
   cursor: pointer;
+  backdrop-filter: var(--glass-blur);
+  transition: border-color var(--transition-fast), color var(--transition-fast);
 }
 
 .mini-btn:hover {
-  color: var(--fg);
-  border-color: var(--accent);
+  color: var(--accent-2);
+  border-color: var(--glass-border-hover);
 }
 
 .mini-btn.danger:hover {

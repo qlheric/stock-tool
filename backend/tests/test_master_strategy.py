@@ -16,10 +16,11 @@ from app.services.master_strategy_service import (
 
 
 @pytest.fixture(autouse=True)
-def _cleanup():
+def _cleanup(test_db_guard):
     yield
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
         db.query(MasterStrategy).delete()
         db.query(StrategySkillWeight).delete()
         db.query(EvolutionRound).delete()
@@ -131,6 +132,11 @@ class TestRound:
                 select(StrategySkillWeight).where(
                     StrategySkillWeight.strategy_type == "screener_breakout",
                     StrategySkillWeight.environment == "测试",
+                    # 板维度显式写死：本测试关心的是「该策略在本环境的汇总档」
+                    # = L2 兜底行 board="全部"（min_samples=0，恒存在），
+                    # 也正是 get_strategy_weight(env, stype) 默认读到的那一行。
+                    # 不筛板会让判据随 StockBoard 表数据分布漂移（2026-09-18 DSH 裁「甲案」）。
+                    StrategySkillWeight.board == "全部",
                 )
             ).scalar_one_or_none()
             assert w is not None
@@ -146,6 +152,7 @@ class TestRound:
                 select(StrategySkillWeight).where(
                     StrategySkillWeight.strategy_type == "screener_breakout",
                     StrategySkillWeight.environment == "测试",
+                    StrategySkillWeight.board == "全部",  # 同上：本测试只认 L2 汇总档
                 )
             ).scalar_one_or_none()
             assert w.updated_round == r1 + 1

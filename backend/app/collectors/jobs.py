@@ -7,7 +7,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from app.core.logging import get_logger
+from app.core.logging import get_logger, new_task_id, task_logged, task_scope
 from app.services.fetch_service import (
     fix_kline_gaps,
     update_daily_kline,
@@ -17,15 +17,27 @@ from app.utils.trade_calendar import is_trade_day
 
 logger = get_logger("jobs", "data")
 
+# 当日 K 线「源开始返回当日数据」的实测发布刻（交易日）。
+# 判据 = logs/data-YYYYMMDD.log 里首个含 `~<当日>）` 结果行的时刻，四日实测（2026-09-18 单 `20260918-1726`）：
+#   09-15 16:43:59 / 09-16 16:47:07 / 09-17 16:47:28 / 09-18 16:47:00（最晚 16:47:28）
+# 取 16:50，留约 2.5 分钟余量。用途：把「当日硬要求」推迟到源真有可能给出当日数据之后 ——
+# 发布刻之前任何 require_today=True 的全量拉取都注定拿不到当日，只会白跑一趟并长期占锁。
+DAILY_KLINE_PUBLISH_TIME = dt.time(16, 50)
+
 
 def _safe(name: str, fn) -> None:
-    """执行任务并捕获所有异常（调度器不应因单个任务崩溃）。"""
-    try:
-        logger.info("========== 任务开始: %s ==========", name)
-        fn()
-        logger.info("========== 任务结束: %s ==========", name)
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("任务 %s 异常: %s", name, exc)
+    """执行任务并捕获所有异常（调度器不应因单个任务崩溃）。
+
+    任务起止行与其内部**跨服务**日志（如 emotion_service 落 calc 文件）共用同一 `task_id`
+    ⇒ 可按该字段跨分类文件 join（DSH 2026-09-18 09:18:19 §B-1 裁甲 / v1.8.17⑤）。
+    """
+    with task_scope(new_task_id(name)):
+        try:
+            logger.info("========== 任务开始: %s ==========", name)
+            fn()
+            logger.info("========== 任务结束: %s ==========", name)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("任务 %s 异常: %s", name, exc)
 
 
 def job_pretrade() -> None:
@@ -38,10 +50,16 @@ def job_pretrade() -> None:
     _safe("盘前增量日K", lambda: fetch_daily_kline_safe(incremental_days=5))
 
 
+@task_logged("盘中任务")
 def job_intraday() -> None:
     """盘中 09:30-15:00 每 3 分钟：分钟线 + 大单刷新 + 预警扫描。
 
     大单成交是盘中实时数据，过期即失效，随盘中任务持续刷新。
+
+    ⚠️ 这是一个「**盘中桶**」，不是单一职责任务。本函数里挂着 6 件事，
+    停用时**必须逐条摘**，绝不能删 `scheduler.py` 里整个 `add_job(id="intraday")` ——
+    否则会连带停掉 ③预警扫描 ④日内熔断 ⑤模拟盘止损 ⑥**持仓信号推送**（后者可能正在保护持仓）。
+    2026-09-14 DSH 亲历：差点按"停分钟线任务"删掉整块。
     """
     if not is_trade_day():
         logger.info("今日非交易日，跳过盘中任务")
@@ -50,7 +68,15 @@ def job_intraday() -> None:
     if not (dt.time(9, 30) <= now <= dt.time(15, 0)):
         logger.debug("非交易时段，跳过盘中任务")
         return
-    _safe("盘中分钟线", lambda: update_minute_kline(freq="5", limit=100))
+    # 🔴 2026-09-14 老大拍板「停」：本句已停用。
+    #   理由（三条实测）：①`kline_minute` 表在实际全仓**只有写入/删过期、没有任何读取方**
+    #   ⇒ 只写不读，零业务价值；②它每天对源高频发请求，**是本机 IP 进新浪反爬名单的元凶**
+    #   （新浪分钟线端点稳定 HTTP 456；09-11 我还把它误判成"返回体变更"）；
+    #   ③`knowledge/troubleshooting/2026-09-04-*.md` 记着它曾因每股 3 次重试**堵死调度线程池**。
+    #   若将来要做分钟级策略，**换源方案已实测留档**（见 skill `stock-tool` §18.9）：
+    #   新浪老端点 `money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData`
+    #   3/3 可用、列名与 akshare 一致、替换成本极低；但**必须同时做多源回退 + 降频**。
+    # _safe("盘中分钟线", lambda: update_minute_kline(freq="5", limit=100))
     _safe("盘中大单刷新", _run_big_deals_refresh)
     _safe("预警扫描", _run_alert_scan)
     _safe("日内熔断检查", _run_intraday_freeze)
@@ -148,13 +174,40 @@ def job_posttrade() -> None:
     if not is_trade_day():
         logger.info("今日非交易日，跳过盘后任务")
         return
-    from app.services.fetch_service import fetch_daily_kline_safe
+    from app.services.fetch_service import fetch_daily_kline_safe, kline_completeness
 
-    _safe("盘后增量日K", lambda: fetch_daily_kline_safe(incremental_days=5))
+    # require_today=False（2026-09-18 单 `20260918-1726`）：本任务是「盘后**尝试**把当日 K 线落库」，
+    # 不是「当日就绪的守门人」。15:35 时源还没发布当日数据（见 DAILY_KLINE_PUBLISH_TIME 注释）
+    # ⇒ 传 True 只会把整趟拉成空跑、外加一轮注定失败的有界重试。
+    _safe("盘后增量日K", lambda: fetch_daily_kline_safe(incremental_days=5, require_today=False))
+    # 结束断言（P0 要求③ · 双段化）：**独立查库**复核当日 K 线是否真的落库。
+    # 不读任务返回值 —— `_safe` 吞异常且返回 None，被锁跳过时任务照样"成功"（09-17 假象根因）。
+    # ①（不判负）记录当日条数与最近已发布交易日条数（基准），供事后回溯；
+    # ②（判负）只有**本刻已过发布刻**而当日仍 0 条才 ERROR —— 否则 15:35 每个交易日都必然
+    #   ERROR，真故障会被日噪声淹掉（2026-09-18 15:35 那两条不是故障，是时序设计问题）。
+    try:
+        _c = kline_completeness(dt.date.today().strftime("%Y-%m-%d"))
+        logger.info(
+            "盘后增量日K 结束断言①（不判负）：当日(%s) %d 条 / 最近已发布交易日 %d 条（基准）",
+            _c["today"], _c["count"], _c["base"],
+        )
+        if _c["count"] == 0 and dt.datetime.now().time() >= DAILY_KLINE_PUBLISH_TIME:
+            logger.error(
+                "盘后增量日K 结束断言②**未通过**：本刻已过发布刻(%s)而当日(%s) 0 条（基准 %d）"
+                "⇒ 今日 K 线仍缺，需人工/下一轮补拉",
+                DAILY_KLINE_PUBLISH_TIME.strftime("%H:%M"), _c["today"], _c["base"],
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("盘后当日K线结束断言自身执行失败（不阻断后续任务）：%s", exc)
     _safe("盘后行业资金流", _run_industry_flows)
     _safe("盘后融资融券", _run_margin)
     _safe("盘后期货", _run_futures)
     _safe("盘后国际市场", _run_market)
+    # 🔴 P1（2026-09-16 DSH 裁定① · 单 `20260916-1755`）：指标计算改「**数据依赖驱动**」——
+    # 放在**写库末尾同批**触发（kline 落库成功 → 立即算指标），不猜钟表时刻。
+    # 20:30 `indicator_refresh` **保留为纯兜底**（幂等先清后插），本步未达/失败时它仍兜住。
+    # 耗时实测 12m35s~30m17s（全市场 5,397 只）⇒ 本任务尾巴会明显变长，属预期。
+    _safe("盘后指标联动", _run_indicator_after_kline)
 
 
 def _run_industry_flows() -> None:
@@ -287,6 +340,32 @@ def _run_news_effect_cycle() -> None:
         logger.warning("消息有效性闭环失败: %s", exc)
 
 
+def _screener_record_count(db, today: str) -> int:
+    """当日「选股侧」记录数（`screener_*` ∪ `industry`），供 21:00 兜底防重跑判据用。
+
+    口径（🔴 2026-09-16 DSH 裁定③ · 单 `20260916-1755`）：表 `strategy_evolution`；
+    `strategy_type LIKE 'screener_%' OR = 'industry'`；`trade_date == today`。
+    **不纳入** morning / tail / microdragon / watch_* / build_candidate —— 它们**不依赖指标**，
+    窗口张开时照样有记录，用它们计数等于「0 样本也算已记录」，判据失效。
+    """
+    from sqlalchemy import func, or_
+
+    from app.models.evolution import StrategyEvolution
+
+    return int(
+        db.query(func.count(StrategyEvolution.id))
+        .filter(
+            StrategyEvolution.trade_date == today,
+            or_(
+                StrategyEvolution.strategy_type.like("screener_%"),
+                StrategyEvolution.strategy_type == "industry",
+            ),
+        )
+        .scalar()
+        or 0
+    )
+
+
 def _run_evolution_fallback() -> None:
     """进化兜底：记录当日选股 → 回填 → 提炼 → 中枢进化下发权重（幂等）。
 
@@ -336,14 +415,23 @@ def _run_evolution_fallback() -> None:
         db = SessionLocal()
         try:
             today = dt.date.today().isoformat()
-            done = (
+            round_exists = (
                 db.query(EvolutionRound).filter(EvolutionRound.trade_date == today).first()
                 is not None
             )
+            # 🔴 P1（2026-09-16 DSH 裁定③ · 单 `20260916-1755`）：判据加「**当日选股侧记录数 > 0**」。
+            # 病灶：20:05 主进化在「指标未就绪」窗内跑，也会建出当日 evolution_round ⇒
+            # 旧判据（只看轮次）下 21:00 兜底**跳过 record** ⇒ 那份 0 样本被永久锁死
+            # （库内实测：09-15 / 09-16 选股侧各 **0 条**，09-14 走兜底才有 95 条）。
+            # 「没记到东西」不算「已完成」；轮次在但选股侧 0 条 ⇒ 仍执行 record（幂等 upsert）。
+            rec_n = _screener_record_count(db, today)
         finally:
             db.close()
-        if done:
-            logger.info("进化兜底跳过：今日进化已完成（evolution_round 已有 %s 记录），仅回填历史", today)
+        if round_exists and rec_n > 0:
+            logger.info(
+                "进化兜底跳过：今日进化已完成（evolution_round 已有 %s 记录，选股侧 %d 条），仅回填历史",
+                today, rec_n,
+            )
             try:
                 from app.services.evolution_service import backfill_evolution
 
@@ -351,6 +439,11 @@ def _run_evolution_fallback() -> None:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("兜底回填失败: %s", exc)
             return
+        # 可 grep 的理由行（验收判据①）：轮次在但选股侧 0 条 ⇒ 「没记到东西」不算已完成
+        logger.info(
+            "进化兜底不跳过（轮次存在=%s，当日选股侧 %d 条）-> 执行 record_daily_strategies",
+            round_exists, rec_n,
+        )
     except Exception as exc:  # noqa: BLE001
         logger.warning("进化兜底防重跑检查失败(继续执行兜底): %s", exc)
 
@@ -402,6 +495,7 @@ def _write_alive_marker() -> None:
         logger.warning("活性标记写入失败: %s", exc)
 
 
+@task_logged("心跳自检")
 def job_heartbeat() -> None:
     """每 5 分钟：心跳自检。
 
@@ -441,7 +535,13 @@ def job_heartbeat() -> None:
                     from app.services.fetch_service import fetch_daily_kline_safe
 
                     try:
-                        fetch_daily_kline_safe(incremental_days=5)
+                        # 按发布刻分档（2026-09-18 单 `20260918-1726`）：
+                        # 发布刻前当日数据在源里根本不存在 ⇒ require_today=True 只会把整趟拉成
+                        # 空跑（09-18 实测：15:41 起持锁 ≥100 分钟、每 5 分钟复发一次，并把 15:35
+                        # 的 posttrade 挤掉）；发布刻后维持 True（原逻辑）。
+                        # 两档都照做 5 日增量补缺 ⇒ 断网续联不受影响。
+                        _require_today = dt.datetime.now().time() >= DAILY_KLINE_PUBLISH_TIME
+                        fetch_daily_kline_safe(incremental_days=5, require_today=_require_today)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("心跳-补拉失败: %s", exc)
 
@@ -482,7 +582,13 @@ def _run_daily_data_ready() -> None:
         logger.info("今日 K 线已就绪（%s 条，基准 %s），执行回填刷新", st["count"], st["base"])
     else:
         logger.info("今日 K 线未就绪（%s/%s），补跑全市场日K更新（约 10-30 分钟）…", st["count"], st["base"])
-        fetch_daily_kline_safe(incremental_days=5)
+        # require_today=True：兜底任务，走到这里就是「今日未就绪」；若仍拿不到当日 ⇒ 首轮后自动重试 1 轮
+        res = fetch_daily_kline_safe(incremental_days=5, require_today=True)
+        if st["need"] and not (res or {}).get("today_cnt"):
+            logger.error(
+                "今日数据就绪兜底**失败**：补拉后仍无当日数据（返回 %s，基准 %s）⇒ 夜间数据链需人工介入",
+                res, st["base"],
+            )
 
     # 回填刷新：早盘/尾盘/进化胜率
     _run_winrate_backfill()
@@ -553,11 +659,28 @@ def job_enhance_refresh() -> None:
         update_valuation,
     )
 
-    # 新闻每天刷新前 300 只 + 清理 30 天前过期
+    # 新闻每天刷新 300 只（**轮转游标**：最久未更新优先）+ 清理 30 天前过期
     _safe("新闻时效刷新", lambda: update_news(limit=300, refresh=True))
-    # 财务/估值每天刷新前 100 只（分 ~56 天轮完全市场，新财报/新估值自动追加）
+    # 财务每天刷新 100 只（同上轮转，~56 天轮完全市场，新财报自动追加）
     _safe("财务时效刷新", lambda: update_financial(limit=100, refresh=True))
-    _safe("估值时效刷新", lambda: update_valuation(limit=100, refresh=True))
+    # 估值（2026-09-16 换形态）：Tushare `daily_basic` 单次调用拿全市场，按交易日推进；
+    # 自库内最大 trade_date 次日算起 ⇒ 约 1 次调用/日，不再受「前 100 只」限制。
+    _safe("估值时效刷新", lambda: update_valuation(refresh=True))
+
+
+def job_screener_precompute() -> None:
+    """交易日 15:45：预计算 8 个内置策略的选股结果并落当日缓存。
+
+    选中 15:45（15:40 分钟线归档之后）是因为缓存键含「数据版本 = 各表最新日期」，
+    必须在当日 K 线/指标写完之后跑才有意义；跑早了键会指向旧版本、次日点击仍要实算。
+    非交易日跳过（K 线未更新，预计算只会产出与上一交易日同键的冗余文件）。
+    """
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过选股缓存预计算")
+        return
+    from app.services.screener_service import precompute_screener_cache
+
+    _safe("选股缓存预计算", precompute_screener_cache)
 
 
 def job_indicator_refresh() -> None:
@@ -600,6 +723,45 @@ def _run_indicator_refresh() -> None:
             fail += 1
             logger.warning("指标计算失败 %s: %s", s.symbol, exc)
     logger.info("指标预计算完成：成功 %d，失败 %d（全市场 %d 只）", ok, fail, len(stocks))
+
+
+# 可 grep 的理由行前缀（验收判据②：触发失败/未达 ⇒ 必须留下可 grep 的理由行）
+_INDICATOR_LINK_MARK = "盘后指标联动"
+
+
+def _run_indicator_after_kline() -> None:
+    """🔴 P1（2026-09-16 DSH 裁定① · 单 `20260916-1755`）：K 线落库后同批算指标。
+
+    **判据与 P0-a 同源、不新造口径** —— `assert_indicator_ready` 的反向条件：
+    `kline_daily MAX == today` 才算「当日 bar 已落库」，才入场；未达则**不入场**
+    （不猜时刻、不用旧 kline 白算），留理由行后交 20:30 `indicator_refresh` 兜底。
+
+    为什么必须判「== today」而不是「直接算」：`kline` 到达时刻不由本系统决定
+    （09-16 实测当日 bar **15:46** 才落），拿旧 kline 算指标会**反向张开**一个
+    「指标比 kline 旧」的更长的窗（直到 20:30 才修正）——那正是本单要治的病。
+    """
+    from sqlalchemy import func
+
+    from app.core.database import SessionLocal
+    from app.models.kline import KlineDaily
+
+    today = dt.date.today().isoformat()
+    db = SessionLocal()
+    try:
+        k_max = db.query(func.max(KlineDaily.trade_date)).scalar()
+    finally:
+        db.close()
+
+    if k_max != today:
+        # 未达：当日 bar 还没落库 ⇒ 留可 grep 的理由行，交 20:30 原任务兜底
+        logger.info(
+            "%s: 未入场 —— kline_daily MAX=%s != today=%s（当日 bar 未落库），交 20:30 indicator_refresh 兜底",
+            _INDICATOR_LINK_MARK, k_max or "(空)", today,
+        )
+        return
+
+    _run_indicator_refresh()  # 幂等（先清后插），与 20:30 原任务同一实现、同一口径
+    logger.info("%s: 已触发并完成（kline_daily MAX=%s）", _INDICATOR_LINK_MARK, k_max)
 
 
 def job_news_flash() -> None:
@@ -856,6 +1018,7 @@ def _push_morning_notify(result: dict) -> None:
         logger.warning("早盘宝推送失败: %s", exc)
 
 
+@task_logged("缓存清理")
 def job_cleanup_caches() -> None:
     """每日 03:00：清理使用后产生的无用缓存 + 数据保留策略。
 
@@ -1030,10 +1193,14 @@ def _run_backup() -> None:
 
 
 def job_minute_archive() -> None:
-    """每日 15:40：分钟线采集（全市场前 200 只），并清理过期分钟线。"""
+    """每日 15:40：分钟线采集（全市场前 200 只），并清理过期分钟线。
+
+    🔴 2026-09-14 老大拍板「停」：采集那一句已停用（理由同 `job_intraday`，见其 docstring）；
+    **「分钟线清理」保留** —— 无害，且停采后正好让它把存量瘦下去。
+    """
     if not is_trade_day():
         return
-    _safe("分钟线归档", lambda: update_minute_kline(freq="5", limit=200))
+    # _safe("分钟线归档", lambda: update_minute_kline(freq="5", limit=200))   # 🔴 停用，见 docstring
     _safe("分钟线清理", _cleanup_minute)
 
 
@@ -1144,6 +1311,7 @@ def _push_tail() -> None:
         logger.warning("盘尾宝多渠道推送失败: %s", exc)
 
 
+@task_logged("进化核验")
 def job_evolution_check() -> None:
     """每日 09:20（早盘宝前）：核验早盘宝 morning 进化状态，推送到微信提醒。
 
@@ -1297,10 +1465,10 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "E7",
         "title": "退潮日尾盘宝收紧（统一情绪强度计）",
-        "detail": "9-03 复盘老大拍板：情绪强度计 0-100（五阶段+1进2晋级率+NH-NL+跌停家数合成）；尾盘宝三档收紧 40/25/15；早盘宝接入同一强度计。Claude 任务17。见 03-Knowledge/How-To/vibe情绪周期进阶指标.md",
+        "detail": "9-03 复盘老大拍板：情绪强度计 0-100（五阶段+1进2晋级率+NH-NL+跌停家数合成）；尾盘宝三档收紧 40/25/15；早盘宝接入同一强度计。Claude 任务17。见 03-Knowledge/How-To/vibe情绪周期进阶指标.md。**2026-09-14 台账收口：任务17 ✅ 已验收 7fcbf8d 并随 9-07 批次部署上线（代码亲验 emotion_service.py:709 calc_emotion_intensity / tail_service.py:519,703 三档收紧 / morning_service.py:157 早盘宝改读统一强度计）⇒ 状态改 done，不再每日提醒；C/D 历史落库并入 E2**",
         "due_date": "2026-09-14",
         "remind_time": "09:15",
-        "status": "pending",
+        "status": "done",
     },
 ]
 
@@ -1375,6 +1543,7 @@ def check_due_items_sync() -> list:
     return issues
 
 
+@task_logged("到期提醒核验")
 def job_due_reminder() -> None:
     """每日 09:15：核验延时工作清单，today 到期且 pending 的项目推送到微信提醒。
 
@@ -1425,25 +1594,24 @@ def job_due_reminder() -> None:
 
 
 def _notify_agent(title: str, content: str) -> None:
-    """agent 主动提醒用户：优先 dsh-weixin Bot，未配置则回退 push_message(PushPlus)。
+    """agent 主动提醒用户：统一走 `push_message`（PushPlus）。
 
-    dsh-weixin Bot 是"我(agent)主动联系用户"的通道（ilink）；push_message 是项目常规推送
-    （PushPlus 等）。提醒类消息两通道都发，确保用户能收到。
+    🔴 2026-09-13 老大令「放弃掉微信端」后本函数只保留 PushPlus 单通道。
+    ⚠️ 2026-09-14 DSH 修复：原文此处还留着一句
+    `logger.info("... 微信Bot=%s ...", sent_via_bot, title)` —— **变量 `sent_via_bot` 的定义
+    已随微信端一起被删，这行成了裸引用** ⇒ 它在 `try` 之外抛 `NameError`、被上层 catch
+    记成「推送失败」，导致 **09:15 / 09:20 两轮日志假报推送失败**（实际 `push_message` 已执行成功）。
+    **这类"假故障日志"比真故障更危险：它会掩盖真的推送坏掉。**
+    ⇒ 已移除该引用；教训：**改通道时要 grep 变量名，不能只 grep 函数名**。
     """
-    sent_via_bot = False
-    try:
-        from app.services.weixin_service import push_weixin
-
-        sent_via_bot = push_weixin(content)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("微信Bot提醒失败: %s", exc)
     try:
         from app.services.push_service import push_message
 
-        push_message(title, content)
+        res = push_message(title, content)
+        logger.info("_notify_agent 推送结果: %s", res)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("PushPlus提醒失败: %s", exc)
-    logger.info("agent提醒已发送（微信Bot=%s, PushPlus=已尝试）: %s", sent_via_bot, title)
+        logger.warning("推送失败(push+): %s", exc)
+    logger.info("agent提醒已发送（PushPlus）: %s", title)
 
 
 def job_concept_refresh() -> None:

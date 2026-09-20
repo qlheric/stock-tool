@@ -8,7 +8,9 @@
 因子来源（权威体系）：巴菲特/芒格质量（ROE/毛利率/负债率）、彼得·林奇成长（增速/PEG）、
 格雷厄姆价值（PE/PB）、Fama-French 盈利因子（ROE 近似）。
 """
-from sqlalchemy import select
+import datetime as dt
+
+from sqlalchemy import func, select
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
@@ -17,6 +19,24 @@ from app.models.enhance import FinancialMetric, ValuationDaily
 logger = get_logger("factor", "calc")
 
 _VAL_INDICATORS = ("pe_ttm", "pb", "ps_ttm")
+# 2026-09-15 DSH（老大报「选股器点击选股不显示内容 / 加载时间很长」）：估值取数加日期窗 ——
+#   原实现 `ts_code IN (...) AND indicator IN (...)` **无日期过滤** ⇒ valuation_daily 全表
+#   **7,503,223 行**（730 交易日）全进内存、ORM 物化实测 **156.5 秒**（sqlite 直查也要 11.5 s）⇒ 占整次选股 ~90%。
+#   窗口语义：早于窗口的陈旧估值按「数据宁缺毋滥」返回 None（不再用几个月前的 PE/PB 判「低估值」）。
+_VAL_WINDOW_DAYS = 20
+_FUND_CACHE: dict = {}   # (len(ts_codes), floor) -> out；同一交易日重复调用直接命中
+
+
+def _val_floor(db) -> str:
+    """估值取数下限 = 表内最大 trade_date − _VAL_WINDOW_DAYS 天；无数据返回空串（SQL 里等于不过滤）。"""
+    mx = db.execute(select(func.max(ValuationDaily.trade_date))).scalar() or ""
+    if not mx:
+        return ""
+    try:
+        y, m, d = (int(x) for x in str(mx)[:10].split("-"))
+        return (dt.date(y, m, d) - dt.timedelta(days=_VAL_WINDOW_DAYS)).isoformat()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
@@ -34,7 +54,13 @@ def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
     except Exception:  # noqa: BLE001
         pass
     db = SessionLocal()
+    _ck = None
     try:
+        floor = _val_floor(db)
+        _ck = (len(ts_codes), floor)
+        _hit = _FUND_CACHE.get(_ck)
+        if _hit is not None:
+            return _hit
         # 财务：按 ts_code 分组取最新 report_date
         fm: dict[str, dict] = {}
         rows = db.execute(
@@ -59,6 +85,7 @@ def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
             select(ValuationDaily).where(
                 ValuationDaily.ts_code.in_(ts_codes),
                 ValuationDaily.indicator.in_(_VAL_INDICATORS),
+                ValuationDaily.trade_date >= floor,   # 2026-09-15：日期窗，见文件头注释
             )
         ).scalars().all()
         for r in rows:
@@ -88,6 +115,9 @@ def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
             "news_sentiment": _news_sentiment(tc),  # 最新个股新闻情绪（-100~100）
             "news_label": _news_label(tc),          # 利好/中性/利空
         }
+    if _ck is not None:
+        _FUND_CACHE.clear()
+        _FUND_CACHE[_ck] = out
     return out
 
 

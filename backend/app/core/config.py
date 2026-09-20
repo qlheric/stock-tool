@@ -3,6 +3,7 @@
 优先级：环境变量 > .env 文件 > 代码默认值。
 （pydantic-settings 的字段名自动映射为环境变量，如 database_url -> DATABASE_URL）
 """
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,8 +11,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # 目录约定：config.py 位于 backend/app/core/，向上三级是 backend/，再上一级是项目根（stock-tool/）
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 PROJECT_ROOT = BACKEND_DIR.parent
-DATA_DIR = PROJECT_ROOT / "data"
-LOG_DIR = PROJECT_ROOT / "logs"
+
+# ── E2E 隔离入口（2026-09-19 派单 20260919-1142）────────────────────────────
+# 为什么有这两行：E2E 隔离实例过去只隔离了「端口 + 数据库 + 调度器开关」，**文件落点没隔离**，
+# 于是测试跑出的业务 JSON 会写进**生产** data/（2026-09-18 18:03:18 实测 3 只写进
+# data/microdragon/microdragon_2026-09-18.json）。这里把两个路径常量改成「环境变量优先」，
+# 隔离栈只需置 STOCKTOOL_DATA_DIR / STOCKTOOL_LOG_DIR 即可连文件落点一起隔离。
+# 未设置（或设为空串，与 pydantic-settings「空串=未设置」口径一致）时，取值与改前**逐字节相同**。
+# 命名沿用本仓库既有 STOCKTOOL_* 前缀（STOCKTOOL_CONSOLE / STOCKTOOL_TQDM）。
+# ⚠ 只覆盖这两个常量，不动 PROJECT_ROOT 与 backups/ 等其它路径。
+# 兼容别名：LOG_DIR（pydantic 的 log_dir 字段本就映射 LOG_DIR 环境变量，此处取同值以免两者分叉）。
+DATA_DIR = Path(os.environ.get("STOCKTOOL_DATA_DIR") or (PROJECT_ROOT / "data"))
+LOG_DIR = Path(
+    os.environ.get("STOCKTOOL_LOG_DIR") or os.environ.get("LOG_DIR") or (PROJECT_ROOT / "logs")
+)
 
 
 class Settings(BaseSettings):
@@ -41,6 +54,10 @@ class Settings(BaseSettings):
 
     # 定时调度器开关（测试/开发时可关闭避免误触发网络请求）
     scheduler_enabled: bool = True
+
+    # 启动补列自愈闸门（灰度 · 默认关闭）：置 on/1/true/yes 才在启动时自动 ADD COLUMN 补缺列
+    # 见 app/core/schema_selfheal.py —— 生产默认关，需 DSH 批准后改 .env 才开
+    schema_selfheal: bool = False
 
     # 预警邮件推送（可选，不配置则仅站内）
     smtp_host: str = ""

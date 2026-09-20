@@ -5,14 +5,19 @@ from app.services.real_position_service import buy, delete_position, sell, set_s
 
 
 @pytest.fixture(autouse=True)
-def _cleanup_db():
-    """每个测试后清理测试数据（模块级，对所有类生效）。"""
+def _cleanup_db(test_db_guard):
+    """每个测试后清理测试数据（模块级，对所有类生效）。
+
+    注意：600519/000001 是**真实股票代码**（服务只接受真实代码），故无法用测试前缀隔离——
+    靠 conftest 强制测试库 + 本 fixture 的 test_db_guard 双保险，绝不落在生产库上。
+    """
     yield
     from app.core.database import SessionLocal
     from app.models.real_position import RealPosition, RealTrade
 
     db = SessionLocal()
     try:
+        test_db_guard(db)  # 保险：非测试库直接拒绝删除（P0 2026-09-11）
         db.query(RealTrade).filter(RealTrade.symbol.in_(["600519", "000001"])).delete()
         db.query(RealPosition).filter(RealPosition.symbol.in_(["600519", "000001"])).delete()
         db.commit()

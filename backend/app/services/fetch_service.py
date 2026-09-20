@@ -121,11 +121,19 @@ def kline_completeness(today: str) -> dict:
         db.close()
 
 
-def fetch_daily_kline_safe(incremental_days: int = 5) -> dict:
+def fetch_daily_kline_safe(incremental_days: int = 5, require_today: bool = False) -> dict:
     """补拉全市场日 K（文件锁互斥：同一时间只有一个补拉在跑）。
 
     心跳(5min)/启动自愈/20:00 数据就绪都可能触发补拉，无互斥时会并发启动
     多个 90 分钟的全量遍历 → 重复网络请求 + SQLite 锁竞争（曾致页面卡死）。
+
+    P0（2026-09-18 单 `20260918-1204`）：
+    - `require_today=True` = 调用方**已知今日 K 线缺失**（心跳/启动自愈/20:00 兜底/posttrade
+      都是在 `kline_completeness.need` 为真时才走到这里）。首轮若「一只都没拿到当日」，
+      说明**启动时刻早于数据源就绪**（09-17 实况：15:30 首轮跑 74 分钟、逐只 +0 条，
+      靠 18:48 第二轮才写入当日 2847 行）⇒ 释放锁后**有界重试 1 轮**，不再白等下一次心跳。
+    - 锁被占时**不得静默**：原来只打 INFO「本次跳过」，导致 15:35 官方 posttrade
+      20 毫秒「成功」收场、此后 33 次心跳续跳全部无声（今日 K 线靠运气才落库）。
     """
     lock = _fetch_lock_path()
     try:
@@ -136,24 +144,47 @@ def fetch_daily_kline_safe(incremental_days: int = 5) -> dict:
             if _lock_owner_dead(lock):
                 logger.warning("K线补拉锁残留（锁内 pid 进程已死），清理后重试")
                 lock.unlink(missing_ok=True)
-                return fetch_daily_kline_safe(incremental_days)
+                return fetch_daily_kline_safe(incremental_days, require_today)
             # TTL 兜底：进程存活但卡死超过 TTL（长任务误判风险低，保留原语义）
             if time.time() - lock.stat().st_mtime > _FETCH_TTL:
                 lock.unlink(missing_ok=True)
-                return fetch_daily_kline_safe(incremental_days)
+                return fetch_daily_kline_safe(incremental_days, require_today)
         except OSError:
             pass
-        logger.info("K线补拉已有任务在跑（锁存在），本次跳过")
-        return {"ok": 0, "fail": 0, "rows": 0, "skipped": True}
+        # 被占锁 ⇒ ERROR（非 INFO）：写明「被谁占锁、占多久」，供 posttrade 收尾与复盘定位
+        holder, held_s = "读取失败", -1.0
+        try:
+            holder = lock.read_text(encoding="utf-8").strip() or "(空锁，无 pid)"
+            held_s = time.time() - lock.stat().st_mtime
+        except (OSError, ValueError):
+            pass
+        logger.error(
+            "K线补拉锁被占用，本次跳过（require_today=%s）：锁=%s 持有者 pid=%s 已持有 %.0f 秒（约 %.1f 分钟）",
+            require_today, lock, holder, held_s, held_s / 60.0,
+        )
+        return {
+            "ok": 0, "fail": 0, "rows": 0, "skipped": True,
+            "lock_holder": holder, "lock_held_s": round(held_s, 1), "today_cnt": 0,
+        }
     try:
         os.write(fd, str(os.getpid()).encode())
         os.close(fd)
-        return update_daily_kline(incremental_days=incremental_days)
+        res = update_daily_kline(incremental_days=incremental_days)
     finally:
+        # 先释放锁再考虑重试，否则重试会被自己的锁挡住
         try:
             lock.unlink(missing_ok=True)
         except OSError:
             pass
+    # 首轮一只都没拿到当日 ⇒ 启动早于数据源就绪，有界重试 1 轮（require_today 转 False 防递归）
+    if require_today and res.get("ok") and not res.get("today_cnt"):
+        logger.error(
+            "K线补拉首轮未覆盖当日（成功 %s 只 / 当日 %s 只）⇒ 触发有界重试 1 轮",
+            res.get("ok"), res.get("today_cnt", 0),
+        )
+        retry = fetch_daily_kline_safe(incremental_days, require_today=False)
+        return {**retry, "retried": True, "first_round_today_cnt": 0}
+    return res
 
 
 def get_active_stocks(limit: int = 0, symbol: str = "") -> list[StockBasic]:
@@ -191,6 +222,10 @@ def update_daily_kline(
     adapter = AkshareAdapter()
     db = SessionLocal()
     ok = fail = rows = 0
+    # P0 新增：当日覆盖只数。仅看 rows>0 会把「跑完 74 分钟、全是 09-14~09-16 的旧数据」
+    # 判成成功（09-17 实况：逐只 +0 条 / 当日 0 只，却无任何告警）⇒ 必须单独量「当日」。
+    today = dt.date.today().strftime("%Y-%m-%d")
+    today_cnt = 0
     # 盘后（≥15:30）传 expect_today=True：收盘后当日 K 线应到未到时由腾讯补尾日；
     # 盘中保持 False，避免半根 K 入账（宁缺毋滥）。对齐 job_posttrade 15:35 / 心跳 15:30 / 20:00 兜底语义。
     expect_today = dt.datetime.now().time() >= dt.time(15, 30)
@@ -201,6 +236,8 @@ def update_daily_kline(
                 if records:
                     n = upsert_kline_daily(db, stock.ts_code, records)
                     rows += n
+                    if records[-1]["trade_date"] == today:
+                        today_cnt += 1
                     logger.info(
                         "OK %s %s +%d 条（%s~%s）", stock.symbol, stock.name, n,
                         records[0]["trade_date"], records[-1]["trade_date"],
@@ -211,10 +248,17 @@ def update_daily_kline(
             except Exception as exc:  # noqa: BLE001
                 fail += 1
                 logger.error("FAIL %s %s: %s", stock.symbol, stock.name, exc)
-        logger.info("日K拉取完成：成功 %d，失败 %d，写入 %d 行", ok, fail, rows)
+        logger.info("日K拉取完成：成功 %d，失败 %d，写入 %d 行，含当日 %d 只", ok, fail, rows, today_cnt)
+        # 结束断言（P0 要求③）：盘后本应拿到当日，若一只都没有 ⇒ ERROR（否则整轮"成功"是假象）
+        if expect_today and ok and today_cnt == 0:
+            logger.error(
+                "日K拉取结束但当日(%s)零覆盖：成功 %d 只全部无当日数据"
+                "（数据源未就绪 或 区间上界未含当日）⇒ 今日 K 线仍缺，需重试",
+                today, ok,
+            )
     finally:
         db.close()
-    return {"ok": ok, "fail": fail, "rows": rows}
+    return {"ok": ok, "fail": fail, "rows": rows, "today": today, "today_cnt": today_cnt}
 
 
 def update_minute_kline(freq: str = "5", limit: int = 0, symbol: str = "") -> dict:

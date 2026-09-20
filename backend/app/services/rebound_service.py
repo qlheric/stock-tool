@@ -20,6 +20,8 @@
 """
 import datetime as dt
 import json
+import threading
+import time
 
 import numpy as np
 import pandas as pd
@@ -29,8 +31,85 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.indicators.momentum import add_rsi
 from app.models.kline import KlineDaily
+from app.services.forward_return import forward_return_pct
 
 logger = get_logger("rebound", "calc")
+
+
+# ==================== 当日锁定 + 后台生成（复用 tail_service 范式，2026-09-15）====================
+# 背景：A杀反抽原读路径每次缓存过期（600s）都重跑「全市场认证扫描 + 池内状态推进」，
+# 大盘页与反抽页重复触发 ⇒ 与盘尾宝/早盘宝统一为「当日锁定」：当天跑一次后只读锁定结果。
+# 注：观察池/触发记录/独立进化（refine_skills）仍在该唯一一次运行内完成，口径不变。
+def _rebound_cache_path(today: str):
+    """A杀反抽当日结果文件（锁定：当天生成后不再重复全市场扫描）。"""
+    from app.core.config import DATA_DIR
+
+    d = DATA_DIR / "rebound"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"rebound_{today}.json"
+
+
+def _load_locked_result(today: str):
+    """读当日已锁定的 A杀反抽结果；无则 None。"""
+    try:
+        p = _rebound_cache_path(today)
+        if p.exists():
+            with p.open("r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽锁定结果读取失败: %s", exc)
+    return None
+
+
+def _save_locked_result(today: str, result: dict) -> None:
+    """落盘当日 A杀反抽结果（当日锁定）。
+
+    空结果不落锁（同盘尾宝 9-04 空手锁死事故口径）：观察池为空是合理结论，
+    若落锁则当天无法再生成。_force 内部验证路径不写锁（避免污染当日锁定）。
+    """
+    if not result.get("watch_pool") and not result.get("today_triggers"):
+        logger.info("A杀反抽：%s 空结果，不落锁（当天可重新生成）", today)
+        return
+    try:
+        p = _rebound_cache_path(today)
+        p.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("A杀反抽锁定结果落盘失败: %s", exc)
+
+
+# 后台生成去重：同一时刻只允许一个扫描在跑；10 分钟冷却避免空结果时被前端反复触发。
+# ponytail: 进程内标志（同早盘宝 _exclusive_generate 口径），多进程部署再换文件锁。
+_scan_lock = threading.Lock()
+_last_kick_ts = 0.0
+_KICK_COOLDOWN_SEC = 600.0
+
+
+def kick_async_generate(limit: int = 20) -> bool:
+    """后台跑一次当日 A杀反抽并落锁，立即返回（不阻塞请求）。
+
+    返回是否真的起了任务：已在跑 / 冷却期内 → False（前端「未就绪不重复触发」的服务端兜底）。
+    """
+    global _last_kick_ts
+
+    if not _scan_lock.acquire(blocking=False):
+        logger.info("A杀反抽：已有生成任务在跑，本次不重复触发")
+        return False
+    if time.monotonic() - _last_kick_ts < _KICK_COOLDOWN_SEC:
+        _scan_lock.release()
+        logger.info("A杀反抽：距上次后台生成不足 %.0fs，本次不重复触发", _KICK_COOLDOWN_SEC)
+        return False
+    _last_kick_ts = time.monotonic()
+
+    def _run() -> None:
+        try:
+            run_rebound(limit=limit)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("A杀反抽后台生成失败: %s", exc)
+        finally:
+            _scan_lock.release()
+
+    threading.Thread(target=_run, daemon=True).start()
+    return True
 
 # ---- 战法参数（认证条件固定）----
 LOOKBACK = 60  # 主升认证回看窗口（交易日）
@@ -456,10 +535,15 @@ def _load_stock_name(ts_code: str, symbol: str) -> str:
         db.close()
 
 
-def run_rebound(limit: int = 20, _force: bool = False) -> dict:
+def run_rebound(limit: int = 20, _force: bool = False, bg: bool = False) -> dict:
     """运行 A杀反抽：全市场扫描新入池 + 池内推进状态机 + 触发记录 + 时机进化。
 
-    保护：非交易日/9:25 前不产生数据（宁缺毋滥）；_force=True 仅用于内部验证。
+    核心语义（当日锁定，2026-09-15 起）：当天第一次运行后结果落盘锁定，之后任何调用
+    （大盘页/反抽页刷新）都直接返回锁定结果，不重复全市场扫描 —— 与盘尾宝/早盘宝同范式。
+
+    保护：非交易日/9:25 前不产生数据（宁缺毋滥）；_force=True 仅用于内部验证（不读写锁定）。
+    bg=True（大盘页轻量预览用）：未锁定时**不在请求里跑全市场扫描**，只触发一次后台生成并
+    立即返回 status=generating（响应结构与 pending 一致，前端类型不变）。
     """
     from app.utils.trade_calendar import is_trade_day
 
@@ -476,12 +560,25 @@ def run_rebound(limit: int = 20, _force: bool = False) -> dict:
                     "is_trade_day": False, "horizon": horizon, "scanned": 0,
                     "watch_pool": _watch_list_all(), "today_triggers": [], "new_added": [],
                     "skills": _load_skills(), "stats": compute_stats()}
+        pending = {"date": today, "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                   "is_trade_day": True, "status": "pending", "available_time": "09:25",
+                   "horizon": horizon, "scanned": 0,
+                   "watch_pool": _watch_list_all(), "today_triggers": [], "new_added": [],
+                   "skills": _load_skills(), "stats": compute_stats()}
         if now < dt.time(9, 25):
-            return {"date": today, "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "is_trade_day": True, "status": "pending", "available_time": "09:25",
-                    "horizon": horizon, "scanned": 0,
-                    "watch_pool": _watch_list_all(), "today_triggers": [], "new_added": [],
-                    "skills": _load_skills(), "stats": compute_stats()}
+            return pending
+
+        # 当日锁定：已生成 → 直接返回（不重新全市场扫描）
+        locked = _load_locked_result(today)
+        if locked is not None:
+            logger.info("A杀反抽：%s 已锁定当日结果（观察池 %d 只），直接返回", today, len(locked.get("watch_pool") or []))
+            return locked
+
+        # 大盘页轻量预览：未锁定 → 只触发后台生成，请求立即返回未就绪
+        if bg:
+            kicked = kick_async_generate(limit)
+            logger.info("A杀反抽：%s 未锁定，后台生成已触发=%s（本次不在请求里扫描全市场）", today, kicked)
+            return {**pending, "status": "generating", "reason": "当日A杀反抽结果后台生成中，稍后刷新"}
 
     pool = _candidate_pool()
     logger.info("A杀反抽：候选池 %d 只", len(pool))
@@ -533,7 +630,7 @@ def run_rebound(limit: int = 20, _force: bool = False) -> dict:
     # 4. 组装观察池列表（全部，按状态排序）
     watch_list = _watch_list_all()
 
-    return {
+    result = {
         "date": today,
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "horizon": horizon,
@@ -545,6 +642,9 @@ def run_rebound(limit: int = 20, _force: bool = False) -> dict:
         "refined": refined,
         "stats": stats,
     }
+    if not _force:  # 内部验证路径不写锁，避免污染当日锁定
+        _save_locked_result(result["date"], result)
+    return result
 
 
 def _load_watch_all() -> list:
@@ -783,12 +883,15 @@ def _backfill_triggers() -> int:
             base = t.close or krows[0].pre_close or 0
             if base <= 0:
                 continue
-            if len(krows) >= 1:
-                t.pct_1d = round((krows[0].close / base - 1) * 100, 2)
-            if len(krows) >= 3:
-                t.pct_3d = round((krows[2].close / base - 1) * 100, 2)
-            if len(krows) >= 5:
-                t.pct_5d = round((krows[4].close / base - 1) * 100, 2)
+            # 复权红线：前向收益一律 Π(1+pct_chg/100) 逐日累乘，禁 close 比值
+            # （close 是「前复权快照 + 裸价追加」混合序列，跨除权日造假收益）
+            # 🔴 判据守卫（2026-09-14 DSH 立，与 tail/watch 对齐）：**取不到值就不写**。
+            # 原为无条件赋值 ⇒ 断网导致 kline 不全时会**把已回填的好数据覆盖成 None**
+            # （2026-09-13 实测：evolution_service 因此写坏 09-07 的 104 行）。绝不重演。
+            for _n, _attr in ((1, "pct_1d"), (3, "pct_3d"), (5, "pct_5d")):
+                _v = forward_return_pct(krows, _n)
+                if _v is not None:
+                    setattr(t, _attr, _v)
             # max_5d：满 5 个交易日才统计（窗口未满不写，避免低估后不重算）
             if len(krows) >= 5:
                 highs = [k.high for k in krows[:5] if k.high]

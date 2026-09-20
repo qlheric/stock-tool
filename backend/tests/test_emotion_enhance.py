@@ -171,3 +171,15 @@ class TestSaveEmotionWhitelist:
             row = db.query(EmotionDaily).filter(EmotionDaily.trade_date == "2026-08-13").one()
             assert row.limit_up_count == 12
             assert row.emotion_score == 70.0
+
+    def test_prev_limit_down_avg_pct_saved(self):
+        """任务18 P0-1：新列 prev_limit_down_avg_pct 走白名单落库（hasattr 命中 EmotionDaily 新列）。"""
+        result = {
+            "trade_date": "2026-08-13",
+            "prev_limit_down_avg_pct": -1.5,
+        }
+        es.save_emotion(result)
+
+        with TEST_SESSION() as db:
+            row = db.query(EmotionDaily).filter(EmotionDaily.trade_date == "2026-08-13").one()
+            assert row.prev_limit_down_avg_pct == -1.5

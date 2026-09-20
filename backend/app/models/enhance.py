@@ -44,7 +44,7 @@ class FinancialMetric(Base):
 
 
 class ValuationDaily(Base):
-    """估值序列（百度 stock_zh_valuation_baidu，日度）。"""
+    """估值序列（日度）。2026-09-16 起：`>= 2026-08-15` 用 Tushare daily_basic，更早为百度历史。"""
 
     __tablename__ = "valuation_daily"
     __table_args__ = (
@@ -56,3 +56,6 @@ class ValuationDaily(Base):
     indicator = Column(String(16), nullable=False)  # pe_ttm / pb / ps_ttm
     trade_date = Column(String(10), nullable=False)
     value = Column(Float)
+    # L3 溯源列（2026-09-16 派单 20260916-1155 加）：tushare / baidu；
+    # 断点（2026-08-15）之前的百度历史行保持 NULL（不追溯回填）。
+    source = Column(String(16))

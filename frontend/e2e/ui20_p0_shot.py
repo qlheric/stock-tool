@@ -7,7 +7,7 @@
 - 视口截图（非 full_page）：展示各宽度下的真实首屏布局，高度 900 对齐 backstop.py。
 
 用法：
-  E2E_TOKEN=e2e-token BASE=http://localhost:5174 python frontend/e2e/ui20_p0_shot.py
+  E2E_TOKEN=e2e-token BASE=http://localhost:5175 python frontend/e2e/ui20_p0_shot.py
 输出：frontend/e2e/ui20-p0/home-{1440,768,320}.png
 """
 import os
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-BASE = os.environ.get("BASE", "http://localhost:5174")
+BASE = os.environ.get("BASE", "http://localhost:5175")
 E2E_TOKEN = os.environ.get("E2E_TOKEN", "e2e-token")
 OUT_DIR = Path(__file__).resolve().parent / "ui20-p0"
 VIEWPORTS = [1440, 768, 320]

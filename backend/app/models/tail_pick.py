@@ -43,3 +43,8 @@ class TailPick(Base):
     pct_3d = Column(Float)
     pct_5d = Column(Float)
     max_5d = Column(Float)
+
+    # 三件套止损字段（2026-09-11 接入）：入场参考价 / 止损价 / 单笔风险%（|SL|）
+    entry_price = Column(Float)  # 选股日快照价（= close）
+    stop_price = Column(Float)   # entry × (1 + SL)，SL 按分线（tail=short_mid→mid）
+    risk_pct = Column(Float)     # |SL| × 100

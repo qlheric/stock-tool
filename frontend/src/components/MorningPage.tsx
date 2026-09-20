@@ -186,7 +186,7 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
 
       {/* 情绪闸门拦截（D8①：冰点/退潮不选股，空仓即最大止损） */}
       {active?.status === 'emotion_blocked' && (
-        <div className="panel panel-spaced" style={{ borderColor: 'rgba(255,107,107,.5)' }}>
+        <div className="panel panel-spaced" style={{ borderColor: 'var(--warning)' }}>
           <h3 className="panel-title">早盘宝 · {active.date} · 今日暂停选股</h3>
           <p className="muted p-3">
             🛑 今日市场情绪偏冷（{active.emotion_phase || '退潮'} · {active.emotion_score != null ? `${active.emotion_score} 分` : '数据缺失'}），
@@ -279,7 +279,8 @@ export default function MorningPage({ onBack, onPick }: { onBack: () => void; on
                 <div className="bt-stat">
                   <span className="bt-label">最佳/最差</span>
                   <span className="bt-value">
-                    <span className="up">+{fmt(day.best)}%</span> / <span className="down">{fmt(day.worst)}%</span>
+                    {/* 单 0306 三.2：符号前缀 + 有符号数 → 正号只在 >0 时补，防「+-1.2%」双符号 */}
+                    <span className="up">{(day.best ?? 0) > 0 ? '+' : ''}{fmt(day.best)}%</span> / <span className="down">{fmt(day.worst)}%</span>
                   </span>
                 </div>
               </div>

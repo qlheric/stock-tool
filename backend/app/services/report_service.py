@@ -9,8 +9,11 @@
 import datetime as dt
 import random
 
+from sqlalchemy import func, select
+
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
+from app.models.kline import KlineDaily
 from app.services.backtest_service import run_backtest
 from app.services.market_service import get_external, get_overview
 from app.services.screener_service import STRATEGIES, run_screener
@@ -27,6 +30,37 @@ SAMPLE_POOL = [
     "000858.SZ", "002415.SZ", "300750.SZ", "600000.SH", "600030.SH",
     "600036.SH", "600519.SH", "601318.SH", "601398.SH", "601899.SH",
 ]
+
+# 进回测样本池的最小历史行数（≈1 年交易日 · 2026-09-17 单 `20260917-0615` 裁定①）：
+# 长周期指标（如 250 日）在行数不足时恒为 NaN ⇒ 该策略恒少 1 个样本，是**统计偏差**而非显示问题。
+MIN_HISTORY_ROWS = 250
+
+
+def _eligible_sample_pool() -> list[str]:
+    """过滤样本池：历史行数 < MIN_HISTORY_ROWS 的股票排除，并打一行可 grep 的理由。
+
+    理由行格式统一为 `跳过 <code>：历史行数 <n> < 250`（与裁定② 的「接住 + 理由行」同一口径）。
+    一次 group-by 查完（15 只），不逐只开查询。
+    """
+    db = SessionLocal()
+    try:
+        rows = db.execute(
+            select(KlineDaily.ts_code, func.count())
+            .where(KlineDaily.ts_code.in_(SAMPLE_POOL))
+            .group_by(KlineDaily.ts_code)
+        ).all()
+    finally:
+        db.close()
+    counts = {code: int(n) for code, n in rows}
+
+    pool: list[str] = []
+    for code in SAMPLE_POOL:
+        n = counts.get(code, 0)
+        if n < MIN_HISTORY_ROWS:
+            logger.warning("跳过 %s：历史行数 %d < %d", code, n, MIN_HISTORY_ROWS)
+            continue
+        pool.append(code)
+    return pool
 
 
 def generate_report(date: str = "") -> dict:
@@ -202,10 +236,22 @@ def _compute_strategy_stats(backtest_days: int = 250) -> list[dict]:
     """
     stats_list = []
     rng = random.Random(42)  # 固定种子保证可复现
+    pool = _eligible_sample_pool()  # 过滤短历史股（裁定①）：过滤后的池才是抽样域
 
     for sid, meta in STRATEGIES.items():
         conds = meta["conditions"]
-        sample = rng.sample(SAMPLE_POOL, min(3, len(SAMPLE_POOL)))
+        if not pool:
+            # 「池被过滤空」与「回测全炸」是两种状态 ⇒ 不压成同一个 error（防一个读数两种状态）
+            stats_list.append(
+                {
+                    "id": sid,
+                    "name": meta["name"],
+                    "traded": False,
+                    "error": f"样本池为空（SAMPLE_POOL {len(SAMPLE_POOL)} 只历史行数均 < {MIN_HISTORY_ROWS}）",
+                }
+            )
+            continue
+        sample = rng.sample(pool, min(3, len(pool)))
         results = []
         for ts_code in sample:
             try:
@@ -220,7 +266,17 @@ def _compute_strategy_stats(backtest_days: int = 250) -> list[dict]:
                 logger.warning("回测 %s %s 失败: %s", sid, ts_code, exc)
 
         if not results:
-            stats_list.append({"id": sid, "name": meta["name"], "traded": False})
+            # 🔴 2026-09-16（P1 单 `20260916-2155`）：原写法把所有样本都回测失败的情况
+            # 直接归成 `traded: False`（=「该策略无交易」）—— 这正是「把异常静默吞成空」。
+            # 现在区分开：带 `error` 字段，报告层/巡检可据此分辨「真无交易」与「回测全炸」。
+            stats_list.append(
+                {
+                    "id": sid,
+                    "name": meta["name"],
+                    "traded": False,
+                    "error": f"全部 {len(sample)} 个样本回测失败（非「无交易」；详见日志「回测 {sid}」）",
+                }
+            )
             continue
 
         n = len(results)

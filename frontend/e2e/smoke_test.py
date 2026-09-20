@@ -9,22 +9,48 @@
   3. 核心区域可见（页面特征文本存在）
   4. API 无 401/500（/api 请求响应状态码 < 400）
 
-用法（前置：隔离后端 8766 + 前端 dev server 已起，BASE 指向 dev server）：
-  E2E_TOKEN=e2e-token [BASE=http://localhost:5174] python frontend/e2e/smoke_test.py
+用法（前置：隔离后端 8766 + 前端 dev server 已起，BASE 指向 dev server；
+       dev server 须以 `PROXY_TARGET=http://localhost:8766` 启动，否则 /api 会代理到 8765 生产后端）：
+  E2E_TOKEN=e2e-token [BASE=http://localhost:5175] python frontend/e2e/smoke_test.py
+
+隐性前置（不设会整轮归零，见下方 _ensure_browsers_path）：
+  PLAYWRIGHT_BROWSERS_PATH —— 未设时脚本自动兜底为 G:\\Hermes\\.ms-playwright
 
 进化理想说明：E3 三线达标仪表盘（E3Dashboard）嵌在复盘页 ?view=report 的
 「🎯 三线达标进度」区块；复盘在收盘前 is_ready=false 会提前 return 不挂载该面板，
 故该条路径 mock reports/daily 为就绪（仅绕过收盘门槛），evolution 三接口
 （line-progress/dashboard/master）仍走真实后端校验无 401/500。
 
-退出码：0 = 全通过，1 = 有失败
+非交易日：主页「市场情绪周期」等当日行情区按设计不渲染（MarketOverview.tsx 的 nonTrading
+门控），跑出来的失败是假红 ⇒ 本脚本先问后端 is_trade_day（权威日历，含节假日，**不按
+周几硬判**），非交易日直接输出 `SKIP(非交易日)` 并退出 0（**不记 FAIL**）；考核按「首个
+交易日」计。探测失败时按交易日照常跑 —— 不把真问题掩盖成 SKIP。`force=1` 可强制跑。
+
+退出码：0 = 全通过（含 SKIP），1 = 有失败
 """
 import json
 import os
 import sys
-from playwright.sync_api import sync_playwright
+import urllib.request
 
-BASE = os.environ.get("BASE", "http://localhost:5174")
+# Windows 控制台默认 GBK，emoji（✅/❌）会抛 UnicodeEncodeError，重配为 UTF-8。
+# 必须放在**任何输出之前**（含下方浏览器路径兜底那行日志）—— 否则重定向到文件时该行按 GBK 落盘，
+# 与后续 UTF-8 输出混编码，读文件必乱码。
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+# Playwright 浏览器路径兜底（必须在 import playwright 之前）：
+# 该 env 未被当前 shell 继承时，chromium.launch() 会去 %LOCALAPPDATA%\ms-playwright 找，
+# 报 "Executable doesn't exist at ...chromium_headless_shell-1234\..." —— **报错指向的路径不是真因，
+# 真因是环境变量未继承**，且后果是整轮 E2E 静默全灭（memory 坑 #73）。此处仅在未设时兜底。
+_BROWSERS_PATH_FALLBACK = r"G:\Hermes\.ms-playwright"
+if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH") and os.path.isdir(_BROWSERS_PATH_FALLBACK):
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = _BROWSERS_PATH_FALLBACK
+    # 本行在 __main__ 的 stdout reconfigure 之前执行，故不用 emoji（Windows 控制台 GBK 会抛 UnicodeEncodeError）
+    print(f"[smoke] PLAYWRIGHT_BROWSERS_PATH 未设置，已兜底为 {_BROWSERS_PATH_FALLBACK}")
+
+from playwright.sync_api import sync_playwright  # noqa: E402 —— 必须在上面设完浏览器路径后再 import
+
+BASE = os.environ.get("BASE", "http://localhost:5175")
 E2E_TOKEN = os.environ.get("E2E_TOKEN", "")
 
 # (名称, URL, 核心区域特征文本, 是否 mock 今日复盘为就绪) —— 特征文本取自各页
@@ -63,8 +89,39 @@ def _mock_daily_ready(page) -> None:
     )
 
 
+def _trade_day_state() -> tuple[bool | None, str]:
+    """问后端今天是否交易日（用后端权威日历，含节假日 —— 不按周几硬判）。
+
+    返回 (是否交易日, 说明)。判定不了返回 (None, 原因)：调用方须按「照常跑」处理 ——
+    宁可跑出真失败，也不因探测本身出错而误 SKIP（防把真问题掩盖成 SKIP）。
+    """
+    try:
+        req = urllib.request.Request(BASE + "/api/v1/market/overview")
+        if E2E_TOKEN:
+            req.add_header("Authorization", f"Bearer {E2E_TOKEN}")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = (json.loads(resp.read().decode("utf-8")).get("data") or {})
+        flag = data.get("is_trade_day")
+        if flag is None:
+            return None, "overview 响应未含 is_trade_day"
+        return bool(flag), f"后端 is_trade_day={flag}"
+    except Exception as exc:  # noqa: BLE001
+        return None, f"交易日探测失败: {exc}"
+
+
 def run() -> int:
     failures: list[str] = []
+    # 非交易日：主页「市场情绪周期」等当日行情区按设计不渲染（MarketOverview.tsx
+    # nonTrading 门控），跑出来的失败是假红 ⇒ 输出 SKIP 不记 FAIL（考核按首个交易日计）
+    trade_day, why = _trade_day_state()
+    if trade_day is False:
+        print(f"SKIP(非交易日): {why} —— 当日行情区按设计不渲染，本次不判定。")
+        print("（考核按首个交易日计；加 force=1 可强制跑）")
+        if os.environ.get("force") != "1":
+            return 0
+        print("⚠️ force=1 已设，忽略 SKIP 强制执行。")
+    elif trade_day is None:
+        print(f"⚠️ 交易日探测未成功（{why}），按交易日处理照常执行。")
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
@@ -122,6 +179,4 @@ def run() -> int:
 
 
 if __name__ == "__main__":
-    # Windows 控制台默认 GBK，emoji（✅/❌）会抛 UnicodeEncodeError，重配为 UTF-8
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(run())

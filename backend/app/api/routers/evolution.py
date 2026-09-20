@@ -27,6 +27,24 @@ def line_progress():
         return {"code": 502, "msg": f"三线达标进度获取失败: {exc}", "data": None}
 
 
+@router.get("/line-progress-v2")
+def line_progress_v2_route():
+    """三线达标进度 v2（进化仪表盘 v2 设计稿 §5.3 定死契约）。
+
+    返回 {lines, env, env_matrix}：
+      - lines：短线/波段/长线 胜率/盈亏比/成本前 E(R)(er_gross)/成本后 E(R)(er_net)/成本落差(cost_impact)，
+        换手率三字段（turnover_annual/annual_cost/net_annual_return）本批恒 null（待 DSH 口径）；
+      - env：当前环境四态（current_state）+ 样本 + 仓位档位 + is_active_today/alert；
+      - env_matrix：3 线 × 4 态 胜率/E(R) 矩阵，样本 < 20 落 env-insufficient。
+    """
+    from app.services.line_progress_v2 import line_progress_v2
+
+    try:
+        return {"code": 0, "msg": "ok", "data": line_progress_v2()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"三线进度 v2 获取失败: {exc}", "data": None}
+
+
 @router.post("/run")
 def run():
     """手动触发一次进化全流程（记录当日 → 回填 → 提炼）。"""

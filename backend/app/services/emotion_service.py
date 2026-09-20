@@ -121,6 +121,69 @@ def _calc_prev_limit_up_performance(db, trade_date: str) -> dict:
     }
 
 
+def _detect_limit_down(k, name: str) -> bool:
+    """判断某日 K 线是否跌停（收盘跌幅接近跌停阈值，镜像 _detect_limit_up）。"""
+    if not k.close or not k.pre_close or k.pre_close <= 0:
+        return False
+    threshold = _limit_pct_for(name, k.ts_code.split(".")[0])
+    pct = (k.close / k.pre_close - 1)
+    # 收盘跌幅 <= -(跌停阈值 - 0.2% 容差)
+    return pct <= -(threshold - 0.002)
+
+
+def _calc_prev_limit_down_performance(db, trade_date: str) -> dict:
+    """昨日深跌股今日表现（亏钱效应三档：跌超5%/7%/跌停，镜像 _calc_prev_limit_up_performance）。
+
+    对标 vibe loss_effect 三档：昨日跌超 5% / 7% / 跌停 的股票，今日 avg_pct / win_rate。
+    三档为累积口径（跌停 ⊂ 跌超7% ⊂ 跌超5%，vibe deep_loss_5_count 含全部），非互斥分桶。
+    纯读、不落库、不写表（calc_emotion 取 limit_down 档 avg_pct 落库到 prev_limit_down_avg_pct）。
+    返回 {prev_date, deep_loss_5: {count, avg_pct, win_rate}, deep_loss_7: {...}, limit_down: {...}}。
+    """
+    tiers = ("deep_loss_5", "deep_loss_7", "limit_down")
+    empty = {t: {"count": 0, "avg_pct": None, "win_rate": None} for t in tiers}
+    prev_date = _prev_trade_date(db, trade_date)
+    if not prev_date:
+        return {"prev_date": None, **empty}
+
+    # 昨日全市场 K 线（含名称，供 ST/市场跌停阈值判定）
+    krows = (
+        db.execute(
+            select(KlineDaily, StockBasic)
+            .join(StockBasic, StockBasic.ts_code == KlineDaily.ts_code)
+            .where(KlineDaily.trade_date == prev_date)
+        )
+        .all()
+    )
+    tier_symbols = {"deep_loss_5": [], "deep_loss_7": [], "limit_down": []}
+    for k, stock in krows:
+        if k.pct_chg is None:
+            continue
+        if k.pct_chg <= -5.0:
+            tier_symbols["deep_loss_5"].append(k.ts_code)
+        if k.pct_chg <= -7.0:
+            tier_symbols["deep_loss_7"].append(k.ts_code)
+        if _detect_limit_down(k, stock.name or ""):
+            tier_symbols["limit_down"].append(k.ts_code)
+
+    result = {"prev_date": prev_date}
+    for tier in tiers:
+        today_pcts = []
+        for ts_code in tier_symbols[tier]:
+            k = db.execute(
+                select(KlineDaily).where(KlineDaily.ts_code == ts_code, KlineDaily.trade_date == trade_date)
+            ).scalar_one_or_none()
+            if k and k.pct_chg is not None:
+                today_pcts.append(k.pct_chg)
+
+        if not today_pcts:
+            result[tier] = {"count": len(tier_symbols[tier]), "avg_pct": None, "win_rate": None}
+        else:
+            avg = sum(today_pcts) / len(today_pcts)
+            win = sum(1 for p in today_pcts if p > 0) / len(today_pcts) * 100
+            result[tier] = {"count": len(tier_symbols[tier]), "avg_pct": round(avg, 2), "win_rate": round(win, 1)}
+    return result
+
+
 def _calc_max_height(db, trade_date: str) -> int:
     """计算市场最高连板数（连续涨停天数）。"""
     # 简化：查当日涨停股，往前数连续涨停天数，取最大值
@@ -338,6 +401,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
         pool = _calc_limit_up_pool(db, trade_date)
         # 昨日涨停今日表现
         prev_perf = _calc_prev_limit_up_performance(db, trade_date)
+        # 昨日跌停今日表现（亏钱效应三档，任务18 P0-1：取 limit_down 档 avg_pct 落库）
+        prev_down_perf = _calc_prev_limit_down_performance(db, trade_date)
         # 连板高度
         max_height = _calc_max_height(db, trade_date)
         # 晋级率
@@ -450,6 +515,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             "prev_limit_up_count": prev_perf.get("count", 0),
             "prev_limit_up_avg_pct": prev_perf.get("avg_pct"),
             "prev_limit_up_win_rate": prev_perf.get("win_rate"),
+            # 亏钱效应（昨日跌停今日平均涨幅，任务18 P0-1 落库列）
+            "prev_limit_down_avg_pct": prev_down_perf["limit_down"]["avg_pct"],
             "promotion_rate": promotion,
             "emotion_score": round(score, 1),
             "emotion_phase": phase,

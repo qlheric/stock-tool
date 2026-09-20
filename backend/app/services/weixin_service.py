@@ -1,15 +1,14 @@
-"""DSH 微信 Bot 主动推送服务（ilink 通道）。
+"""⚠️ 已弃用（2026-09-13 老大令）—— **不要再调用本模块**。
 
-区分角色：
-- 本服务（weixin_service）＝ **agent 主动提醒用户** 的通道，通过 DSH 已配对的微信 Bot
-  （ilinkai.weixin.qq.com · DSH_WEIXIN_BOT_TOKEN）直接给用户微信发消息。
-- push_service（PushPlus 等）＝ **项目自动推送**（每日复盘/早盘宝/尾盘宝/进化告警等）。
-
-两者独立并存：需要"我（agent）主动叮嘱某件事"时用本服务；项目常规自动提醒走 push_service。
-
-依赖：DSH 运行时已配对（`~/.dsh/dsh-weixin/state.json`）+ 凭据
-（`~/.dsh/.credentials.yaml` 的 DSH_WEIXIN_BOT_TOKEN）。未配对/未配置则跳过（不 crash）。
+老大原话：「以后只通过 push+ 推送即可，不要微信端那个了，push+很稳定。放弃掉微信端」
+弃用依据（DSH 实测）：本模块（dsh-weixin / ilink Bot）在夜间哨兵侧 **6/6 全部返回 False、
+从未成功送达过一次**；而 PushPlus（`settings.pushplus_token`，`.env:15`）一直正常
+⇒ 用户实际收到的**一直是 PushPlus**。
+替代：`app.services.push_service.push_message(title, content)`。
+保留本文件仅为**可回滚**（规则 12 只归档不删除）；全仓已无任何活调用点（2026-09-13 已清）。
+原始说明见文件末尾「原始 docstring」段。
 """
+
 import base64
 import json
 import random
@@ -139,3 +138,18 @@ def push_weixin(text: str) -> bool:
     chunks = [text[i : i + limit] for i in range(0, len(text), limit)] or [text]
     results = [_send_text(base_url, token, to_user, c) for c in chunks]
     return any(results)
+
+
+# ── 原始 docstring（溯源用）──
+"""DSH 微信 Bot 主动推送服务（ilink 通道）。
+
+区分角色：
+- 本服务（weixin_service）＝ **agent 主动提醒用户** 的通道，通过 DSH 已配对的微信 Bot
+  （ilinkai.weixin.qq.com · DSH_WEIXIN_BOT_TOKEN）直接给用户微信发消息。
+- push_service（PushPlus 等）＝ **项目自动推送**（每日复盘/早盘宝/尾盘宝/进化告警等）。
+
+两者独立并存：需要"我（agent）主动叮嘱某件事"时用本服务；项目常规自动提醒走 push_service。
+
+依赖：DSH 运行时已配对（`~/.dsh/dsh-weixin/state.json`）+ 凭据
+（`~/.dsh/.credentials.yaml` 的 DSH_WEIXIN_BOT_TOKEN）。未配对/未配置则跳过（不 crash）。
+"""
