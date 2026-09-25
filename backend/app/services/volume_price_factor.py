@@ -16,9 +16,9 @@ LICENSE 声明：因子口径出处 = QuantsPlaybook（hugo2046，A股券商金�
 
 定义公式（各函数 docstring 内详注）：
   上下影线因子 = (high + low - open - close) / pre_close      —— 东吴证券
-  动量因子     = closes[t-1] / closes[t-1-N] - 1（skip 1 日） —— 开源证券
+  动量因子     = Π(1+r)[t-1-N+1 .. t-1] - 1（skip 1 日，r=日收益）—— 开源证券
   振幅因子     = (high - low) / pre_close                       —— 开源证券
-  球队硬币因子 = 最近连续同向涨跌的带符号 streak               —— 方正证券
+  球队硬币因子 = 最近连续同向涨跌日的带符号 streak（按日收益判向）—— 方正证券
   ---- 续单 20260911-2010 补齐 4 个 ----
   MACD 因子        = (DIF - DEA) / close（归一化 HIST）        —— 通用技术指标
   买卖压力因子     = Σ(vol·CLV) / Σ vol（成交量加权收盘位置）  —— 开源证券 资金流代理
@@ -84,40 +84,61 @@ def amplitude(high, low, pre_close) -> float | None:
     return (h - l) / pc
 
 
-def momentum(closes, n: int = MOMENTUM_N, skip: int = 1, end: int | None = None) -> float | None:
+def momentum(rets, n: int = MOMENTUM_N, skip: int = 1, end: int | None = None) -> float | None:
     """动量因子（开源证券）：过去 n 日累计收益，skip=1 跳过最近 1 日（防 A 股短期反转）。
 
-    closes 为升序收盘价，end 为当前日索引（默认最后一根）。取值：
-        momentum = closes[end - skip] / closes[end - skip - n] - 1
-    序列长度不足 n+skip+1 或分母为 0 返回 None。
+    **入参 `rets` = 日收益序列（小数，= pct_chg/100），不是收盘价序列。** rets[i] 即第 i 日日收益，
+    与 `_KSeries.days/closes` 同索引等长。取值：
+        momentum = Π(1 + rets[k]) - 1，k ∈ [end-skip-n+1, end-skip]
+                 = 净值 cp[end-skip] / cp[end-skip-n] - 1
+
+    **为何不收 `closes`（2026-09-25 口径变更）**：`close` 是「前复权快照 + 之后裸价增量」的混合
+    序列，跨除权日用 `closes[end-skip]/closes[end-skip-n]-1` 会把**除权跳空当成真实涨跌**。
+    实测 `300803.SZ@2026-09-22`（除权）：真实 `pct_chg=+1.7587%`，close 比值算出 `-29.82%`
+    ——**连方向都反**。见模块 docstring 铁律与 `decisions/2026-09-11-price-caliber-adjustment.md`。
+
+    守卫（与原 closes 口径**覆盖范围逐位一致**，仅数据来源变更）：序列长度不足 n+skip+1
+    返回 None；窗口内任一 rets 缺失返回 None（**不把 None 当 0%**，否则凭空低估动量）；
+    窗口内净值归零/为负返回 None（数据异常标记，非有效因子值）。
     """
-    if not closes or end is None:
-        end = len(closes) - 1
+    if not rets or end is None:
+        end = len(rets) - 1
     i_base, i_end = end - skip - n, end - skip
-    if i_base < 0 or i_end < 0 or end >= len(closes):
+    if i_base < 0 or i_end < 0 or end >= len(rets):
         return None
-    base, e = _norm_float(closes[i_base]), _norm_float(closes[i_end])
-    if base in (None, 0.0) or e is None:
+    acc = 1.0
+    for k in range(i_base + 1, i_end + 1):
+        r = _norm_float(rets[k])
+        if r is None:
+            return None
+        acc *= (1.0 + r)
+    if acc <= 0.0:
         return None
-    return e / base - 1.0
+    return acc - 1.0
 
 
-def team_coin(closes, end: int | None = None) -> int | None:
+def team_coin(rets, end: int | None = None) -> int | None:
     """球队硬币因子（方正证券）：最近连续同向涨跌的带符号 streak（「硬币连抛」动量）。
 
-    从 end 日（默认最后一根）往前数连续同号日收益率，返回 符号×连续天数；
-    平盘（收益率 0）视为断档，返回 0；不足 2 根返回 None。
+    **入参 `rets` = 日收益序列（小数，= pct_chg/100），不是收盘价序列。** rets[i] 即第 i 日日收益，
+    与 `_KSeries.days/closes` 同索引等长。从 end 日（默认最后一日）往前数连续同号**日收益**，
+    返回 符号×连续天数；平盘（收益恰为 0）视为断档，返回 0；不足 2 根返回 None。
+
+    **为何不收 `closes`（2026-09-25 口径变更）**：除权日 `close` 会跳空，用
+    `closes[i] > closes[i-1]` 判向会把**除权下跳当成下跌**。实测 `300803.SZ@2026-09-22`（除权）：
+    真实收益 `+1.7587%` 系「涨」，close 口径却记成 `-29.82%` 的「跌」——连涨链被无端打断，
+    方向被整段翻错。见模块 docstring 铁律与 `decisions/2026-09-11-price-caliber-adjustment.md`。
     """
-    if not closes or end is None:
-        end = len(closes) - 1
-    if end < 1 or end >= len(closes):
+    if not rets or end is None:
+        end = len(rets) - 1
+    if end < 1 or end >= len(rets):
         return None
 
     def _dir(i: int) -> int:
-        a, b = _norm_float(closes[i - 1]), _norm_float(closes[i])
-        if a in (None, 0.0) or b is None:
+        r = _norm_float(rets[i])
+        if r is None:
             return 0
-        return 1 if b > a else (-1 if b < a else 0)
+        return 1 if r > 0 else (-1 if r < 0 else 0)
 
     last = _dir(end)
     if last == 0:
@@ -346,9 +367,11 @@ def _factor_value(factor_name: str, s: _KSeries, idx: int):
     if factor_name == "amplitude":
         return amplitude(s.highs[idx], s.lows[idx], s.pre_closes[idx])
     if factor_name == "momentum":
-        return momentum(s.closes, MOMENTUM_N, end=idx)
+        # 口径变更（2026-09-25）：改收 s.rets（日收益）——close 是混合价，跨除权日造假日收益
+        return momentum(s.rets, MOMENTUM_N, end=idx)
     if factor_name == "team_coin":
-        return team_coin(s.closes, end=idx)
+        # 口径变更（2026-09-25）：改收 s.rets——除权跳空会被误判成下跌，streak 方向翻转
+        return team_coin(s.rets, end=idx)
     if factor_name == "macd":
         if s.macd_cache is None:
             s.macd_cache = _macd_hist_norm_series(s.closes, MACD_FAST, MACD_SLOW, MACD_SIGNAL)

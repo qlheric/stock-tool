@@ -31,7 +31,7 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.indicators.momentum import add_rsi
 from app.models.kline import KlineDaily
-from app.services.forward_return import forward_return_pct
+from app.services.forward_return import forward_return_pct, max_cum_gain_pct
 
 logger = get_logger("rebound", "calc")
 
@@ -169,6 +169,7 @@ def _load_kline(ts_code: str, days: int = 180) -> pd.DataFrame:
                 "high": r.high,
                 "low": r.low,
                 "close": r.close,
+                "pre_close": r.pre_close,  # 已调整昨收：企业行为的精确判别式（见 _adjust_factors）
                 "pct_chg": r.pct_chg,
                 "vol": r.vol,
                 "amount": r.amount,
@@ -215,7 +216,6 @@ def _candidate_pool() -> list[tuple[str, str, str]]:
         if len(vals) < 30:
             continue
         pcts = np.array([v[0] for v in vals], dtype=float)
-        closes = np.array([v[1] for v in vals], dtype=float)
         code = ts.split(".")[0]
         thr = 19.5 if code.startswith(("300", "301", "688", "689")) else 9.5
         is_limit = pcts >= thr
@@ -227,13 +227,14 @@ def _candidate_pool() -> list[tuple[str, str, str]]:
                     best = cur
             else:
                 cur = 0
-        cum_max = 0.0
-        if len(closes) > 10:
-            for i in range(len(closes) - 10):
-                if closes[i] > 0:
-                    g = (closes[i + 10] / closes[i] - 1) * 100
-                    if g > cum_max:
-                        cum_max = g
+        # 10 日累计涨幅：一律走「日收益累乘」（派单 20260925-1746 §二）。
+        # 原 `closes[i+10]/closes[i]-1` 是**跨除权日的端点比值**（本池是下游所有回弹分析的总闸）。
+        # 改口径 = **口径统一（防御性）**、非行为修复：本处判据 `cum_max >= 80` 取极值 ⇒
+        # 对除权**免疫**、实测 `0` 翻转（2026-09-25 · 派单 20260925-1820 第 0 项更正；
+        # 原「一次除权可凭空 ±50% ⇒ 误入/误踢池」是未实测推理，已被推翻）。
+        # 本处 pct_chg 已在 SQL 结果过滤时排除了 None（见上 `per` 构造）⇒ 无退化分支需求。
+        # 丢首元素：`pcts[0]` 相对的是序列首日**之前**一日，不属任何 10 日窗口
+        cum_max = max_cum_gain_pct((pcts / 100.0)[1:], 10) if len(pcts) > 10 else 0.0
         if best >= 6 or cum_max >= 80.0:
             sym, nm = name_map[ts]
             pool.append((ts, sym, nm))
@@ -255,16 +256,22 @@ def _find_consec_limits(df: pd.DataFrame, threshold: float) -> int:
 
 
 def _cum10_max(df: pd.DataFrame) -> float:
-    """近 LOOKBACK 日内任意 10 个交易日累计涨幅最大值（%）。"""
+    """近 LOOKBACK 日内任意 10 个交易日累计涨幅最大值（%）。
+
+    口径（派单 20260925-1746 §二）：一律经 `forward_return.max_cum_gain_pct` →
+    `cum_return_pct` 累乘，禁用 `close[i+10]/close[i]-1` 端点比值（口径统一、防御性 ——
+    本函数取**极值**、对除权免疫，实测 `0` 翻转；详见 `forward_return.max_cum_gain_pct` docstring）。
+    `pct_chg` 缺失（NaN/None）的日子使**该窗口作废**（不把 NULL 当 0%）；
+    本函数一律走 `pct_chg` 累乘、不经 `day_ratio`（派单 20260925-1820 §A 起
+    `_load_kline` 的 df 已带 `pre_close` 列，本函数口径不变、也不受其影响）。
+    """
     window = df.tail(LOOKBACK)
-    closes = window["close"].to_numpy()
-    if len(closes) < 11:
+    if len(window) < 11:
         return 0.0
-    best = 0.0
-    for i in range(len(closes) - 10):
-        gain = (closes[i + 10] / closes[i] - 1) * 100
-        best = max(best, gain)
-    return best
+    ratios = [None if p is None or p != p else float(p) / 100.0 for p in window["pct_chg"].tolist()]
+    # 丢首元素：`pct_chg[0]` 是窗口首日相对**窗口外**前一日的收益，不属于任何窗口
+    # （否则窗口集合整体左移一格、凭空多一个窗口 —— `max_cum_gain_pct` 契约）
+    return max_cum_gain_pct(ratios[1:], 10)
 
 
 def _amount_boost(df: pd.DataFrame, threshold: float) -> tuple[bool, float]:
@@ -293,20 +300,90 @@ def _last3_limit_low(df: pd.DataFrame, threshold: float) -> float | None:
     return min(lows) if lows else None
 
 
+def _adjust_factors(window: pd.DataFrame) -> np.ndarray:
+    """逐日复权因子 `g[i]`：把该日**原始价**换算到「以窗口末日前复权」的同一基准。
+
+    定义（派单 `20260925-1820` §A 授权口径）：`A_i = A_last · Π_{k>i} 1/(1+r_k)`、
+    `A_last = close_last`（前复权锚定最新价）⇒ `g_i = A_i / close_i`，故 `g_last == 1`。
+    本函数用**代数等价**的写法算 `g`，把它化成一串「基准换算比」的连乘：
+
+        `g_i = Π_{k>i} pre_close_k / close_{k-1}`      （`pre_close_k/close_{k-1} = (close_k/close_{k-1})/(1+r_k)`）
+
+    **为什么不直接乘 `1+pct_chg/100`（实测，不是偏好）**：`pct_chg` 在库里存到 `4` 位小数
+    （即 `close/pre_close-1` 的舍入），其隐含比值与存储端点比值相差 `≤5e-7/日`；60 日链累乘
+    后达 `1e-6 ~ 4e-5`（实测无除权票 `Δpeak/peak ≈ 3e-7 ~ 3e-6`、`Δ回撤 ≈ 3e-5pp`）
+    ⇒ 无除权窗口的「改前 == 改后」**做不到逐位一致**，过不了本单验收判据 2（`≤1e-9`）。
+    改用 `pre_close_k/close_{k-1}`：无企业行为时这两个存储价格**相等**、比值恰为 `1.0`
+    ⇒ 连乘仍是 `1.0`、乘 `1.0` 不改任何一位 ⇒ 阴性对照**逐位一致**。有企业行为时两条路
+    代数等价（实测最大相对差 `4.5e-6`，即 `pre_close` 两位小数的精度）。
+    同时 `pre_close_k != close_{k-1}` 就是**企业行为的精确判别式**（不靠阈值猜）。
+
+    **为什么不是 `high_i * f_i`（`f = A_i/A_last`，派单原文逐字读法）**：`f` 是「最新价的
+    折现因子」，把**当日**价格换算到最新基准要乘的是 `g_i = f_i · close_last/close_i`，
+    两者差一个 `close_i/close_last`，只有 `close_i == close_last` 时才相等。逐字读法会把
+    企业行为前的日内高点**再放大一次**（`002961.SZ` @2026-09-24：`high=21.62`，乘 `f` 得
+    `22.79`，真前复权高点 `= high·g = 14.40`）⇒ 回撤从 `-37.3%` 走到 `-40.5%`（甚至跨过
+    `-40` 门槛、换掉评分档），**没修在点上**。（三口径并排实测见本单回执 §A.3。）
+
+    **为什么 `high/low` 能这样修**：`high/close` 是**同一条 K 线内**的比值，与整行是否复权
+    无关（存储的 OHLC 同源同基准）⇒ `high_adj = (high/close)·A = high·g` 精确成立，不是近似。
+
+    `df` 无 `pre_close` 列（测试夹具等）时退化用 `(close_k/close_{k-1})/(1+pct_chg_k/100)`——
+    同一式子的另一写法，**不是第二份复权实现**（`_self_check` 断言两路在真样本上同值）。
+
+    数据缺失：`pre_close`/`close_{k-1}` 缺失或非正、两条路都取不到比值 ⇒ **该日之前**的日子
+    无法反推 `g` ⇒ 一律退回 `g = 1`（原始价 = 改动前行为）。**不把 `None` 当 0%**：不假设
+    「当日无复权」继续累乘 —— 那是把缺失当已知、会凭空虚造一个因子。
+    """
+    closes = window["close"].to_numpy(dtype=float)
+    n = len(closes)
+    g = np.ones(n)
+    if n == 0:
+        return g
+    has_pre = "pre_close" in window.columns
+    pres = window["pre_close"].to_numpy(dtype=float) if has_pre else None
+    pcts = window["pct_chg"].tolist()
+    prod = 1.0
+    for i in range(n - 1, 0, -1):
+        prev = closes[i - 1]
+        loc = None  # `pre_close_i / close_{i-1}`：第 i 日相对第 i-1 日的基准换算比
+        if pres is not None and prev > 0 and pres[i] == pres[i] and pres[i] > 0:
+            loc = pres[i] / prev
+        else:
+            p = pcts[i]
+            if p is not None and p == p and -100.0 < float(p) < 10000.0 and prev > 0 and closes[i] > 0:
+                loc = (closes[i] / prev) / (1.0 + float(p) / 100.0)
+        if loc is None:
+            break  # 链断 ⇒ 更早的日子整段保持 g=1（不臆造因子）
+        prod *= loc
+        g[i - 1] = prod
+    return g
+
+
 def _drawdown_info(df: pd.DataFrame) -> tuple[float, float, int, float]:
-    """回撤信息：(当前回撤%, 最大回撤%, 急跌段天数, 主升最高价)。"""
+    """回撤信息：(当前回撤%, 最大回撤%, 急跌段天数, 主升最高价)。
+
+    价格基准：`kline_daily` 存的是**裸价（未复权）**，跨除权日直接比大小会把送股/转增的
+    **机械跳空**当成真跌（`002961.SZ` 2026-09-23：前日收 `21.15`，当日 `pre_close` `14.09`
+    ——机械 -33.4%，而 `pct_chg` 只有 `-2.56%`）。故 `high/low/close` 一律先乘
+    `_adjust_factors` 折到「以窗口末日前复权」的同一基准再比；该基准下**最新价与买入日
+    最低价逐位不变**（`g_last == 1`），只是把除权前的价位换到同一把尺子上。
+
+    取 `max/argmax` 一律走 pandas（`skipna`，与改动前一致），不用 `np.max/argmax`：
+    后者遇 `NaN` 会返回 `NaN`/`NaN` 位置，是行为回退。
+    """
     window = df.tail(LOOKBACK).reset_index(drop=True)
     if window.empty:
         return 0.0, 0.0, 0, 0.0
-    closes = window["close"].to_numpy()
-    peak = float(window["high"].max())
-    peak_idx = int(window["high"].idxmax())
+    g = _adjust_factors(window)
+    highs = pd.Series(window["high"].to_numpy(dtype=float) * g)
+    lows = pd.Series(window["low"].to_numpy(dtype=float) * g)
+    closes = window["close"].to_numpy(dtype=float) * g
+    peak = float(highs.max())
+    peak_idx = int(highs.idxmax())
     cur_dd = (closes[-1] / peak - 1) * 100 if peak else 0.0
-    after = window.loc[peak_idx:]
-    if after.empty:
-        return cur_dd, 0.0, 0, peak
-    min_low = float(after["low"].min())
-    min_idx = int(after["low"].idxmin()) + peak_idx
+    min_low = float(lows[peak_idx:].min())
+    min_idx = int(lows[peak_idx:].idxmin()) + peak_idx
     max_dd = (min_low / peak - 1) * 100 if peak else 0.0
     days = max(0, min_idx - peak_idx)
     return cur_dd, max_dd, days, peak
@@ -501,7 +578,10 @@ def _advance_status(df: pd.DataFrame, ts_code: str, name: str) -> dict:
     if status == ST_CRASH and ready_ok:
         status = ST_READY
 
-    min_low = float(df.tail(LOOKBACK)["low"].min())
+    # 最低价必须与 `_drawdown_info` 的 peak **同基准**（否则 `_target_stop` 的 `peak-min_low`
+    # 是裸价减复权价 ⇒ 目标价/止损价的绝对价位错）。`g_last == 1` ⇒ 买入日最低价不变。
+    _w = df.tail(LOOKBACK).reset_index(drop=True)
+    min_low = float(pd.Series(_w["low"].to_numpy(dtype=float) * _adjust_factors(_w)).min())
     buy_low = float(df.iloc[-1]["low"])
     target, stop = _target_stop(peak, min_low, buy_low) if peak else (0.0, 0.0)
 
@@ -1080,3 +1160,74 @@ def compute_stats(days: int = 120) -> dict:
             }
         )
     return {"samples": len(rows), "overall": overall, "by_band": by_band}
+
+
+def _self_check() -> None:
+    """最小自检（无框架）：复权因子链路 —— 无除权**逐位**恒等 / 可反推 / 单调 / 缺失处置。
+
+    真实样本 `002961.SZ`（2026-09-23 除权，`pre_close/前收 = 14.09/21.15 = 0.666194`）末三行：
+    `close` `21.46 / 21.15 / 13.73`、`pre_close` `21.46 / 21.46 / 14.09`、
+    `pct_chg` `+1.1787% / -1.4445% / -2.555%`。端点比值 `13.73/21.15 = 0.6492` 是**假暴跌**。
+    """
+
+    def _w(closes, pcts, pres=None):
+        """按 `_drawdown_info` 的入参形状造最小窗口；`pres=None` ⇒ 造无 `pre_close` 列的退化 df。"""
+        data = {
+            "close": closes,
+            "high": [c * 1.01 for c in closes],
+            "low": [c * 0.99 for c in closes],
+            "pct_chg": pcts,
+        }
+        if pres is not None:
+            data["pre_close"] = pres
+        return pd.DataFrame(data)
+
+    # 1) 无企业行为（pre_close == 前一日 close）⇒ g **逐位**为 1.0（不是「约等于」）：
+    #    这才使阴性对照「改前 == 改后」逐位成立（乘 1.0 不改任何一位）。
+    g0 = _adjust_factors(_w([10.0, 11.0, 12.1], [None, 10.0, 10.0], [None, 10.0, 11.0]))
+    assert np.array_equal(g0, np.ones(3)), g0
+    # 退化路径（df 无 pre_close，只能走 pct_chg）在同一窗口上只是「约等于」1（浮点累乘 ≤1e-12）
+    g0f = _adjust_factors(_w([10.0, 11.0, 12.1], [None, 10.0, 10.0]))
+    assert np.allclose(g0f, 1.0, rtol=0, atol=1e-12), g0f
+
+    # 2) 真实除权：g 把企业行为前的价位折到最新基准（<1，即往下折）
+    w = _w([21.46, 21.15, 13.73], [1.1787, -1.4445, -2.555], [21.46, 21.46, 14.09])
+    g = _adjust_factors(w)
+    assert g[-1] == 1.0  # 末日锚：最新价逐位不变
+    assert abs(g[1] - 14.09 / 21.15) < 1e-12  # = pre_close(09-23) / close(09-22)
+    assert abs(g[0] - 14.09 / 21.15) < 1e-12  # 09-21 与 09-22 同基准（中间无企业行为）
+    # 可反推：复权序列必须逐日重现**价格口径**收益 `close_k/pre_close_k`（1e-12 内），
+    # 因而与存储 `pct_chg` 一致到它的 4 位小数精度（1e-5 内）
+    a = np.array([21.46, 21.15, 13.73]) * g
+    assert abs(a[1] / a[0] - 21.15 / 21.46) < 1e-12
+    assert abs(a[2] / a[1] - 13.73 / 14.09) < 1e-12
+    assert abs(a[1] / a[0] - 1 - (-0.014445)) < 1e-5  # 09-22 真跌 -1.4445%（不是端点 -1.7%）
+    assert abs(a[2] / a[1] - 1 - (-0.02555)) < 1e-5  # 09-23 真跌 -2.555%（不是端点 -35.1%）
+    # 单调性：向下除权（送股/拆股）把**更早**的价位折得更低 ⇒ g 随 i 单调不减、末日收在 1。
+    # 注意这不是通则：合股/反向拆股方向相反，故只对样本断言、不当全局不变量。
+    assert g[0] <= g[1] + 1e-12 and g[1] <= g[2]
+    # 两路等价：退化路径（无 pre_close，用 pct_chg）与主路径同值到 1e-5（= pct_chg 的 4 位小数）
+    gf = _adjust_factors(_w([21.46, 21.15, 13.73], [1.1787, -1.4445, -2.555]))
+    assert max(abs(gf[i] - g[i]) for i in range(3)) < 1e-5
+
+    # 3) 缺失处置：一律退回 g=1（原始价），**不把 None 当 0%**
+    #    两路都取不到 ⇒ 该日**之前**整段 g=1
+    g3 = _adjust_factors(_w([10.0, 11.0, 5.5], [None, None, None]))
+    assert np.array_equal(g3, np.ones(3)), g3
+    #    中间日两路都缺 ⇒ 只作废它之前的日子（若把 None 当 0% 累乘，g[0] 会是 0.6566 而非 1.0）
+    g3b = _adjust_factors(_w([21.46, 21.15, 13.73], [1.1787, None, -2.555], [21.46, None, 14.09]))
+    assert g3b[0] == 1.0 and abs(g3b[1] - g[1]) < 1e-12, g3b
+    #    pre_close 缺失但 pct_chg 在 ⇒ 走退化路径，不得整段作废
+    g3c = _adjust_factors(_w([21.46, 21.15, 13.73], [1.1787, -1.4445, -2.555], [21.46, None, 14.09]))
+    assert abs(g3c[0] - g[0]) < 1e-5 and abs(g3c[1] - g[1]) < 1e-5, g3c
+    #    缺失在**窗口首日**：该日的比值只服务于窗口外的前一日 ⇒ 窗口内一天都不受影响
+    g4 = _adjust_factors(_w([21.46, 21.15, 13.73], [None, -1.4445, -2.555], [None, 21.46, 14.09]))
+    assert abs(g4[0] - g[0]) < 1e-12 and abs(g4[1] - g[1]) < 1e-12, g4
+    # 脏值（≤-100% 会除零）同样按链断处置：不抛异常，且只作废它**之前**的日子
+    g5 = _adjust_factors(_w([10.0, 11.0, 12.0], [None, -150.0, 10.0]))
+    assert np.isfinite(g5).all() and g5[0] == 1.0 and g5[2] == 1.0, g5
+
+
+if __name__ == "__main__":  # ponytail: 自检即测试，python -m app.services.rebound_service 可直接跑
+    _self_check()
+    print("rebound_service self-check OK")

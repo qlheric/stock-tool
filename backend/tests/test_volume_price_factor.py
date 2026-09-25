@@ -45,13 +45,15 @@ def test_upper_lower_shadow_guards_bad_input():
 # ---------------- 动量因子 ----------------
 
 def test_momentum_skip_one_day():
-    closes = [10, 10.5, 11, 11.5, 12]  # n=2, skip=1：end=4 → 11.5/10.5 - 1
-    assert momentum(closes, n=2, skip=1) == pytest.approx(11.5 / 10.5 - 1)
+    # 日收益序列（对应无除权收盘价 10→10.5→11→11.5→12）；n=2, skip=1：
+    # end=4 → 窗口 [i_base+1, i_end] = [2, 3] → (11/10.5)·(11.5/11) - 1 = 11.5/10.5 - 1
+    rets = [0.0, 0.05, 11 / 10.5 - 1, 11.5 / 11 - 1, 12 / 11.5 - 1]
+    assert momentum(rets, n=2, skip=1) == pytest.approx(11.5 / 10.5 - 1)
 
 
 def test_momentum_insufficient_and_zero_base():
-    assert momentum([10, 11], n=5) is None             # 长度不足 n+skip+1
-    assert momentum([10, 0, 11, 11.5, 12], n=2) is None  # 基价 closes[end-skip-n]=0 → None
+    assert momentum([0.01, 0.01], n=5) is None                 # 长度不足 n+skip+1
+    assert momentum([0.0, 0.0, -1.0, 0.0, 0.0], n=2) is None   # 窗口内净值归零（-100%）→ None
 
 
 # ---------------- 振幅因子 ----------------
@@ -65,20 +67,60 @@ def test_amplitude_basic():
 # ---------------- 球队硬币因子 ----------------
 
 def test_team_coin_up_streak():
-    assert team_coin([10, 10.5, 11, 11.5]) == 3   # 连续 3 涨
+    # 日收益对应无除权收盘价 10→10.5→11→11.5（连续 3 日上涨）
+    rets = [0.0, 10.5 / 10 - 1, 11 / 10.5 - 1, 11.5 / 11 - 1]
+    assert team_coin(rets) == 3   # 连续 3 涨
 
 
 def test_team_coin_down_streak():
-    assert team_coin([12, 11.5, 11, 10.5]) == -3  # 连续 3 跌
+    # 日收益对应无除权收盘价 12→11.5→11→10.5
+    rets = [0.0, 11.5 / 12 - 1, 11 / 11.5 - 1, 10.5 / 11 - 1]
+    assert team_coin(rets) == -3  # 连续 3 跌
 
 
 def test_team_coin_mixed_resets_to_one():
-    assert team_coin([10, 10.5, 10.2, 10.8]) == 1  # 涨/跌/涨 → 末段仅 1 涨
+    # 日收益对应无除权收盘价 10→10.5→10.2→10.8
+    rets = [0.0, 10.5 / 10 - 1, 10.2 / 10.5 - 1, 10.8 / 10.2 - 1]
+    assert team_coin(rets) == 1   # 涨/跌/涨 → 末段仅 1 涨
 
 
 def test_team_coin_flat_and_short():
-    assert team_coin([10, 10]) == 0   # 平盘断档
-    assert team_coin([10]) is None    # 不足 2 根
+    assert team_coin([0.0, 0.0]) == 0   # 平盘断档
+    assert team_coin([0.0]) is None     # 不足 2 个收益（与旧口径"不足 2 根"逐位等价）
+
+
+# ---------------- 除权免疫（2026-09-25 口径变更：closes → rets，新增守门测试） ----------------
+
+def test_momentum_and_team_coin_immune_to_ex_dividend():
+    """除权免疫回归 —— 本次口径变更的核心守门人（**实测数据，非构造**）。
+
+    样本 `300803.SZ@2026-09-22`（除权日）：
+      · 除权自证：09-21 `close=82.45`，09-22 `pre_close=56.86` ≠ 82.45；
+      · 真实 `pct_chg=+1.7587%`（**涨**），而 close 比值 `57.86/82.45-1 = -29.82%`（假暴跌）。
+    旧口径（收 closes）把该日读成「跌」→ 连涨链被切断、方向整段翻错；
+    新口径（收 rets）按真实日收益判向 → 方向正确。
+    """
+    prev_close, ex_close, ex_pre_close = 82.45, 57.86, 56.86
+    assert ex_pre_close != prev_close                    # 除权自证：pre_close 已被调整
+    fake_r = ex_close / prev_close - 1.0                 # close 口径造出的假日收益
+    assert fake_r == pytest.approx(-0.2982, abs=1e-3)    # ≈ -29.82%，读作「跌」
+    r_ex = 1.7587 / 100.0                                # 真实日收益 = pct_chg/100
+
+    # 动量：窗口仅覆盖除权日 → 新口径取真实收益（+1.7587%），绝非假暴跌
+    assert momentum([0.0, r_ex], n=1, skip=0) == pytest.approx(r_ex)
+    # 球队硬币：前两日 +2% 连涨，除权日真实仍为「涨」→ streak 续到 2
+    assert team_coin([0.02, 0.02, r_ex]) == 2
+    # 反证：若退回 close 比值当收益（旧口径），除权日被判「跌」→ streak 断成 -1
+    assert team_coin([0.02, 0.02, fake_r]) == -1
+
+
+def test_momentum_missing_return_is_not_zero():
+    """缺失守卫（新增）：窗口内任一日收益为 None → 返回 None，**不得把 None 当 0%**。
+
+    None 当 0% 会凭空低估动量（少算一天涨跌幅），属静默错值，比返回 None 危险。
+    """
+    assert momentum([0.0, 0.0, None, 0.0, 0.0], n=2) is None
+    assert team_coin([0.0, 0.0, None]) == 0   # 缺失视为断档（与平盘同处置，非"0 涨幅"）
 
 
 # ---------------- compute_factor_ic 回归（内存库，验证接线） ----------------
