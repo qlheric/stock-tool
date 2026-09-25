@@ -545,6 +545,59 @@ export interface EnvMatrixRow {
 }
 
 /** line-progress-v2 完整响应 */
+/** 终极策略四层数据（混合动态策略 · 2026-09-22） */
+export interface UltimateStrategy {
+  decision: {
+    date: string
+    env: string | null
+    action: string
+    position_level: string
+    scale: number | null
+    allow: boolean | null
+    data_as_of?: string
+    reason?: string
+  }
+  portfolio: {
+    date: string
+    total_picks: number
+    strategy_count: number
+    strategies: { strategy_type: string; count: number; avg_score: number | null }[]
+  }
+  execution: {
+    date: string
+    candidate_count: number
+    top_n: number
+    count: number
+    picks: {
+      ts_code: string
+      symbol: string
+      name: string
+      strategy_type: string
+      score: number | null
+      entry_price: number | null
+      stop_price: number | null
+      risk_pct: number | null
+      limit_ok: boolean | null
+    }[]
+  }
+  validation: UltimateValidation | null
+}
+
+export interface UltimateValidation {
+  as_of: string
+  note: string
+  configs: {
+    name: string
+    total: number | null
+    annual: number | null
+    mdd: number
+    sharpe: number | null
+    n_rebal: number
+    n_gate: number
+    curve: number[]
+  }[]
+}
+
 export interface LineProgressV2Resp {
   lines: LineProgressV2[]
   env: EnvOverview | null
@@ -1205,6 +1258,10 @@ export const api = {
   lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
   // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）
   lineProgressV2: () => get<LineProgressV2Resp>('/api/v1/evolution/line-progress-v2'),
+  // 终极策略四层数据（混合动态策略：①决策 ②组合 ③执行 ④验证）
+  ultimateStrategy: (date = '') =>
+    get<UltimateStrategy>(`/api/v1/evolution/ultimate-strategy${date ? `?date=${date}` : ''}`),
+  ultimateValidation: () => get<UltimateValidation>('/api/v1/evolution/ultimate-validation'),
   watchlist: () => get<WatchItem[]>('/api/v1/watchlist'),
   addWatch: (ts_code: string, group_name = '默认') => post<{ id: number }>('/api/v1/watchlist', { ts_code, group_name }),
   removeWatch: (id: number) => del(`/api/v1/watchlist/${id}`),

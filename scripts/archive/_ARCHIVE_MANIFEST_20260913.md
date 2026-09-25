@@ -1,0 +1,66 @@
+# 死件归档 manifest · 2026-09-13 · DSH 减法专项
+
+> 规则 12：只归档不删除。回滚脚本见同目录 `_ROLLBACK_20260913.ps1`。
+
+| 原路径 | 归档路径 | 判定 |
+|---|---|---|
+| `G:\workagent1\stock-tool\scripts\tmp_check_wb_config.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_check_wb_config.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_audit.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_audit.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_idb.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_idb.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_prompt_scan.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_prompt_scan.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_runs.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_runs.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_sdklog.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_sdklog.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_sessions.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_sessions.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_skill_dump.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_skill_dump.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_doubao_traj.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_doubao_traj.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_find_nul.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_find_nul.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_fix_bom.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_fix_bom.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_fix_nul_all.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_fix_nul_all.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_fix_nul_wb_config.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_fix_nul_wb_config.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_fix_vault_nul.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_fix_vault_nul.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_jobs.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_jobs.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_scan_nul.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_scan_nul.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_scan_vault_nul.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_scan_vault_nul.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_utf8_check.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_utf8_check.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_a_run.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_a_run.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_c5.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_c5.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_dump_prompts.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_dump_prompts.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_inspect.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_inspect.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_last_run.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_last_run.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_next.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_next.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_patch_v16.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_patch_v16.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_prompt.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_prompt.py` | tmp_* |
+| `G:\workagent1\stock-tool\scripts\tmp_wb_sessions.py` | `G:\workagent1\stock-tool\scripts\archive\tmp_wb_sessions.py` | tmp_* |
+| `G:\workagent1\stock-tool\backend\scripts\b19_precheck_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\b19_precheck_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\check_mnemon_db_20260829.py` | `G:\workagent1\stock-tool\scripts\archive\check_mnemon_db_20260829.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\check_network_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\check_network_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\cleanup_independent_tactics_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\cleanup_independent_tactics_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_board_sample_dist_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_board_sample_dist_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_concept_dup_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_concept_dup_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_datasource_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_datasource_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_kline_progress_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_kline_progress_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_kline_source_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_kline_source_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_logwrite_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_logwrite_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\diag_missing_kline_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\diag_missing_kline_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\full_audit_db_20260829.py` | `G:\workagent1\stock-tool\scripts\archive\full_audit_db_20260829.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\gen_report_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\gen_report_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\label_independent_functions_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\label_independent_functions_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\make_test_db_20260829.py` | `G:\workagent1\stock-tool\scripts\archive\make_test_db_20260829.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\migrate_emotion_prev_limit_down_20260910.py` | `G:\workagent1\stock-tool\scripts\archive\migrate_emotion_prev_limit_down_20260910.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\migrate_evolution_r_20260830.py` | `G:\workagent1\stock-tool\scripts\archive\migrate_evolution_r_20260830.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\migrate_param_board_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\migrate_param_board_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\migrate_skill_weight_board_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\migrate_skill_weight_board_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\migrate_tail_pick_factors_20260829.py` | `G:\workagent1\stock-tool\scripts\archive\migrate_tail_pick_factors_20260829.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\notify_deepening_done_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\notify_deepening_done_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\notify_final_status_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\notify_final_status_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\plugin_smoke_test_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\plugin_smoke_test_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\probe_quote_formats_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\probe_quote_formats_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\probe_sina_fields_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\probe_sina_fields_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\test_migrate_skill_weight_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\test_migrate_skill_weight_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_datasource_fallback_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_datasource_fallback_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_evol_skill_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_evol_skill_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_independent_functions_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_independent_functions_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_indicator_swap_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_indicator_swap_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_overview_fix_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_overview_fix_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_two_tier_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_two_tier_20260828.py` | 带日戳一次性脚本 |
+| `G:\workagent1\stock-tool\backend\scripts\verify_ultimate_qualifiers_20260828.py` | `G:\workagent1\stock-tool\scripts\archive\verify_ultimate_qualifiers_20260828.py` | 带日戳一次性脚本 |

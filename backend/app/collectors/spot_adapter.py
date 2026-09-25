@@ -115,14 +115,20 @@ def fetch_spot(require_fund: bool = False) -> list[dict]:
     require_fund=True 时，若腾讯失败（资金字段不可用）则返回空列表，
     因为早盘宝/盘尾宝/微龙战法的核心逻辑依赖资金字段，降级后无意义。
     require_fund=False 时，腾讯失败降级新浪基础行情。
+
+    ⚠ 返回 `[]` 是**源故障**信号，不是「今日无行情」：调用方据此判失败（2026-09-24 事故后
+    的口径，见 `_proxy_guard.py`）—— 早盘宝扫到 0 只时必须告警，不得报「今日无入选股票」。
     """
+    from app.collectors import _proxy_guard
+
     try:
         tx = _fetch_tx()
         if tx:
             logger.info("实时快照：腾讯源 %d 只", len(tx))
             return tx
+        logger.error("腾讯快照返回空（无数据行）")
     except Exception as exc:  # noqa: BLE001
-        logger.warning("腾讯快照失败，尝试新浪兜底: %s", exc)
+        logger.error("腾讯快照失败，尝试新浪兜底: %s", exc)
 
     try:
         sina = _fetch_sina()
@@ -132,7 +138,15 @@ def fetch_spot(require_fund: bool = False) -> list[dict]:
                 return []
             logger.info("实时快照：新浪兜底 %d 只（资金字段缺失）", len(sina))
             return sina
+        logger.error("新浪快照返回空（无数据行）")
     except Exception as exc:  # noqa: BLE001
         logger.error("新浪快照也失败: %s", exc)
 
+    # 两源全灭 ⇒ 0 条。这是**源故障**，不是「今日无行情」。
+    # 2026-09-24 事故：系统代理指向无监听端口，两源被 ProxyError 全灭，
+    # 这里静默返回 0 条 ⇒ 上层把「一只都没扫到」读成「今日无入选股票」，全天零告警。
+    logger.error(
+        "实时快照：腾讯/新浪两源全部失败 ⇒ 返回 0 条（源故障，非「无行情」）；代理状态=%s",
+        _proxy_guard.describe(),
+    )
     return []

@@ -58,10 +58,11 @@
 | 15:40 | minute_archive | 分钟线**清理**（归档调用已于 2026-09-14 停用，`_cleanup_minute` 保留） | mon-fri |
 | 15:50 | risk_snapshot | 风控权益快照+回撤预警 | mon-fri |
 | 16:20 | market_struct | 市场结构采集 | mon-fri |
-| 16:35 | trap_data | 排雷数据采集 | mon-fri |
+| 16:35 | trap_data | 排雷数据采集（涨停四池**显式传当日**·交易日历口径，**2026-09-22 修**） | mon-fri |
 | 19:30 | enhance_refresh | 增强数据时效刷新 | 每日 |
 | 20:00 | daily_data_ready | 今日数据就绪兜底 | 每日 |
 | 20:05 | indicator_refresh | 全市场指标预计算 | 每日 |
+| **20:10** | zt_pool_backfill | **涨停池当日兜底补采**（幂等；16:35 未定稿/抖动时兜住当日，防梯队/炸板率/晋级率缺一天） | mon-fri |
 | 20:15 | emotion_daily / morning_stat | 情绪落库 / 早盘宝统计 | mon-fri |
 | 20:35 | strategy_evolution | **进化闭环**（记录→回填→技能→中枢→参数） | mon-fri |
 | 20:45 | daily_review | 复盘推送 | mon-fri |

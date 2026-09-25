@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "stock-tool 一天运行时间轴：系统自己在干什么",
+    "locale": "zh-CN",
+    "output": "stock-tool-daily-timeline.html",
+    "quality_profile": "showcase",
+    "viewBox": [1072, 500]
+  },
+  "stages": [
+    { "label": "① 盘前 08:00–09:25" },
+    { "label": "② 开盘 09:26–13:00" },
+    { "label": "③ 尾盘到收盘 13:00–15:50" },
+    { "label": "④ 复盘进化 19:30–21:10" },
+    { "label": "⑤ 收尾与夜间 21:10–次日 08:00" }
+  ],
+  "nodes": [
+    { "id": "pretrade", "type": "backend", "label": "08:30 备数据", "sublabel": "pretrade", "stage": 0, "row": 0, "tag": "盘前" },
+    { "id": "evo_check", "type": "backend", "label": "09:20 核对规则", "sublabel": "evo_check", "stage": 0, "row": 1, "tag": "盘前" },
+    { "id": "morning", "type": "backend", "label": "09:26 早盘选股", "sublabel": "morning_screen", "stage": 1, "row": 1, "tag": "选股时点 1" },
+    { "id": "intraday", "type": "backend", "label": "每 2 分 盯盘", "sublabel": "intraday", "stage": 1, "row": 2, "tag": "盯止损" },
+    { "id": "tail", "type": "backend", "label": "14:30 尾盘选股", "sublabel": "tail_screen", "stage": 2, "row": 2, "tag": "选股时点 2" },
+    { "id": "posttrade", "type": "backend", "label": "15:35 结算归档", "sublabel": "posttrade", "stage": 2, "row": 1, "tag": "盘后" },
+    { "id": "indicator", "type": "backend", "label": "20:05 因子刷新", "sublabel": "indicator", "stage": 3, "row": 1, "tag": "复盘" },
+    { "id": "evolve", "type": "backend", "label": "20:35 进化闭环", "sublabel": "strategy_evo", "stage": 3, "row": 2, "tag": "全图核心" },
+    { "id": "review", "type": "backend", "label": "20:45 每日复盘", "sublabel": "daily_review", "stage": 4, "row": 2, "tag": "复盘" },
+    { "id": "dcheck", "type": "backend", "label": "21:00 当日自检", "sublabel": "daily_check", "stage": 4, "row": 1, "tag": "自检" },
+    { "id": "backup", "type": "database", "label": "03:30 备份", "sublabel": "backup", "stage": 4, "row": 0, "tag": "无人值守" }
+  ],
+  "flows": [
+    { "from": "pretrade", "to": "evo_check", "label": "盘前", "classification": "09:15", "variant": "default", "route": "straight", "labelDx": 92 },
+    { "from": "evo_check", "to": "morning", "label": "开盘", "classification": "09:26", "variant": "emphasis", "route": "straight" },
+    { "from": "morning", "to": "intraday", "label": "开盘后", "classification": "每 2 分", "variant": "emphasis", "route": "straight", "labelDx": 92 },
+    { "from": "intraday", "to": "tail", "label": "盘中", "classification": "13:00", "variant": "default", "route": "straight" },
+    { "from": "tail", "to": "posttrade", "label": "收盘", "classification": "15:00", "variant": "default", "route": "straight", "labelDx": 92 },
+    { "from": "posttrade", "to": "indicator", "label": "盘后", "classification": "19:30", "variant": "default", "route": "straight" },
+    { "from": "indicator", "to": "evolve", "label": "核心", "classification": "20:35", "variant": "emphasis", "route": "straight", "labelDx": 92 },
+    { "from": "evolve", "to": "review", "label": "复盘", "classification": "20:45", "variant": "emphasis", "route": "straight" },
+    { "from": "review", "to": "dcheck", "label": "自检", "classification": "21:00", "variant": "default", "route": "straight", "labelDx": 92 },
+    { "from": "dcheck", "to": "backup", "label": "深夜", "classification": "03:30", "variant": "default", "route": "straight", "labelDx": 92 },
+    { "from": "backup", "to": "pretrade", "label": "次日循环", "classification": "08:30", "variant": "dashed", "route": "straight", "fromSide": "left", "toSide": "right" }
+  ],
+  "cards": [
+    { "dot": "amber", "title": "一天里系统自己干的四件事", "items": ["08:30 备数据 → 09:26 定当日候选 → 14:30 尾盘再选一次", "盘中每 2 分钟盯止损（人不盯，系统盯）⇒ 秒级预警", "15:35 结算归档 → 20:35 进化闭环把真实胜率学回去", "03:30 备份 + 缓存清理（整夜无人值守）"] },
+    { "dot": "emerald", "title": "全部 29 个定时任务挂在哪（按时段）", "items": ["盘前：pretrade 08:30 · due_reminder 09:15 · evolution_check 09:20", "盘中：morning_screen 09:26 · intraday 每3分 · realtime_alert 每2分 · tail_screen 14:30", "盘后：posttrade 15:35 · minute_archive 15:40 · screener_precompute 15:45 · risk_snapshot 15:50 · market_struct 16:20 · trap_data 16:35", "复盘：enhance_refresh 19:30 · daily_data_ready 20:00 · indicator_refresh 20:05 · zt_pool_backfill 20:10 · emotion_daily 20:15 · strategy_evolution 20:35 · daily_review 20:45 · daily_check 21:00 · stock_list_refresh 21:05", "夜间/常驻：cleanup_caches 03:00 · backup 03:30 · heartbeat 每5分 · news_flash 每30分 · concept_backfill 15–22 每30分"] }
+  ]
+}

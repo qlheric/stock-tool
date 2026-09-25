@@ -6,6 +6,7 @@
 - fix_kline_gaps:        按交易日历补缺日K线
 """
 import datetime as dt
+import json
 import os
 import time
 from pathlib import Path
@@ -121,6 +122,166 @@ def kline_completeness(today: str) -> dict:
         db.close()
 
 
+# ── 当日缺口优先 + 中断可续（P1 单 `20260924-2255-dsh-claude-kline-backfill-order-fix`）──
+# 病根：`update_daily_kline` 按 `stock_basic` 顺序**从头全表扫**，而缺口全落在代码序末尾
+# （688/920 结构性缺席）。一轮跑不完 ⇒ 下次仍从 `000001` 重来 ⇒ **尾部缺口永远补不上**
+# （2026-09-24 断网夜实测：补拉 3 小时 `4352 → 4352` 零增长，缺口 618 只科创 + 346 只北交 = 100%）。
+# 修法（本单 §三）：①当日缺口**先**补、688/920 优先；②队列/游标/剩余**落盘**，
+# 重跑**只跑剩余缺口**（不从头再来）；③缺口补完再跑全表增量（历史修复）。
+# 注意：本模块只改「补什么、按什么顺序补」，**锁语义不变**（互斥仍归 `fetch_daily_kline_safe`）。
+
+# 同一交易日内单只最多尝试次数：北交所（`.BJ`）日 K 属已知永久缺口（新浪/腾讯/东财三源均不支持），
+# 不设上限会让每轮心跳都白扫 346 只（每轮约 10 分钟）⇒ 记满即跳过；**跨日自动重置**（状态按 date 归零）。
+_GAP_MAX_ATTEMPTS = 3
+
+
+def _backfill_state_path() -> Path:
+    """补拉进度台账路径（data 目录；目录不存在时创建）。"""
+    from app.core.config import DATA_DIR
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return DATA_DIR / "kline_backfill_state.json"
+
+
+def _load_backfill_state(path: Path) -> dict:
+    """读进度台账；损坏/不存在一律返回空 dict（当作「当天还没跑过」）。"""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_backfill_state(path: Path, state: dict) -> None:
+    """原子写（tmp + os.replace）：被杀时不会留下半截 JSON。"""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as exc:  # 落盘失败不阻断补拉本身
+        logger.error("补拉进度落盘失败（不影响本轮补拉）：%s", exc)
+
+
+def _gap_rank(ts_code: str) -> tuple[int, str]:
+    """缺口优先级：科创板(688/689) → 北交所(.BJ) → 其余，同档按代码序（稳定可复现）。"""
+    prefix = ts_code.split(".")[0]
+    if prefix.startswith(("688", "689")):
+        return (0, ts_code)
+    if ts_code.endswith(".BJ"):
+        return (1, ts_code)
+    return (2, ts_code)
+
+
+def today_missing_codes(db) -> list[str]:
+    """今日无 K 线的活跃 ts_code，按 `_gap_rank` 排序（688/920 排最前）。
+
+    **以库为真相**：本函数每次现算，「已补」的票自然不再出现 ⇒ 重跑天然只跑剩余缺口。
+    """
+    today = dt.date.today().strftime("%Y-%m-%d")
+    have = {
+        r[0] for r in db.query(KlineDaily.ts_code).filter(KlineDaily.trade_date == today).all()
+    }
+    act = [r[0] for r in db.query(StockBasic.ts_code).filter(StockBasic.is_active == 1).all()]
+    return sorted((c for c in act if c not in have), key=_gap_rank)
+
+
+def backfill_today_gaps(db, adapter, start: str, expect_today: bool) -> dict:
+    """阶段一：**只补当日缺口**（688/920 优先），进度落盘、中断可续。
+
+    与全表扫描的区别：全表扫描第 5000 只才轮到 688，中途一断就前功尽弃；
+    本函数第一只就是 688，且每 20 只落一次盘 ⇒ 「跑到哪、还剩哪些」有据可查。
+    """
+    today = dt.date.today().strftime("%Y-%m-%d")
+    state_path = _backfill_state_path()
+    state = _load_backfill_state(state_path)
+    same_day = state.get("date") == today
+    attempts = dict(state.get("attempts") or {}) if same_day else {}
+    prev_cursor = int(state.get("cursor") or 0) if same_day else 0
+    prev_total = int(state.get("total") or 0) if same_day else 0
+
+    missing = today_missing_codes(db)
+    # 守门（防回归）：缺口占活跃股 >50% 是「**数据源还没出当日数据**」的形态（如 15:35 首轮），
+    # 不是「尾部结构性缺口」。此时补缺阶段等于白扫一遍全市场，还会把 20:00 兜底的耗时翻倍
+    # ⇒ 交回原有全表扫描逻辑，行为与改前逐字一致（09-17「15:30 首轮跑 74 分钟、逐只 +0 条」即此形态）。
+    active_cnt = (
+        db.query(func.count(StockBasic.ts_code)).filter(StockBasic.is_active == 1).scalar() or 0
+    )
+    if active_cnt and len(missing) > active_cnt * 0.5:
+        logger.warning(
+            "补缺阶段跳过：今日缺口 %d/%d 属「源未就绪」形态（>50%%）⇒ 交回全表扫描（本轮不判优先级）",
+            len(missing), active_cnt,
+        )
+        return {"total": len(missing), "ok": 0, "fail": 0, "today_cnt": 0, "skipped": 0,
+                "resumed_from": prev_cursor, "done": set(), "source_not_ready": True}
+
+    skipped = [c for c in missing if attempts.get(c, 0) >= _GAP_MAX_ATTEMPTS]
+    skip_set = set(skipped)
+    todo = [c for c in missing if c not in skip_set]
+
+    logger.info(
+        "补缺阶段：今日缺口 %d 只（688/920 优先）｜上次进度 %d/%d %s｜本轮待补 %d 只、超次数跳过 %d 只",
+        len(missing), prev_cursor, prev_total,
+        "（同交易日 ⇒ 从剩余继续）" if same_day else "（新交易日 ⇒ 重算队列）",
+        len(todo), len(skipped),
+    )
+    if skipped:
+        logger.error("补缺跳过 %d 只（本日已尝试 %d 次仍无当日数据，多为北交所永久缺口）：%s",
+                     len(skipped), _GAP_MAX_ATTEMPTS, ",".join(skipped[:10]))
+    if not todo:
+        _save_backfill_state(state_path, {
+            "date": today, "total": prev_total or len(missing), "cursor": prev_cursor,
+            "attempts": attempts, "pending": [],
+            "updated_at": dt.datetime.now().isoformat(timespec="seconds"),
+        })
+        return {"total": len(missing), "ok": 0, "fail": 0, "today_cnt": 0,
+                "skipped": len(skipped), "resumed_from": prev_cursor, "done": set()}
+
+    ok = fail = today_cnt = 0
+    done: set[str] = set()
+    total = prev_total or len(missing)
+    cursor = prev_cursor
+
+    def _persist(pending: list[str]) -> None:
+        _save_backfill_state(state_path, {
+            "date": today, "total": total, "cursor": cursor, "attempts": attempts,
+            "pending": pending, "updated_at": dt.datetime.now().isoformat(timespec="seconds"),
+        })
+
+    # 开工先落一次盘：即使「队列比落盘间隔还短」就被杀，「剩余哪些」也已可查
+    _persist(todo)
+    for i, ts_code in enumerate(todo, 1):
+        symbol = ts_code.split(".")[0]
+        try:
+            records = adapter.get_kline_daily(symbol, start, expect_today=expect_today)
+            if records and records[-1]["trade_date"] == today:
+                upsert_kline_daily(db, ts_code, records)
+                ok += 1
+                today_cnt += 1
+                done.add(ts_code)
+            else:
+                # 拿回来的数据不含当日 ⇒ 对「当日缺口」无效，记一次尝试
+                fail += 1
+                attempts[ts_code] = attempts.get(ts_code, 0) + 1
+                logger.warning(
+                    "补缺无效 %s：返回 %d 条、末行 %s ≠ 今日",
+                    ts_code, len(records), records[-1]["trade_date"] if records else "-",
+                )
+        except Exception as exc:  # noqa: BLE001
+            fail += 1
+            attempts[ts_code] = attempts.get(ts_code, 0) + 1
+            logger.error("补缺 FAIL %s: %s", ts_code, exc)
+        cursor += 1
+        # 每 5 只落一次盘：被杀最多丢 5 只进度
+        if i % 5 == 0:
+            _persist(todo[i:])
+    _persist([c for c in todo if c not in done])
+    logger.info(
+        "补缺阶段完成：本轮 %d 只，其中当日落库 %d 只、无效/失败 %d 只（进度 %d/%d）",
+        len(todo), ok, fail, cursor, total,
+    )
+    return {"total": len(missing), "ok": ok, "fail": fail, "today_cnt": today_cnt,
+            "skipped": len(skipped), "resumed_from": prev_cursor, "done": done}
+
+
 def fetch_daily_kline_safe(incremental_days: int = 5, require_today: bool = False) -> dict:
     """补拉全市场日 K（文件锁互斥：同一时间只有一个补拉在跑）。
 
@@ -229,8 +390,20 @@ def update_daily_kline(
     # 盘后（≥15:30）传 expect_today=True：收盘后当日 K 线应到未到时由腾讯补尾日；
     # 盘中保持 False，避免半根 K 入账（宁缺毋滥）。对齐 job_posttrade 15:35 / 心跳 15:30 / 20:00 兜底语义。
     expect_today = dt.datetime.now().time() >= dt.time(15, 30)
+    # 阶段一（本单 §三.1）：盘后全市场增量先补**当日缺口**。盘中 `expect_today=False` 时
+    # 当日行本就不该存在 ⇒ 扫缺口纯属空跑，故只在盘后 + 全市场（非单只）路径启用。
+    gap = {"total": 0, "ok": 0, "fail": 0, "today_cnt": 0, "skipped": 0, "resumed_from": 0,
+           "done": set()}
+    if expect_today and incremental_days > 0 and not symbol:
+        gap = backfill_today_gaps(db, adapter, start, expect_today)
+    done_codes = gap["done"]
+    today_cnt += gap["today_cnt"]
     try:
         for stock in stocks:
+            if stock.ts_code in done_codes:
+                # 阶段一刚用**同一区间**拉过这只，重复拉取只会浪费网络配额（数据等价）
+                ok += 1
+                continue
             try:
                 records = adapter.get_kline_daily(stock.symbol, start, expect_today=expect_today)
                 if records:
@@ -248,7 +421,12 @@ def update_daily_kline(
             except Exception as exc:  # noqa: BLE001
                 fail += 1
                 logger.error("FAIL %s %s: %s", stock.symbol, stock.name, exc)
-        logger.info("日K拉取完成：成功 %d，失败 %d，写入 %d 行，含当日 %d 只", ok, fail, rows, today_cnt)
+        logger.info(
+            "日K拉取完成：成功 %d，失败 %d，写入 %d 行，含当日 %d 只"
+            "（补缺阶段：缺口 %d 只 / 当日落库 %d 只 / 跳过 %d 只 / 上次进度 %d）",
+            ok, fail, rows, today_cnt,
+            gap["total"], gap["today_cnt"], gap["skipped"], gap["resumed_from"],
+        )
         # 结束断言（P0 要求③）：盘后本应拿到当日，若一只都没有 ⇒ ERROR（否则整轮"成功"是假象）
         if expect_today and ok and today_cnt == 0:
             logger.error(
@@ -258,7 +436,12 @@ def update_daily_kline(
             )
     finally:
         db.close()
-    return {"ok": ok, "fail": fail, "rows": rows, "today": today, "today_cnt": today_cnt}
+    return {
+        "ok": ok, "fail": fail, "rows": rows, "today": today, "today_cnt": today_cnt,
+        # 补缺阶段读数（回执/告警用：能区分「全表扫到没」与「缺口补没补」）
+        "gap_total": gap["total"], "gap_ok": gap["ok"], "gap_fail": gap["fail"],
+        "gap_skipped": gap["skipped"], "gap_resumed_from": gap["resumed_from"],
+    }
 
 
 def update_minute_kline(freq: str = "5", limit: int = 0, symbol: str = "") -> dict:

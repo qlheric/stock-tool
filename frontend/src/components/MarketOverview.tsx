@@ -462,6 +462,7 @@ function MarketOverview({
   onJournal,
   onStockCard,
   onE3,
+  onUltimate,
 }: {
   onPick: (code: string) => void
   onIndexPick: (code: string) => void
@@ -483,6 +484,7 @@ function MarketOverview({
   onJournal: () => void
   onStockCard: () => void
   onE3: () => void
+  onUltimate: () => void
 }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [external, setExternal] = useState<External | null>(null)
@@ -735,6 +737,7 @@ function MarketOverview({
               { icon: '🛑', label: '个股排雷', onClick: onTrap },
               { icon: '🛡', label: '风控中心', onClick: onRisk },
               { icon: '🎯', label: '三线达标仪表盘', onClick: onE3 },
+              { icon: '⚔', label: '终极策略', onClick: onUltimate },
               { icon: '▤', label: 'ETF', onClick: onEtf },
               { icon: '⟲', label: '回测', onClick: onBacktest },
               { icon: '◈', label: '模拟盘', onClick: onSim },

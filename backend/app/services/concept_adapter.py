@@ -11,6 +11,7 @@
 
 沿用项目 15s 超时全局 patch（app/collectors/_timeout_patch.py）+ 节流防封。
 """
+import hashlib
 import json
 import time
 
@@ -60,8 +61,57 @@ def _i(value) -> int | None:
 
 
 @retry(max_tries=3)
-def fetch_concept_boards() -> list[dict]:
-    """东财概念板块列表（全量，分页拉取）。"""
+def _ths_code(name: str) -> str:
+    """同花顺该接口不给板块代码 ⇒ 用「T + 名称 md5 前 8 位」做**源内稳定码**（9 字符，可复算）。"""
+    return "T" + hashlib.md5(name.encode("utf-8")).hexdigest()[:8]
+
+
+def _fetch_boards_ths() -> list[dict]:
+    """同花顺概念资金流（首选源：一次调用给全字段）。"""
+    import akshare as ak
+
+    df = ak.stock_fund_flow_concept(symbol="即时")
+    out: list[dict] = []
+    for _, r in df.iterrows():
+        name = str(r.get("行业", "")).strip()
+        if not name:
+            continue
+        out.append({
+            "concept_code": _ths_code(name),
+            "concept_name": name,
+            "pct_chg": _f(r.get("行业-涨跌幅")),
+            "lead_stock": str(r.get("领涨股", "")).strip(),
+            "up_down": "",
+            "total_mv": None,
+            "source": "ths",
+        })
+    return out
+
+
+def _fetch_boards_sina() -> list[dict]:
+    """新浪概念板块（备用源：涨跌幅 + 领涨股名）。"""
+    import akshare as ak
+
+    df = ak.stock_sector_spot(indicator="概念")
+    out: list[dict] = []
+    for _, r in df.iterrows():
+        name = str(r.get("板块", "")).strip()
+        if not name:
+            continue
+        out.append({
+            "concept_code": _ths_code(name),
+            "concept_name": name,
+            "pct_chg": _f(r.get("涨跌幅")) if _f(r.get("涨跌幅")) is not None else None,
+            "lead_stock": str(r.get("股票名称", "")).strip(),
+            "up_down": "",
+            "total_mv": None,
+            "source": "sina",
+        })
+    return out
+
+
+def _fetch_boards_em() -> list[dict]:
+    """东财概念板块列表（原实现 · 全量分页）。"""
     boards = []
     pn = 1
     while True:
@@ -91,6 +141,26 @@ def fetch_concept_boards() -> list[dict]:
         time.sleep(0.5)  # 节流防封
     logger.info("东财概念板块列表: %d 个", len(boards))
     return boards
+
+
+def fetch_concept_boards() -> list[dict]:
+    """板块行情列表（**源链**：同花顺 → 新浪 → 东财 clist）。
+
+    2026-09-22 修：东财 push2 全域被风控（亲测 delay/push2/82.push2 全 RemoteDisconnected）
+    ⇒ 单源 = 停更（concept_board 曾停在 09-18，屏上「板块行情」把 4 天前的涨幅当今天显示）。
+    改源链后任一源可用即不空手；**每次都会 INFO 打出命中的源**，便于事后归因。
+    """
+    for label, fn in (("同花顺资金流", _fetch_boards_ths), ("新浪概念", _fetch_boards_sina)):
+        try:
+            rows = fn()
+            if rows:
+                logger.info("板块行情源=%s: %d 个", label, len(rows))
+                return rows
+            logger.warning("板块行情源=%s 返回 0 条 ⇒ 试下一源", label)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("板块行情源=%s 失败: %s", label, exc)
+    logger.warning("板块行情：源链全失败 ⇒ 回退东财 clist（本环境多不通）")
+    return _fetch_boards_em()
 
 
 @retry(max_tries=3)

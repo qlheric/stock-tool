@@ -114,9 +114,28 @@ POTENTIAL_LABELS = dict(POTENTIAL_CONDITIONS)
 MIN_POTENTIAL_HITS = 2  # 至少命中 2 条潜质（宁缺毋滥）
 
 
-def _is_st(name: str) -> bool:
-    """ST/退市/新股上市首日(N/C)排除：炒作高风险、波动异常，少亏优先。"""
+def is_excluded(name: str) -> bool:
+    """**选股排除名单**：ST/退市/新股上市首日(N/C) 排除 —— 炒作高风险、波动异常，少亏优先。
+
+    **2026-09-23 DSH 裁定（派单 `20260923-1500` §一）：拆名，不合并。**
+    这里判的是「选股排除名单」（4 个前缀），而 `emotion_service.is_st_by_name` 判的是「是否 ST」
+    （原名 `is_st_5pct`，2026-09-24 因 ST 5% 档整体废除而改名）—— **同名不同概念**，
+    不是同一概念的两份实现。
+    机械读数（`stock_basic` 全表 5,567 行）：emotion 判 204 / 本函数判 208 / 仅本函数 4
+    （`C信诺维`/`C沈鼓`/`N中塑股份`/`N世纪`，全为 N/C 新股）。
+    ⇒ 若按「以 emotion 为准修这里」，等于**把 N/C 新股与退市股放回选股池 = 静默改选股结果**，
+    且 `tests/test_industry_screener.py:72-78` 已锁定现语义（改则必红）。
+
+    **语义与行为本次零变更**（纯改名 + 加注释），仅供调用方按「排除」语意引用。
+    """
     return name.startswith(("ST", "*ST", "退", "N", "C"))
+
+
+# 兼容别名：旧私有名保留（**新代码一律用 `is_excluded`**）。实现单点在上面。
+# 2026-09-24（派单 `20260924-0024` §四.2「同步引用点」）：本文件两处内部调用点与
+# `replay_service.py:107/124` 已切到 `is_excluded`；别名**不可删** ——
+# `tests/test_quant_adapters.py:125` 仍按旧名断言「与 `is_excluded` 同一实现」。
+_is_st = is_excluded
 
 
 def list_industries() -> list[dict]:
@@ -134,7 +153,7 @@ def list_industries() -> list[dict]:
         counts: dict[str, int] = {}
         for row in db.execute(select(StockBoard)).scalars().all():
             st = stock_map.get(row.symbol)
-            if st and row.symbol in valid6 and not _is_st(st.name):
+            if st and row.symbol in valid6 and not is_excluded(st.name):
                 counts[row.board] = counts.get(row.board, 0) + 1
         result = [{"industry": k, "count": v} for k, v in counts.items()]
         result.sort(key=lambda r: r["count"], reverse=True)
@@ -173,7 +192,7 @@ def run_industry_screener(industry: str, limit: int = 10) -> dict:
             stock = stock_map.get(sym)
             if not stock or not stock.is_active or sym not in valid6:
                 continue
-            if _is_new_stock(stock) or _is_st(stock.name):
+            if _is_new_stock(stock) or is_excluded(stock.name):
                 continue
             scanned += 1
             klines, indicators = _load_data(db, stock.ts_code)

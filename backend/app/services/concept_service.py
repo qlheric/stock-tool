@@ -73,7 +73,7 @@ def update_concept_boards() -> dict:
                 "down_count": None,
                 "total_mv": b.get("total_mv"),
                 "main_inflow": None,
-                "source": "em",
+                "source": b.get("source", "em"),   # 2026-09-22：源链命中哪家就记哪家
                 "created_at": _now(),
             }
             if exist:
@@ -127,6 +127,10 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
         for b in batch:
             bk = b.get("concept_code")
             if not bk:
+                continue
+            # 2026-09-22 修：板块源链可能给出非东财码（同花顺源用 T+hash）⇒
+            # 成分股接口只认东财 BK 码，非 BK 一律跳过（否则每批 20 次注定失败的请求）。
+            if not str(bk).startswith("BK"):
                 continue
             members = fetch_concept_members(bk)
             inserted = 0

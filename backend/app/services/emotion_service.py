@@ -10,12 +10,13 @@
 - 退潮：涨停减少、高标炸板、昨日涨停今日闷杀 → 减仓离场
 
 数据来源（全部免费，无需新数据源）：
-- 涨停池：从 K 线 pct_chg 识别（按主板10%/创业科创20%/北交30%）
+- 涨停池：从 K 线精确涨停价识别（close == 前收×(1+阈值) 按 0.01 取整；主板10%/创业科创20%/北交30%）
 - 昨日涨停今日表现：涨停池 + 次日 K 线
 - 连板高度：连续涨停天数
 - 活跃度/涨跌家数：乐咕 stock_market_activity_legu
 """
 import datetime as dt
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 
@@ -37,26 +38,110 @@ def _limit_pct(symbol: str) -> float:
     return 0.10
 
 
-def _is_st(name: str) -> bool:
-    """ST 股判断（ST 涨跌停 5%，单独处理）。"""
-    return "ST" in name.upper() or "st" in name
+def is_st_by_name(name: str) -> bool:
+    """**按证券简称判是否 ST**（供 `_limit_pct_for` 与引擎 `is_st_map`）。
+
+    **2026-09-24 改名（派单 `20260924-0024` §四.2）**：原名 `is_st_5pct` ——
+    该名字表达的「ST = 涨跌停 5% 档」**已被规则废除**（沪深主板 ST 2026-07-06 起 5% → 10%，
+    分层后与所属板块普通股同档，见 `market_rules.limit_pct` docstring）⇒ 名字会立刻过期、
+    误导后来者，故改为**不含档位语义**的 `is_st_by_name`。**语义与行为本次零变更**（纯改名）。
+
+    **2026-09-23 DSH 裁定（派单 `20260923-1500` §一）**：原实现是**子串匹配**
+    （`"ST" in name.upper()`）⇒ `is_st_by_name("TEST") == True`，**真实缺陷**（当前库内零实际命中，
+    属潜伏）。改为**前后缀锚定**，杜绝「名里带 ST 子串」被误判。
+
+    前缀含 `S*ST`：历史「未股改」标记（当前 `stock_basic` 全表 0 只，零成本兜住这类老标签；
+    若不写，将来出现即静默退回子串判断那一类错）。
+
+    **实测口径**：`stock_basic` 全表 5,567 行，旧/新判定均 204 只、**分歧 0**
+    （`00-Inbox/Drafts/20260923-r383-isst-anchor-census-claude.py`，可复跑）
+    ⇒ 锚定修正是**纯潜伏缺陷修复、零行为变更**。
+
+    ⚠️ **调用方注意**：本函数自 2026-09-24 起**不再表示「5% 档」**，且 `is_st` 对涨跌停档位
+    已是 no-op。正当用途只剩「按名判 ST 身份」这一类（如 `_calc_limit_up_pool` 剔除 ST 计数）。
+    """
+    return (name or "").upper().startswith(("ST", "*ST", "S*ST"))
+
+
+# 兼容别名：旧私有名保留，**实现单点在上面**（勿再复制一份判断逻辑 —— 同一事实两处口径
+# 就会「改一处 = 没改」，v1.8.71①）。**新代码一律用 `is_st_by_name`**。
+# 现状登记（2026-09-24 全仓 grep）：本别名当前**零引用**（内外调用点均已切到新名）；
+# 按「删除三铁律·先查引用」保留一个 patch 位，不删。
+_is_st = is_st_by_name
 
 
 def _limit_pct_for(name: str, symbol: str) -> float:
-    """个股涨停阈值（ST 5%，否则按市场）。"""
-    if _is_st(name):
-        return 0.05
+    """个股涨停阈值 —— **只按板块分档**（`name` 保留为兼容旧签名，**不再参与判定**）。
+
+    **2026-09-24：ST 5% 档整体废除**（依据见 `market_rules.limit_pct` docstring；
+    派单 `20260924-0024` §二「两处同形」）—— 本函数与 `market_rules.limit_pct` 是
+    **同一条口径的两处落地**，必须同批改（v1.8.71①：改一处 = 没改）。
+    改前这里是 `if is_st_by_name(name): return 0.05` ⇒ ST 股的真实涨跌停判定全错。
+
+    `name` 参数**保留不删**：`_detect_limit_up` / `_detect_limit_down` 两处调用点与
+    `tests/test_quant_review_r365.py:28` 均按双参签名调用，删参会直接 TypeError。
+    """
     return _limit_pct(symbol)
 
 
-def _detect_limit_up(k, name: str) -> bool:
-    """判断某日 K 线是否涨停（收盘涨幅接近涨停阈值）。"""
-    if not k.close or not k.pre_close or k.pre_close <= 0:
+def _limit_price(pre_close: float, threshold: float, symbol: str) -> Decimal:
+    """精确涨/跌停价 = pre_close × (1 + 阈值)，按 0.01 取整（Decimal，禁用内建 round）。
+
+    涨/跌停共用：**跌停传负阈值**（如 -0.10），1 + (-0.10) = 0.90。取整方向见下（涨跌同一方向规则）。
+
+    取整方式分板（2026-09-22 r334 派单实测：以官方 zt_pool 全窗口 08-03…09-21 成员反推）：
+    - 北交所（8/4/92 开头）：向下截断 ROUND_DOWN。22 家官方池北交所成员中 13 家只被截断
+      命中、0 家只被 half-up 命中（如 920427 前收 8.49×1.3=11.037 → 11.03）。
+    - 其它板（含 ST）：half-up ROUND_HALF_UP。主板 2090 家官方池成员中 1012 家只被 half-up
+      命中、仅 1 家只被截断命中（603221 08-06 close 24.76≠涨停价 24.77，单例数据不一致）。
+    - 禁用内建 round()：round(4.85*1.1, 2)==5.33，而真涨停价 5.34（002453 华软科技 09-18）。
+    """
+    price = Decimal(str(pre_close)) * (Decimal("1") + Decimal(str(threshold)))
+    rounding = ROUND_DOWN if symbol.startswith(("8", "4", "92")) else ROUND_HALF_UP
+    return price.quantize(Decimal("0.01"), rounding=rounding)
+
+
+def _base_price(db, k, symbol: str) -> float | None:
+    """涨停判定的基准价（昨收）。
+
+    正常直接用 k.pre_close。**停牌复牌（K 线源在「上一交易日该股无 K 线」时把 pre_close
+    留空）回退到最近可得收盘价** —— 不回退会把复牌首日的真涨停整只漏掉。实测回退值与
+    官方池逐票精确对上（3/3：301390 经纬股份 09-17→45.0、600301 华锡有色 09-21→49.97、
+    600825 新华传媒 09-21→5.84）。新股上市首日无更早收盘 → None（判据不适用，不套阈值）。
+    db 为 None（如 emotion_factor_batch 纯函数调用）时不回退，行为与改前一致。
+    """
+    if k.pre_close and k.pre_close > 0:
+        return k.pre_close
+    if db is None:
+        return None
+    return db.execute(
+        select(KlineDaily.close)
+        .where(KlineDaily.ts_code == k.ts_code, KlineDaily.trade_date < k.trade_date)
+        .order_by(KlineDaily.trade_date.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _detect_limit_up(k, name: str, db=None) -> bool:
+    """判断某日 K 线是否涨停：close == 当日精确涨停价（见 _limit_price）。
+
+    全仓唯一涨停判据（r334 派单 §三.5）。边界显式处理、不静默套阈值：
+    - 停牌复牌 / 无昨收：pre_close 空 → 回退最近可得收盘价；无更早收盘 → 不判（见 _base_price）。
+    - 新股上市首日无涨跌幅限制：无基准价 → False，不套 10%。创业板/科创板上市前 5 个交易日
+      无涨跌幅限制：窗口内实测 0 例误报（28 只新股前 5 日仅 920268 百迈科第 2 日命中，
+      官方池同日亦收录），未加 list_date 守卫。
+    - 除权除息：基准价即当日 pre_close（交易所除权口径）；实测窗口 close/pre_close 复算与
+      pct_chg 不一致行数 = 0、adj_factor 恒为 1.0，窗口内无除权事件。
+    - 退市整理期：按普通股同档（主板 10% / 创科 20%），无独立档位可套。
+    - B 股：K 线内未出现 900/200 前缀标的（实测近 6 日 0 只），阈值分档不覆盖。
+    """
+    if not k.close:
         return False
-    threshold = _limit_pct_for(name, k.ts_code.split(".")[0])
-    pct = (k.close / k.pre_close - 1)
-    # 收盘涨幅 >= 涨停阈值 - 0.2%（容差）
-    return pct >= threshold - 0.002
+    symbol = k.ts_code.split(".")[0]
+    base = _base_price(db, k, symbol)
+    if not base:
+        return False
+    return Decimal(str(k.close)) == _limit_price(base, _limit_pct_for(name, symbol), symbol)
 
 
 def _calc_limit_up_pool(db, trade_date: str) -> dict:
@@ -76,10 +161,10 @@ def _calc_limit_up_pool(db, trade_date: str) -> dict:
     names = {}
     true_count = 0
     for k, stock in krows:
-        if _detect_limit_up(k, stock.name or ""):
+        if _detect_limit_up(k, stock.name or "", db):
             symbols.append(k.ts_code)
             names[k.ts_code] = stock.name or ""
-            if not _is_st(stock.name or ""):
+            if not is_st_by_name(stock.name or ""):
                 true_count += 1
 
     return {
@@ -121,14 +206,21 @@ def _calc_prev_limit_up_performance(db, trade_date: str) -> dict:
     }
 
 
-def _detect_limit_down(k, name: str) -> bool:
-    """判断某日 K 线是否跌停（收盘跌幅接近跌停阈值，镜像 _detect_limit_up）。"""
-    if not k.close or not k.pre_close or k.pre_close <= 0:
+def _detect_limit_down(k, name: str, db=None) -> bool:
+    """判断某日 K 线是否跌停：close == 当日精确跌停价（见 _limit_price，**阈值取负**）。
+
+    与 _detect_limit_up（:89）同构（r363 派单）—— 弃旧 0.2% 容差口径：
+    - 停牌复牌 / 无昨收：pre_close 空 → 回退最近可得收盘价（见 _base_price）；无更早收盘 → 不判。
+    - 口径对照（金标准 = 官方 dt_pool，2026-09-03…09-22 共 119 家）：现行容差口径
+      **多报 99 家**，精确价口径 **命中 119/119、漏报 0、多报 14**（与 up 侧同形的"官方池为子集"残差）。
+    """
+    if not k.close:
         return False
-    threshold = _limit_pct_for(name, k.ts_code.split(".")[0])
-    pct = (k.close / k.pre_close - 1)
-    # 收盘跌幅 <= -(跌停阈值 - 0.2% 容差)
-    return pct <= -(threshold - 0.002)
+    symbol = k.ts_code.split(".")[0]
+    base = _base_price(db, k, symbol)
+    if not base:
+        return False
+    return Decimal(str(k.close)) == _limit_price(base, -_limit_pct_for(name, symbol), symbol)
 
 
 def _calc_prev_limit_down_performance(db, trade_date: str) -> dict:
@@ -162,7 +254,7 @@ def _calc_prev_limit_down_performance(db, trade_date: str) -> dict:
             tier_symbols["deep_loss_5"].append(k.ts_code)
         if k.pct_chg <= -7.0:
             tier_symbols["deep_loss_7"].append(k.ts_code)
-        if _detect_limit_down(k, stock.name or ""):
+        if _detect_limit_down(k, stock.name or "", db):
             tier_symbols["limit_down"].append(k.ts_code)
 
     result = {"prev_date": prev_date}
@@ -213,7 +305,7 @@ def _consecutive_limit_ups(db, ts_code: str, trade_date: str) -> int:
     )
     count = 0
     for k in krows:
-        if _detect_limit_up(k, name):
+        if _detect_limit_up(k, name, db):
             count += 1
         else:
             break

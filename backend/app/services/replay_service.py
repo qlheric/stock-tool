@@ -104,7 +104,7 @@ def replay_day(db, trade_date: str, strategy_ids: list[str] | None = None) -> di
 
     只做「条件全命中」初选，不跑 _refine 深度精选——其依赖实时六维信号/资金流，历史无法还原。
     """
-    from app.services.screener_service import STRATEGIES, _is_st, eval_condition
+    from app.services.screener_service import STRATEGIES, eval_condition, is_excluded
 
     strategy_ids = strategy_ids or REPLAY_STRATEGIES
     universe = _tradable_universe(db, trade_date)
@@ -121,7 +121,7 @@ def replay_day(db, trade_date: str, strategy_ids: list[str] | None = None) -> di
         stock = stock_map.get(ts_code)
         if not stock or not stock.is_active:
             continue
-        if _is_st(stock.name) or _is_new_stock_asof(stock, trade_date):
+        if is_excluded(stock.name) or _is_new_stock_asof(stock, trade_date):
             continue
         klines, indicators = _load_asof(db, ts_code, trade_date)
         if not klines or not indicators:

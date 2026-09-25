@@ -1,0 +1,229 @@
+/* ============================================================
+   E3 三线达标仪表盘（bullet 主方案，2026-09-09 前端落地）
+   - 色值全走 token（状态色/区间底色均在 :root 定义，组件不硬编码）
+   - 区间底色：低饱和金系明暗（调和方案 9-05 拍板：金 40%/25%/10%，不铺红绿）
+   - 状态色只给主条：金=达标 / 警示金=接近 / 红=待提升 / 灰=样本不足
+   - 动效克制：仅 300ms 淡入，尊重 prefers-reduced-motion
+   ============================================================ */
+:root {
+  /* 区间底色（金系中性明暗，端到端铺满 3 段） */
+  --e3-band-hi: rgba(201, 169, 98, 0.40); /* 达标区（目标线以上） */
+  --e3-band-mid: rgba(201, 169, 98, 0.25); /* 接近区（距目标 <5pp） */
+  --e3-band-lo: rgba(201, 169, 98, 0.10); /* 待提升区（距目标 ≥5pp） */
+  /* 状态色（只给主条） */
+  --e3-pass: var(--accent-2); /* 达标金 */
+  --e3-near: var(--warning); /* 警示金（柔和橙，与金协调） */
+  --e3-fail: var(--up); /* 待提升红（红=警示语义） */
+  --e3-insufficient: var(--muted); /* 样本不足灰（禁用态） */
+  /* 目标线（对比测度，视觉弱于主条） */
+  --e3-target: rgba(201, 169, 98, 0.65);
+}
+
+.e3-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  opacity: 0;
+  animation: e3-fade 300ms var(--ease-out) forwards;
+}
+@keyframes e3-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .e3-dashboard { animation: none; opacity: 1; }
+}
+
+.e3-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.e3-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.e3-label { font-size: var(--fs-lg); font-weight: 600; color: var(--fg-soft); }
+.e3-value { font-size: var(--fs-3xl); font-weight: 700; color: var(--accent-2); margin-left: auto; }
+
+.e3-badge {
+  font-size: var(--fs-xs);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--card-border);
+  color: var(--muted);
+}
+.e3-badge-pass { color: var(--e3-pass); border-color: var(--e3-pass); }
+.e3-badge-near { color: var(--e3-near); border-color: var(--e3-near); }
+.e3-badge-fail { color: var(--e3-fail); border-color: var(--e3-fail); }
+.e3-badge-insufficient { color: var(--e3-insufficient); border-color: var(--muted-2); }
+
+/* 环境闸门按线绑定（单 0235/0306 三.3）：该线今日可出手/停手 + 自己的仓位额度 */
+.e3-gate {
+  flex: none;
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--muted-2);
+  color: var(--muted-2);
+}
+.e3-gate-on { color: var(--e3-pass); border-color: var(--e3-pass); }
+.e3-gate-off { color: var(--e3-insufficient); border-color: var(--muted-2); }
+
+.e3-chart { height: 44px; width: 100%; }
+
+.e3-scale {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--fs-xs);
+  color: var(--muted-2);
+  padding-left: 2px;
+}
+.e3-scale-target { color: var(--muted); }
+
+.e3-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.e3-meta b { color: var(--fg-soft); font-weight: 600; }
+.e3-meta-goal { color: var(--muted-2); }
+.e3-check { color: var(--muted-2); }
+.e3-check-ok { color: var(--accent-2); }
+
+.e3-hint { font-size: var(--fs-sm); color: var(--muted); }
+.e3-hint-warn { color: var(--warning); }
+
+/* ============================================================
+   E3 v2 增量（成本落差条 / 环境总览卡 / 环境矩阵 / 换手自证）
+   - 色值全走 token（无硬编码 hex；rgba 金系沿用 --e3-band-*）
+   - 红涨绿跌 + 达标金体系调和；动效克制（一次性 300ms 淡入）
+   ============================================================ */
+
+/* 单线卡片：左 bullet + 右成本落差条 横向布局 */
+.e3-body { display: flex; gap: var(--space-4); align-items: stretch; }
+.e3-bullet { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+
+/* --- 模块 1：成本落差条（迷你瀑布，约 168px） --- */
+.e3-waterfall {
+  width: 168px; flex: none;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  font-size: var(--fs-xs);
+}
+.e3-waterfall-empty { justify-content: center; align-items: center; color: var(--muted-2); }
+.e3-wf-row { display: flex; align-items: center; gap: 4px; }
+.e3-wf-label { width: 24px; flex: none; color: var(--muted-2); }
+.e3-wf-bar { height: 8px; border-radius: 2px; }
+.e3-wf-bar.e3-wf-gross { background: var(--accent); }   /* 裸收益起柱：中性金 */
+.e3-wf-bar.e3-wf-cost { background: var(--warning); }   /* 成本扣减段：琥珀 */
+.e3-wf-bar.e3-wf-pos { background: var(--accent-2); }   /* 成本后 >0：金 */
+.e3-wf-bar.e3-wf-neg { background: var(--up); }         /* 成本后 ≤0：红 */
+.e3-wf-num { font-family: var(--font-mono); font-weight: 600; color: var(--fg-soft); margin-left: auto; }
+.e3-wf-num.e3-wf-costnum { color: var(--warning); }
+.e3-wf-num.e3-wf-pos { color: var(--accent-2); }
+.e3-wf-num.e3-wf-neg { color: var(--up); }
+.e3-wf-text { color: var(--muted); line-height: 1.4; }
+.e3-wf-text-warn { color: var(--warning); }
+/* 转折警示：裸收益为正扣成本后转负 → 警示金描边 */
+.e3-waterfall-flip { border-color: var(--warning); box-shadow: 0 0 12px -6px var(--warning); }
+
+/* --- 模块 4：换手率·成本自证（紧凑三行） --- */
+.e3-turnover {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.e3-turnover-empty { color: var(--muted-2); }
+.e3-to-row { display: flex; align-items: center; gap: 8px; }
+.e3-to-label { flex: none; color: var(--muted-2); }
+.e3-to-kpi { font-family: var(--font-mono); font-size: var(--fs-lg); font-weight: 700; color: var(--accent-2); }
+.e3-to-bar { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--e3-band-lo); }
+.e3-to-cost { position: absolute; top: -2px; width: 3px; height: 10px; border-radius: 1px; background: var(--warning); transform: translateX(-50%); }
+.e3-to-ret { position: absolute; top: -2px; width: 3px; height: 10px; border-radius: 1px; background: var(--accent-2); transform: translateX(-50%); }
+.e3-to-bar-alert { background: var(--up-soft); }
+.e3-to-bar-alert .e3-to-cost { background: var(--up); }
+.e3-turnover-alert .e3-to-text { color: var(--up); }
+/* 年换手触顶（≥5000%，口径假设上限）→ 三线数值雷同，KPI 加警示色 + ⚠（单 0306 三.5） */
+.e3-turnover-capped .e3-to-kpi { color: var(--warning); }
+
+/* --- 模块 2：环境总览卡（首屏顶部） --- */
+.e3-env {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-strong);
+}
+.e3-env-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.e3-env-label {
+  font-size: var(--fs-xl); font-weight: 700;
+  padding: 4px 14px; border-radius: var(--radius-pill);
+  border: 1px solid;
+}
+/* 语义色：冰点冷青 / 复苏·高潮红涨 / 退潮警示金 / 未知中性；发光描边用 color-mix 从 token 派生 */
+.e3-env-cold { color: var(--emotion-cold); border-color: var(--emotion-cold); box-shadow: 0 0 14px -4px color-mix(in srgb, var(--emotion-cold) 55%, transparent); }
+.e3-env-up { color: var(--up); border-color: var(--up); box-shadow: 0 0 14px -4px color-mix(in srgb, var(--up) 55%, transparent); }
+.e3-env-warn { color: var(--warning); border-color: var(--warning); box-shadow: 0 0 14px -4px color-mix(in srgb, var(--warning) 55%, transparent); }
+.e3-env-flat { color: var(--flat); border-color: var(--muted-2); }
+.e3-env-meta { font-size: var(--fs-sm); color: var(--muted); }
+
+.e3-env-band { display: flex; flex-direction: column; gap: 4px; }
+.e3-env-band-title { font-size: var(--fs-xs); color: var(--muted-2); }
+.e3-env-band-text { font-family: var(--font-mono); font-size: var(--fs-md); color: var(--accent-2); font-weight: 600; }
+.e3-env-scale { display: flex; gap: 3px; }
+.e3-env-seg { flex: 1; height: 10px; border-radius: 2px; background: var(--e3-band-lo); }
+.e3-env-seg.on { background: var(--accent-2); box-shadow: 0 0 8px -2px var(--accent-2); }
+.e3-env-ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted-2); }
+
+.e3-env-note { font-size: var(--fs-sm); color: var(--muted); }
+.e3-env-alert {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.e3-env-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); flex: none; }
+
+/* --- 模块 3：环境 × 三线矩阵（3 行 × 4 列，纯 CSS） --- */
+.e3-matrix { display: flex; flex-direction: column; gap: 8px; }
+.e3-matrix-guide { font-size: var(--fs-sm); color: var(--muted); }
+.e3-matrix-table { width: 100%; border-collapse: separate; border-spacing: 4px; }
+.e3-matrix-table th,
+.e3-matrix-table td {
+  padding: 8px 6px; text-align: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+.e3-matrix-table th { color: var(--muted); font-weight: 600; }
+/* 当前环境列：金色描边高亮 */
+.e3-matrix-table .e3-col-cur { border-color: var(--accent); box-shadow: 0 0 10px -4px var(--accent); }
+.e3-matrix-line-head { text-align: left; color: var(--fg-soft); font-weight: 600; border: none; }
+.e3-cell { min-width: 70px; }
+/* cell 底色：低饱和金系明暗（胜率越高越浅金，沿用 --e3-band-*） */
+.e3-cell-hi { background: var(--e3-band-hi); }
+.e3-cell-mid { background: var(--e3-band-mid); }
+.e3-cell-lo { background: var(--e3-band-lo); }
+.e3-cell-insuff { background: transparent; color: var(--muted-2); }
+.e3-cell-win { display: block; font-size: var(--fs-md); font-weight: 700; color: var(--fg-soft); }
+.e3-cell-er { display: block; font-size: var(--fs-xs); font-family: var(--font-mono); }
+/* 状态色只给数字：E(R)>0 金 / ≤0 红 */
+.e3-cell-er.pos { color: var(--accent-2); }
+.e3-cell-er.neg { color: var(--up); }

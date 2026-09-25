@@ -150,7 +150,15 @@ async def auth_middleware(request: Request, call_next):
                 content={"code": 401, "msg": "未授权访问，请提供正确的访问口令", "data": None},
             )
 
-    return await call_next(request)
+    resp = await call_next(request)
+    # 2026-09-22 DSH：`/redcon/` 下的成品**文件名是前端常量、每次改动都同名**（只有内容变）
+    # ⇒ 浏览器启发式缓存会让屏幕停在旧件（本轮老大两次报"文字还在"，而服务端其实已更新；
+    #   另有一份 09-21 的旧副本 `_p9.html` 也已被清出服务目录）。
+    # 加 no-cache ⇒ 每次刷新都回源校验（ETag 仍在，未变则 304，不增流量）。
+    if path.startswith("/redcon/"):
+        resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return resp
+
 
 def _mount_routers(app: FastAPI) -> int:
     """遍历 app/api/routers/ 目录自动挂载全部路由模块（字母序）。

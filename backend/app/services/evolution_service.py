@@ -397,6 +397,14 @@ def record_daily_strategies() -> dict:
         except Exception as exc:  # noqa: BLE001
             logger.warning("进化-建仓候选记录失败: %s", exc)
 
+        # 统一补全 R 字段（2026-09-22）：给无止损字段的策略（screener_*/industry/watch_*）补齐
+        try:
+            _filled = _fill_risk_fields(records, db, today)
+            if _filled:
+                logger.info("进化-补全 R 字段 %d 条（无止损字段的策略）", _filled)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("进化-补全 R 字段失败（不影响记录）: %s", exc)
+
         # 幂等 upsert 入库
         recorded = 0
         for rec in records:
@@ -481,6 +489,46 @@ def _risk_fields(it: dict) -> dict:
     except (TypeError, ValueError):
         pass
     return out
+
+
+def _fill_risk_fields(records: list[dict], db, today: str) -> int:
+    """统一补全 R 字段（2026-09-22 立）：给没有 stop_price 的 rec 补 entry/stop/risk。
+
+    背景：三件套接入只覆盖 morning/tail（其选股结果带 entry/stop）；其余策略
+    （screener_*/industry/watch_*）的 strategy_evolution 记录 stop_price=None ⇒
+    无法执行「破位快止损」，模拟盘/终极策略只能从 2 个策略选股。
+
+    治法：用当日 `kline_daily` close 作入场价，分线止损 `stop_for_strategy` 算止损价。
+    """
+    from app.models.kline import KlineDaily
+    from app.services.three_piece_config import stop_for_strategy
+
+    need = {r.get("ts_code") for r in records if r.get("stop_price") is None and r.get("ts_code")}
+    if not need:
+        return 0
+    try:
+        rows = (
+            db.query(KlineDaily.ts_code, KlineDaily.close)
+            .filter(KlineDaily.ts_code.in_(list(need)), KlineDaily.trade_date == today)
+            .all()
+        )
+        close_map = {ts: c for ts, c in rows if c is not None}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("补全 R 字段读 kline 失败: %s", exc)
+        return 0
+    filled = 0
+    for r in records:
+        if r.get("stop_price") is not None:
+            continue
+        close = close_map.get(r.get("ts_code"))
+        if close is None or close <= 0:
+            continue
+        sl = stop_for_strategy(r["strategy_type"])
+        r["entry_price"] = round(float(close), 2)
+        r["stop_price"] = round(float(close) * (1 + sl), 2)
+        r["risk_pct"] = round(abs(sl) * 100, 2)
+        filled += 1
+    return filled
 
 
 def _morning_dims(db, symbol: str, pick_date: str) -> dict:

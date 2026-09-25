@@ -330,7 +330,9 @@ def build_review_text() -> str:
         "【📊 抽样回测参考】",
         _win_rate_text(),
         "",
-        "【🛡 终极策略建议】",
+        "【🛡 终极策略】",
+        _hybrid_decision_text(),
+        "",
         _ultimate_strategy_text(),
         "",
         "【4️⃣ 建仓建议】",
@@ -345,6 +347,34 @@ def build_review_text() -> str:
         "⚠ 工具辅助研判，不构成投资建议。执行请按纪律：止损优先、宁缺毋滥。",
     ]
     return "\n".join(parts)
+
+
+def _hybrid_decision_text() -> str:
+    """终极策略·今日决策（混合动态策略四层，2026-09-22 新增）：环境闸门 + 出手/空仓 + 组合规模。"""
+    try:
+        from app.services.ultimate_strategy_service import get_ultimate_strategy
+
+        data = get_ultimate_strategy()
+        d = data.get("decision") or {}
+        p = data.get("portfolio") or {}
+        e = data.get("execution") or {}
+        if not d.get("date"):
+            return "🎯 今日决策：数据积累中，暂缺"
+        lines = ["🎯 今日决策（混合动态）"]
+        env = d.get("env") or "未知"
+        action = d.get("action") or "待定"
+        level = d.get("position_level") or ""
+        lines.append(f"  📍 {d['date']} 环境={env} → {action}（{level}）")
+        if p.get("total_picks"):
+            blocked = [pk for pk in e.get("picks", []) if pk.get("limit_ok") is False]
+            detail = f"{p['strategy_count']} 策略 {p['total_picks']} 只"
+            if blocked:
+                detail += f"；涨停封板 {len(blocked)} 只买不进"
+            lines.append(f"  （若出手：{detail}）")
+        return "\n".join(lines)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("复盘-今日决策失败: %s", exc)
+        return "🎯 今日决策：生成失败"
 
 
 def _ultimate_strategy_text() -> str:

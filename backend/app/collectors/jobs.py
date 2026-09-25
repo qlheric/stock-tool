@@ -25,6 +25,18 @@ logger = get_logger("jobs", "data")
 DAILY_KLINE_PUBLISH_TIME = dt.time(16, 50)
 
 
+def _today_iso() -> str:
+    """今天的 ISO 日期（**仅限"当日必是交易日"的任务内部使用**，调用方已过 `is_trade_day` 闸）。
+
+    来历（2026-09-22 DSH 亲验）：涨停四池原来调 `update_zt_pools()` 用缺省日期，
+    而缺省取自 **K 线最新日**，当日 K 线要 20:00 才落库
+    ⇒ 16:35 取到的永远是**前一交易日**，当日池永远缺（日志实锤三条：
+    09-17 写 89=09-16 家数 / 09-18 写 47=09-17 / 09-21 写 78=09-18）
+    ⇒ 盘中所见官方池永远是 T-2。**改用交易日历口径（显式传当日）**。
+    """
+    return dt.date.today().isoformat()
+
+
 def _safe(name: str, fn) -> None:
     """执行任务并捕获所有异常（调度器不应因单个任务崩溃）。
 
@@ -82,6 +94,24 @@ def job_intraday() -> None:
     _safe("日内熔断检查", _run_intraday_freeze)
     _safe("模拟盘止损检查", _run_sim_stop_check)
     _safe("持仓信号推送", _run_position_signal_push)
+
+
+@task_logged("实时预警")
+def job_realtime_alert() -> None:
+    """盘中每 2 分钟：秒级实时预警（白名单实时价判止损）。
+
+    与 job_intraday 的「预警扫描」（日K口径）并列——本 job 用**实时价**（腾讯 qt 秒级源，
+    2s 滚动）判止损，解决「盘中空扫读上一交易日收盘价」的滞后问题。白名单收敛到
+    「持仓 + 今日候选」5~10 只（老大 2026-09-22「人力可操作」约束）。
+    """
+    if not is_trade_day():
+        return
+    now = dt.datetime.now().time()
+    if not (dt.time(9, 30) <= now <= dt.time(11, 30) or dt.time(13, 0) <= now <= dt.time(15, 0)):
+        return
+    from app.services.realtime_alert_service import check_realtime_alerts
+
+    _safe("秒级实时预警", lambda: check_realtime_alerts(push=True))
 
 
 def _run_position_signal_push() -> None:
@@ -950,19 +980,96 @@ def _run_morning_stat() -> None:
     )
 
 
+def _morning_is_source_failure(result: dict) -> bool:
+    """判定 `scanned == 0` 属「数据源故障」还是「正常无结果」（可机械判）。
+
+    正常 scanned=0 的四条路径都自带标记，逐条排除：
+      · 非交易日           -> `is_trade_day == False`
+      · 生成中 / 竞价未开始 -> `status == generating / pending`
+      · 错过竞价窗口        -> `status == missed`
+      · 情绪闸门拦截        -> `status == emotion_blocked`
+    余下「无 `status` 且非非交易日」却 scanned==0 = 走完了完整选股流程却一只都没扫到 = **源故障**。
+    """
+    if result.get("scanned"):
+        return False
+    if result.get("is_trade_day") is False:
+        return False
+    return not result.get("status")
+
+
 def _run_morning() -> None:
     """运行早盘宝并推送结果。"""
     from app.services.morning_service import run_morning_screen
 
     result = run_morning_screen(limit=10)
     if not result.get("results"):
-        logger.info("早盘宝：今日无入选股票")
+        scanned = result.get("scanned") or 0
+        if not scanned and _morning_is_source_failure(result):
+            # 一只都没扫到 = 外部源故障，**不是**「今天没选中」。
+            # 2026-09-24 事故：死代理让腾讯/新浪两源全灭，此处曾输出「今日无入选股票」，
+            # 把故障说成正常 ⇒ 主力产品之一全天静默消失、零告警。
+            from app.collectors import _proxy_guard
+            from app.services.push_service import push_message
+
+            now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            logger.error(
+                "早盘宝：scanned=0（一只都没扫到）⇒ 判为数据源故障，非「今日无入选」；"
+                "date=%s 代理状态=%s 采集刻=%s",
+                result.get("date"), _proxy_guard.describe(), now,
+            )
+            try:
+                push_message(
+                    f"⚠ 早盘宝源故障 {result.get('date')}",
+                    f"早盘宝扫描到 0 只股票 ⇒ 外部数据源故障（**不是**「今日无入选股票」）。\n"
+                    f"日期：{result.get('date')}\n"
+                    f"代理状态：{_proxy_guard.describe()}\n"
+                    f"采集刻：{now}\n"
+                    "请查 logs/data-*.log 里「实时快照：腾讯/新浪两源全部失败」那一行的根因。",
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("早盘宝源故障告警推送失败: %s", exc)
+            return
+        logger.info("早盘宝：今日无入选股票（scanned=%d，属正常信息态）", scanned)
         return
 
     # 站内推送（写入预警记录，前端可查）
     _push_morning_to_records(result)
     # 多渠道推送（企业微信 + 个人微信）
     _push_morning_notify(result)
+
+
+def job_morning_health() -> None:
+    """交易日 09:45：早盘宝自检 —— 当日锁定文件不存在 ⇒ 推送告警。
+
+    来历（2026-09-24 事故）：09:26 的任务「成功」结束（源被死代理全灭 ⇒ 扫 0 只 ⇒
+    日志写「今日无入选股票」），但当日 `morning_<today>.json` **根本没生成**，全天零告警
+    ⇒ 主力产品之一静默消失。本任务即该场景的验收项：只要当日锁定文件缺失就必响。
+    """
+    if not is_trade_day():
+        return
+    from app.collectors import _proxy_guard
+    from app.services.morning_service import _morning_cache_path
+    from app.services.push_service import push_message
+
+    today = _today_iso()
+    path = _morning_cache_path(today)
+    if path.exists():
+        logger.info("早盘宝自检：%s 锁定文件存在（%s）", today, path.name)
+        return
+
+    now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    detail = (
+        f"当日锁定文件不存在：{path}\n"
+        f"采集刻：{now}\n"
+        f"代理状态：{_proxy_guard.describe()}\n"
+        "可能原因：外部源故障（如死代理）／选股流程异常／调度未触发。\n"
+        "请查 logs/data-*.log 里 09:26 前后的「早盘宝」记录。"
+    )
+    logger.error("早盘宝自检不通过：%s｜%s", today, detail.replace("\n", " | "))
+    try:
+        push_message(f"⚠ 早盘宝未生成 {today}", detail)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("早盘宝自检告警推送失败: %s", exc)
 
 
 def _push_morning_to_records(result: dict) -> None:
@@ -1121,11 +1228,27 @@ def _run_market_struct() -> None:
 
 
 def job_trap_data() -> None:
-    """交易日 16:35：P2 排雷数据采集（涨停池/同花顺热点/解禁/质押）。"""
+    """交易日 16:35：P2 排雷数据采集（涨停池/同花顺热点/解禁/质押）。
+
+    ⚠️ 涨停四池**必须显式传当日**（交易日历口径）—— 见 `_today_iso()`。
+    """
     if not is_trade_day():
         logger.info("今日非交易日，跳过排雷数据采集")
         return
     _safe("排雷数据采集", _run_trap_data)
+
+
+def job_zt_pool_backfill() -> None:
+    """交易日 20:10：涨停四池**当日**兜底补采（幂等 upsert）。
+
+    为什么必须有：16:35 那次若撞上数据源未定稿/网络抖动，当日池就缺一天，
+    而官方四池是情绪（官方炸板率/晋级率微调）、连板梯队、分层晋级率的**口径来源**
+    ⇒ 缺一天就污染一天（2026-09-21 官方池实测整日缺失，屏上梯队退回显示 09-18）。
+    """
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过涨停池兜底补采")
+        return
+    _safe("涨停池当日兜底补采", _run_zt_pool_backfill)
 
 
 def job_emotion_daily() -> None:
@@ -1165,7 +1288,7 @@ def _run_trap_data() -> None:
 
     result = {}
     for name, fn in (
-        ("涨停池/同花顺热点", lambda: update_zt_pools()),
+        ("涨停池/同花顺热点", lambda: update_zt_pools(_today_iso())),
         ("限售解禁", lambda: update_unlocks(days=60)),
         ("股权质押", lambda: update_pledge_data()),
     ):
@@ -1184,6 +1307,14 @@ def _run_trap_data() -> None:
             _wecom_push("🔓 解禁提醒", f"未来 30 天高冲击解禁 {unlock['high_count']} 批：\n{top}\n⚠ 解禁前后波动加大，持仓者注意仓位管理。")
     except Exception as exc:  # noqa: BLE001
         logger.warning("解禁推送失败: %s", exc)
+
+
+def _run_zt_pool_backfill() -> None:
+    """20:10 兜底：只补「涨停四池 + 同花顺热点/揭秘」，不重复跑解禁/质押。"""
+    from app.services.fetch_zt_service import update_zt_pools
+
+    result = update_zt_pools(_today_iso())
+    logger.info("涨停池当日兜底补采完成: %s", result)
 
 
 def _run_backup() -> None:
@@ -1322,6 +1453,12 @@ def job_evolution_check() -> None:
     #   - 否则推送正常确认（早盘宝进化健康）
     # 幂等：push_message 内部按"同日同标题 6h"去重。
     """
+    # 交易日守卫（2026-09-25 补）：本 job 排在 mon-fri 09:20，但**假期工作日**也满足 mon-fri。
+    # 无守卫时假期会推「早盘宝进化健康，今日正常推送」——而当天 morning_screen 有守卫、根本不跑，
+    # 等于把「没有」说成「有」。与其余 job 同款写法，且必须在任何 DB 查询/推送之前。
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过进化核验推送")
+        return
     try:
         from sqlalchemy import select
 

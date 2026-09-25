@@ -92,3 +92,29 @@ def ultimate_plan(environment: str = ""):
         return {"code": 0, "msg": "ok", "data": get_ultimate_strategy_plan(environment=environment)}
     except Exception as exc:  # noqa: BLE001
         return {"code": 502, "msg": f"终极策略建议获取失败: {exc}", "data": None}
+
+
+@router.get("/ultimate-strategy")
+def ultimate_strategy(date: str = ""):
+    """终极策略四层数据（混合动态策略：①决策 ②组合 ③执行 ④验证）。
+
+    与 `/ultimate-plan`（静态达标板块汇总，旧终极策略）并存、不冲突：
+    本 API 是「混合动态策略」的每日四层作战数据。
+    """
+    try:
+        from app.services.ultimate_strategy_service import get_ultimate_strategy
+
+        return {"code": 0, "msg": "ok", "data": get_ultimate_strategy(date or None)}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"终极策略四层数据获取失败: {exc}", "data": None}
+
+
+@router.get("/ultimate-validation")
+def ultimate_validation():
+    """终极策略验证层（混合动态策略 3 年回测缓存，含各配置净值曲线）。"""
+    try:
+        from app.services.ultimate_strategy_service import get_validation
+
+        return {"code": 0, "msg": "ok", "data": get_validation()}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"验证层获取失败: {exc}", "data": None}

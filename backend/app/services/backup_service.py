@@ -100,6 +100,20 @@ def _cleanup_old() -> int:
     return len(files)
 
 
+def latest_backup_time() -> dt.datetime | None:
+    """最新备份的落盘时间；一份都没有时返回 None。
+
+    供调度器判"今天是否已备份"（见 app/collectors/scheduler.py 的备份补跑判据）——
+    2026-09-21 加：夜间 03:30 的备份被睡眠连吃 4 晚却无人知晓，需要一个可判据的锚点。
+    """
+    if not BACKUP_DIR.exists():
+        return None
+    files = list(BACKUP_DIR.glob("stock_tool_*.db"))
+    if not files:
+        return None
+    return dt.datetime.fromtimestamp(max(f.stat().st_mtime for f in files))
+
+
 def list_backups() -> list[dict]:
     """列出所有备份（按时间倒序）。"""
     if not BACKUP_DIR.exists():

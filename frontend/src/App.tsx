@@ -20,8 +20,13 @@ import KnowledgePage from './components/KnowledgePage'
 import JournalPage from './components/JournalPage'
 import StockCardPage from './components/StockCardPage'
 import E3Dashboard from './components/E3Dashboard'
+import UltimateStrategyPage from './components/UltimateStrategyPage'
+import RedconFrame, { REDCON_L0, REDCON_L1, type L1Key } from './components/RedconFrame'
 
 type View =
+  // 红客观察视图（beta3 新入口）：L0 主屏 + 4 条 L1 子页，见 components/RedconFrame.tsx
+  | { kind: 'l0' }
+  | { kind: 'l1'; page: L1Key }
   | { kind: 'market' }
   | { kind: 'screener' }
   | { kind: 'alerts' }
@@ -41,6 +46,7 @@ type View =
   | { kind: 'journal' }
   | { kind: 'stockcard' }
   | { kind: 'e3' }
+  | { kind: 'ultimate' }
   | { kind: 'stock'; code: string }
   | { kind: 'index'; code: string }
 
@@ -122,7 +128,18 @@ function App() {
   // 支持 URL 直达：?index=000001 / ?stock=600519 / ?view=report
   const params = new URLSearchParams(window.location.search)
   const v = params.get('view')
-  const initView: View = v === 'e3'
+  // 红客观察视图走独立入口；老页面 `?view=xxx` 直达逻辑**原样保留**（20 页照旧可达）
+  const REDCON_VIEWS: Record<string, View> = {
+    l0: { kind: 'l0' },
+    // ⚠️ 必须显式列出：老代码里 `market` **没有自己的分支**，一直靠三元链末尾的 fallback 到达；
+    // 本轮把 fallback 改成 l0 后，`?view=market` 会掉进 l0（R295 回归脚本当场抓到）⇒ 在此补回。
+    market: { kind: 'market' },
+    events: { kind: 'l1', page: 'events' },
+    taskchain: { kind: 'l1', page: 'taskchain' },
+    decisions: { kind: 'l1', page: 'decisions' },
+    research: { kind: 'l1', page: 'research' },
+  }
+  const initView: View = (v ? REDCON_VIEWS[v] : undefined) ?? (v === 'e3'
     ? { kind: 'e3' }
     : v === 'report'
     ? { kind: 'report' }
@@ -162,7 +179,9 @@ function App() {
                                       ? { kind: 'index', code: params.get('index')! }
                                       : params.get('stock')
                                         ? { kind: 'stock', code: params.get('stock')! }
-                                        : { kind: 'market' }
+                                        // 无参数 ⇒ 默认落在 beta3 新入口 L0 主屏
+                                        // （老首页仍在：点外框「经典视图」按钮，或 ?view=market 直达）
+                                        : { kind: 'l0' })
   const [view, setView] = useState<View>(initView)
   const [authed, setAuthed] = useState(false)
 
@@ -171,6 +190,17 @@ function App() {
     return <AuthGate onAuthed={() => setAuthed(true)} />
   }
 
+  // 红客观察视图（beta3）：L0 主屏 + 4 条 L1，豆包原型经 public/redcon/ 以 iframe 原样承载
+  if (view.kind === 'l0' || view.kind === 'l1') {
+    return (
+      <RedconFrame
+        file={view.kind === 'l0' ? REDCON_L0 : REDCON_L1[view.page]}
+        isHome={view.kind === 'l0'}
+        onHome={() => setView({ kind: 'l0' })}
+        onClassic={() => setView({ kind: 'market' })}
+      />
+    )
+  }
   if (view.kind === 'stock') {
     return <StockPage code={view.code} onBack={() => setView({ kind: 'market' })} />
   }
@@ -294,6 +324,15 @@ function App() {
       </div>
     )
   }
+  if (view.kind === 'ultimate') {
+    // 终极策略（混合动态策略四层）：决策/组合/执行/验证
+    return (
+      <UltimateStrategyPage
+        onBack={() => setView({ kind: 'market' })}
+        onPick={(code) => setView({ kind: 'stock', code })}
+      />
+    )
+  }
   return (
     <div className="page">
       <MarketOverview
@@ -317,6 +356,7 @@ function App() {
         onJournal={() => setView({ kind: 'journal' })}
         onStockCard={() => setView({ kind: 'stockcard' })}
         onE3={() => setView({ kind: 'e3' })}
+        onUltimate={() => setView({ kind: 'ultimate' })}
       />
       <footer className="footer">本工具仅供学习研究，不构成投资建议 · 数据来源：新浪/腾讯/东财/乐咕/百度</footer>
     </div>

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "stock-tool 全流程运行图：增量数据 → 多策略 → 进化 → 终极策略",
+    "locale": "zh-CN",
+    "output": "stock-tool-dataflow.html",
+    "quality_profile": "showcase",
+    "viewBox": [1072, 500]
+  },
+  "stages": [
+    { "label": "① 增量入湖" },
+    { "label": "② 数据底座" },
+    { "label": "③ 策略分流" },
+    { "label": "④ 进化闭环" },
+    { "label": "⑤ 终极输出" }
+  ],
+  "nodes": [
+    { "id": "feed", "type": "external", "label": "增量数据源", "sublabel": "东财 · 腾讯", "stage": 0, "row": 1, "tag": "8:30 起" },
+    { "id": "collect", "type": "database", "label": "采集入库 + 因子层", "sublabel": "29 个定时任务", "stage": 1, "row": 1, "tag": "唯一口径" },
+    { "id": "l1", "type": "backend", "label": "L1 板块级策略", "sublabel": "板块内独立进化", "stage": 2, "row": 0, "tag": "主力通道" },
+    { "id": "tactic", "type": "backend", "label": "独立战法", "sublabel": "微龙 · A杀反抽", "stage": 2, "row": 1, "tag": "权重恒 1.0" },
+    { "id": "daypart", "type": "backend", "label": "早盘宝 / 尾盘宝", "sublabel": "morning / tail", "stage": 2, "row": 2, "tag": "独立功能" },
+    { "id": "evo", "type": "backend", "label": "进化闭环", "sublabel": "记录→回填→参数", "stage": 3, "row": 1, "tag": "20:35 每日" },
+    { "id": "l2", "type": "backend", "label": "L2 终极策略", "sublabel": "达标组合 + 档位", "stage": 4, "row": 0, "tag": "3日胜率≥55%" },
+    { "id": "quant", "type": "backend", "label": "量化引擎 P0", "sublabel": "回测/模拟/实盘同管线", "stage": 4, "row": 1, "tag": "可成交口径" },
+    { "id": "ui", "type": "frontend", "label": "前端 · 大屏 · 预警", "sublabel": "四层数据 · 秒级预警", "stage": 4, "row": 2, "tag": "Web 8765" }
+  ],
+  "flows": [
+    { "from": "feed", "to": "collect", "label": "行情·池·资讯", "classification": "全天", "variant": "emphasis", "route": "straight" },
+    { "from": "collect", "to": "l1", "label": "因子值", "classification": "排序", "variant": "emphasis", "route": "vertical-channel", "channelX": 400, "fromSide": "right", "toSide": "left", "labelDy": -70 },
+    { "from": "collect", "to": "tactic", "label": "价量", "classification": "独立", "variant": "default", "route": "straight", "labelDx": 30, "labelDy": -50 },
+    { "from": "collect", "to": "daypart", "label": "盘口", "classification": "日内", "variant": "default", "route": "vertical-channel", "channelX": 440, "fromSide": "right", "toSide": "left", "labelDy": 70 },
+    { "from": "l1", "to": "evo", "label": "逐笔", "classification": "候选+收益", "variant": "emphasis", "route": "vertical-channel", "channelX": 600, "fromSide": "right", "toSide": "left", "labelDx": -60, "labelDy": 120 },
+    { "from": "tactic", "to": "evo", "label": "战绩", "classification": "不进终极", "variant": "default", "route": "straight", "labelDx": 30, "labelDy": -50 },
+    { "from": "daypart", "to": "evo", "label": "战绩", "classification": "独立功能", "variant": "default", "route": "vertical-channel", "channelX": 675, "fromSide": "right", "toSide": "left", "labelDy": 70 },
+    { "from": "evo", "to": "l2", "label": "达标组合", "classification": "L1→L2", "variant": "emphasis", "route": "auto", "fromSide": "top", "toSide": "left", "via": [[745, 157]], "labelDy": -60 },
+    { "from": "l2", "to": "quant", "label": "组合", "classification": "加权", "variant": "emphasis", "route": "straight", "labelDx": 110 },
+    { "from": "quant", "to": "ui", "label": "四层", "classification": "决策/执行", "variant": "emphasis", "route": "straight", "labelDx": 110 },
+    { "from": "quant", "to": "evo", "label": "回填", "classification": "1/3/5 日", "variant": "dashed", "route": "straight", "labelDy": 60 }
+  ],
+  "cards": [
+    { "dot": "amber", "title": "数据怎么分流到策略", "items": ["采集层只负责入库与校验，不做选股判断", "因子/指标层是策略的唯一输入口径（20:05 刷新）", "三条通道并列：L1 板块级 · 独立战法 · 早盘宝/尾盘宝"] },
+    { "dot": "emerald", "title": "策略怎么进化 → 终极目标", "items": ["每日 20:35 闭环：记录 → 回填 → 技能 → 中枢 → 参数", "新方向先进影子池并列 ≥10 交易日，达标才切主选股", "数据是最终裁判：模型说了不算，回填真实胜率说了算"] }
+  ]
+}

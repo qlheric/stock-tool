@@ -1,0 +1,50 @@
+{
+  "model": "jev-1.13-free",
+  "state": {
+    "code": "600519.SH",
+    "name": "贵州茅台",
+    "date": "2026-09-22",
+    "close": 1480.5,
+    "pre_close": 1462.0,
+    "open": 1465.0,
+    "high": 1488.0,
+    "low": 1461.0,
+    "pct_chg": 1.27,
+    "vol_ratio": 1.35,
+    "turnover": 0.42,
+    "amount": 4200000000,
+    "ret5": 2.1,
+    "ret20": -3.4,
+    "zt_count_5d": 0,
+    "industry": "白酒",
+    "limit_up_price": 1608.2,
+    "limit_down_price": 1315.8
+  },
+  "questions": {
+    "limit_up_today": {
+      "type": "noul",
+      "instructions": "按交易所口径，该股在 date 当日是否收于涨停价？",
+      "criteria": { "true": "close 等于 limit_up_price", "false": "close 低于 limit_up_price" }
+    },
+    "one_word_board": {
+      "type": "noul",
+      "instructions": "该股当日是否为一字板（开盘即涨停且全天最低价等于涨停价）？",
+      "criteria": { "true": "open / high / low / close 全部等于 limit_up_price", "false": "不满足上述条件" }
+    },
+    "pos_3d": {
+      "type": "noul",
+      "instructions": "在 date 之后下一个交易日开盘买入、持有 3 个交易日，收益是否为正？",
+      "criteria": { "true": "3 日净收益大于 0", "false": "3 日净收益小于等于 0" }
+    },
+    "strength_3d": {
+      "type": "score",
+      "instructions": "该股未来 3 个交易日的收益强度？",
+      "criteria": ["大幅下跌（小于-5%）", "小跌（-5%~0）", "横盘（0~2%）", "小涨（2%~6%）", "大涨（大于6%）"]
+    },
+    "sector": {
+      "type": "choice",
+      "instructions": "该股属于哪种板块风格？",
+      "criteria": { "large_cap": "大盘蓝筹", "growth": "成长股", "cyclical": "周期股", "small_spec": "小盘题材" }
+    }
+  }
+}

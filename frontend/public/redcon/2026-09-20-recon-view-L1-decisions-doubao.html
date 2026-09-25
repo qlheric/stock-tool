@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>REDCON OBS // L1 待拍决策与审计链</title>
+<style>
+:root{
+  --bg0:#03060c; --bg1:#0a0e14; --bg2:#0d1320;
+  --line:#1c2738; --line2:#24344e;
+  --txt:#c8d4e4; --dim:#5a6b82; --faint:#4a5c78;
+  --cyan:#6fe3ff; --green:#5dff9b; --red:#ff4d5e; --amber:#ffb454;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono",monospace;
+  --head:"Bahnschrift SemiCondensed","Bahnschrift","Segoe UI",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg0);color:var(--txt);
+  font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+body{background:
+    radial-gradient(ellipse 120% 90% at 50% -10%, rgba(30,60,110,.16), transparent 60%),
+    linear-gradient(rgba(255,255,255,.016) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.016) 1px, transparent 1px),
+    var(--bg0);
+  background-size:auto,48px 48px,48px 48px,auto;
+  padding:20px 26px 16px;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.logo{font-family:var(--head);font-weight:600;font-size:21px;letter-spacing:4px;color:var(--cyan)}
+.sysname{font-family:var(--head);font-size:13px;letter-spacing:2px;color:var(--dim)}
+.tick{color:var(--faint);font-size:12px}.tick b{color:var(--txt)}
+.back{margin-left:auto;font-family:var(--head);font-size:12px;letter-spacing:2px;color:var(--cyan);text-decoration:none;border:1px solid var(--line2);padding:5px 14px}
+.back:hover{color:var(--bg0);background:var(--cyan)}
+.status-badge{margin-left:18px;font-family:var(--head);font-size:12px;letter-spacing:2px;padding:3px 12px;border:1px solid var(--line2);color:var(--amber)}
+.status-badge::before{content:"▲ "}
+.head{display:flex;align-items:baseline;gap:12px;padding:14px 0 8px}
+.head .st{font-family:var(--head);font-size:15px;letter-spacing:3px;color:var(--cyan)}
+.head .st2{font-size:12px;color:var(--dim)}
+.head .count{margin-left:auto;font-size:12px;color:var(--faint)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;flex:1;min-height:0;margin-top:10px}
+.col{border:1px solid var(--line);background:rgba(10,14,20,.6);padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden}
+.ph{font-family:var(--head);font-size:11px;letter-spacing:2.5px;color:var(--dim);text-transform:uppercase;border-bottom:1px solid var(--line);padding-bottom:6px}
+.ph b{color:var(--amber)}
+.ph .cnt{margin-left:auto;font-size:11px;color:var(--faint)}
+.decision{border:1px solid var(--line2);background:rgba(10,14,20,.7);padding:12px 14px;position:relative}
+.decision.p0{border-color:var(--red)}
+.decision.p0 .dt{color:var(--red)}
+.dtag{position:absolute;top:8px;right:12px;font-family:var(--head);font-size:10px;letter-spacing:1px;color:var(--red);border:1px solid var(--red);padding:1px 6px}
+.dt{font-size:13px;font-weight:700;color:var(--txt);margin-bottom:4px}
+.ds{font-size:12px;color:var(--dim);line-height:1.6;margin-bottom:6px}
+.ds b{color:var(--amber)}
+.dm{font-size:11.5px;color:var(--faint);border-top:1px dashed var(--line);padding-top:5px}
+.dm b{color:var(--txt)}
+.decision .none{font-size:12px;color:var(--dim);padding:10px 0}
+.decision .none .obs{color:var(--faint)}
+.audit-row{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:8px 0;border-bottom:1px solid rgba(28,39,56,.45);font-size:12.5px;align-items:baseline}
+.audit-row .at{color:var(--faint)}
+.audit-row .ab{color:var(--txt);line-height:1.5}
+.audit-row .ab .act{color:var(--cyan);font-weight:600}
+.audit-row .ab .reason{color:var(--dim)}
+.audit-row.hl{background:rgba(255,180,84,.06)}
+.audit-row.p0line{background:rgba(255,77,94,.07)}
+.audit-empty{padding:20px 12px;color:var(--dim);font-size:12px}
+.footer{display:flex;gap:22px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;margin-top:10px;font-size:11.5px;color:var(--faint)}
+.footer .fitem b{color:var(--dim)}
+html.static *{animation:none !important;transition:none !important}
+
+/* tab 导航（L1 内部组织 · 深度2） */
+.tabs{display:flex;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tabbtn{font-family:var(--head);font-size:12px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;
+  border:1px solid var(--line2);background:rgba(13,19,32,.6);padding:5px 16px;cursor:pointer;transition:all .2s}
+.tabbtn:hover{color:var(--cyan);border-color:var(--line2)}
+.tabbtn.on{color:var(--bg0);background:var(--cyan);border-color:var(--cyan)}
+.tabbtn .n{font-size:10px;opacity:.7;margin-right:6px}
+.grid2{display:none;flex:1;min-height:0;margin-top:10px}
+.grid2.on{display:grid;grid-template-columns:1fr;gap:20px}
+
+</style>
+</head>
+<body>
+<script>
+const STATIC = new URLSearchParams(location.search).has('static') ||
+  (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (STATIC) document.documentElement.classList.add('static');
+</script>
+<div class="topbar">
+  <div class="logo">REDCON OBS</div>
+  <div class="sysname">stock-tool · L1 待拍决策与审计链</div>
+  <div class="tick">截屏 <b>2026-09-20 21:04</b> · 观测面: 当日决策记录</div>
+  <a class="back" href="2026-09-20-recon-view-L0-redcon-obs-doubao.html">← L0 主屏</a>
+  <div class="status-badge">2 待拍</div>
+</div>
+<div class="head">
+  <div class="st">DECISION QUEUE · 待拍决策与审计链</div>
+  <div class="st2">要老大/DSH 拍板的项 + 决策记录（审计链）</div>
+  <div class="count">待拍 2 项 · 审计链 8 条</div>
+</div>
+<div class="tabs" id="tabs">
+  <button class="tabbtn on" data-p="p-await"><span class="n">01</span>待拍</button>
+  <button class="tabbtn" data-p="p-decided"><span class="n">02</span>已拍</button>
+  <button class="tabbtn" data-p="p-audit"><span class="n">03</span>审计链</button>
+</div>
+<div class="grid">
+  <div class="col">
+    <div class="ph">AWAIT <b>DECISION</b> · 待拍 <span class="cnt">2 项</span></div>
+    <div id="await"></div>
+    <div class="ph" style="margin-top:4px">DECIDED · 已拍（当日）<span class="cnt">1 项</span></div>
+    <div id="decided"></div>
+  </div>
+  <div class="col">
+    <div class="ph">AUDIT <b>CHAIN</b> · 决策审计链 <span class="cnt">谁 · 何时 · 决定 · 理由</span></div>
+    <div id="audit"></div>
+  </div>
+</div>
+<div class="grid2" id="g-decided"><div class="col">
+  <div class="ph">DECIDED · 已拍（当日）<span class="cnt">1 项</span></div>
+  <div id="decided2"></div>
+</div></div>
+<div class="grid2" id="g-audit"><div class="col">
+  <div class="ph">AUDIT <b>CHAIN</b> · 决策审计链 <span class="cnt">谁 · 何时 · 决定 · 理由</span></div>
+  <div id="audit2"></div>
+</div></div>
+<div class="footer">
+  <div class="fitem">来源: B/A 原型待拍 2 项 + 当日决策记录</div>
+  <div class="fitem">0 条时显示空态「今日无待拍 · 观测面: 当日」</div>
+  <div class="fitem">动效: 无 · ?static=1 可关 · tab 切换纯显隐（不依赖 JS 定时器）</div>
+</div>
+<script>
+const AWAIT = [
+  {t:"P0 · 面板按「当前名」剔票 = 用未来信息",s:"因子面板剔票口径用<b>现名</b>而非<b>当刻名</b> → 样本内混入前视。需老大拍: 改按 ticker 历史名映射, 还是冻结现名。",m:"影响面: 全部回测结论 · 越早拍损失越小",p0:true},
+  {t:"P0 · 回放库 UNIQUE 键跨宇宙静默忽略",s:"UNIQUE 键按宇宙隔离, 跨宇宙重复行被<b>静默忽略</b>, 回放覆盖不完整。需拍: 键加宇宙前缀。",m:"等待上游确认数据面",p0:false},
+];
+const DECIDED = [
+  {t:"交付顺序定案: ①补图 ②映射表 ③原型",s:"DSH 18:15 批复, 按单执行",p0:false},
+];
+const AUDIT = [
+  {t:"20:08",act:"DSH 补验: 图5 双环两读都对",reason:"视觉链路定向复核: 中栏底部发光环+右侧栏小环, 一张图两个环; 描述带位置词"},
+  {t:"20:08",act:"DSH 口径修正: 中央炫+两侧密",reason:"5 张真图独立读数: 好看的作战大屏没把信息撤走, 冲突的是把密面板摆到中央"},
+  {t:"18:15",act:"DSH 批复: 交付顺序定案",reason:"①补图(§三) ②信息映射表(§五) ③L0/L1原型; 三份原型不动, 在其上做分层"},
+  {t:"17:47",act:"DSH 派单: 简报 v3",reason:"老大原话: 前端以炫为主, 信息放在点进去的功能视图里; 先学习再动手"},
+  {t:"17:40",act:"豆包: 1718 验收单闭环",reason:"A/B/C static 重出, B 初始可见+空态修复, 同源自证达标"},
+  {t:"17:28",act:"豆包: B 事件流 v2 修正",reason:"从源头去掉 opacity 渐入/定时器, 事件行初始可见, 空态补文案"},
+  {t:"16:41",act:"DSH: 件㊾ beta 基准建出",reason:"17 条头条 0/17 超噪声, 前视偏差定价 +0.85~1.10pp/期=假 alpha"},
+  {t:"14:59",act:"DSH: 时点宇宙复核 7 件",reason:"绝对水位翻号 +0.856→−1.128, 口径 v1.8.35"},
+];
+const awaitBox=document.getElementById('await');
+if(!AWAIT.length){
+  awaitBox.innerHTML='<div class="decision"><div class="none">今日无待拍 · <span class="obs">观测面: 当日</span></div></div>';
+}else{
+  AWAIT.forEach(a=>{
+    const d=document.createElement('div');
+    d.className='decision'+(a.p0?' p0':'');
+    d.innerHTML=`${a.p0?'<span class="dtag">P0</span>':''}<div class="dt">${a.t}</div><div class="ds">${a.s}</div><div class="dm">${a.m}</div>`;
+    awaitBox.appendChild(d);
+  });
+}
+const decidedBox=document.getElementById('decided');
+if(!DECIDED.length){
+  decidedBox.innerHTML='<div class="decision"><div class="none">今日无已拍 · <span class="obs">观测面: 当日</span></div></div>';
+}else{
+  DECIDED.forEach(a=>{
+    const d=document.createElement('div');
+    d.className='decision';
+    d.innerHTML=`<div class="dt" style="color:var(--green)">✓ ${a.t}</div><div class="dm">${a.s}</div>`;
+    decidedBox.appendChild(d);
+  });
+}
+const audit=document.getElementById('audit');
+if(!AUDIT.length){
+  audit.innerHTML='<div class="audit-empty">今日无决策记录 · <span style="color:var(--faint)">观测面: 当日</span></div>';
+}else{
+  AUDIT.forEach(a=>{
+    const r=document.createElement('div');
+    r.className='audit-row'+(a.act.startsWith('DSH 补验')||a.act.startsWith('DSH 口径')?' p0line':'');
+    r.innerHTML=`<div class="at">${a.t}</div><div class="ab"><span class="act">${a.act}</span><br><span class="reason">${a.reason}</span></div>`;
+    audit.appendChild(r);
+  });
+}
+function renderDecided2(){
+  const b=document.getElementById('decided2'); if(!b) return;
+  if(!DECIDED.length){ b.innerHTML='<div class="decision"><div class="none">今日无已拍 · <span class="obs">观测面: 当日</span></div></div>'; return; }
+  DECIDED.forEach(a=>{
+    const d=document.createElement('div'); d.className='decision';
+    d.innerHTML=`<div class="dt" style="color:var(--green)">✓ ${a.t}</div><div class="dm">${a.s}</div>`;
+    b.appendChild(d);
+  });
+}
+function renderAudit2(){
+  const b=document.getElementById('audit2'); if(!b) return;
+  if(!AUDIT.length){ b.innerHTML='<div class="audit-empty">今日无决策记录 · <span style="color:var(--faint)">观测面: 当日</span></div>'; return; }
+  AUDIT.forEach(a=>{
+    const r=document.createElement('div');
+    r.className='audit-row'+(a.act.startsWith('DSH 补验')||a.act.startsWith('DSH 口径')?' p0line':'');
+    r.innerHTML=`<div class="at">${a.t}</div><div class="ab"><span class="act">${a.act}</span><br><span class="reason">${a.reason}</span></div>`;
+    b.appendChild(r);
+  });
+}
+renderDecided2(); renderAudit2();
+document.getElementById('tabs').addEventListener('click', ev=>{
+  const btn=ev.target.closest('.tabbtn'); if(!btn) return;
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('on',b===btn));
+  const t=btn.dataset.p;
+  document.querySelector('.grid').style.display=(t==='p-await')?'grid':'none';
+  document.getElementById('g-decided').classList.toggle('on',t==='p-decided');
+  document.getElementById('g-audit').classList.toggle('on',t==='p-audit');
+});
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ import datetime as dt
 from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 
 from app.collectors import jobs
 from app.core.config import settings
@@ -78,6 +79,19 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 交易日 09:45：早盘宝自检 —— 当日锁定文件不存在即告警。
+    # 2026-09-24 事故验收项：源被死代理全灭 ⇒ 09:26 任务"成功"但无锁定文件、全天零告警。
+    scheduler.add_job(
+        jobs.job_morning_health,
+        CronTrigger(day_of_week="mon-fri", hour=9, minute=45, timezone=TZ),
+        id="morning_health",
+        name="早盘宝自检",
+        replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 每日 09:15：延时工作到期提醒（读 knowledge/schedule.md 到期项，推送到微信）
     scheduler.add_job(
         jobs.job_due_reminder,
@@ -123,6 +137,19 @@ def build_scheduler() -> BackgroundScheduler:
         name="盘中分钟线",
         replace_existing=True,
         misfire_grace_time=120,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 盘中每 2 分钟：秒级实时预警（白名单实时价判止损，2026-09-22 立）
+    # 与 intraday 的「预警扫描」（日K口径）并列；本 job 用实时价（腾讯 qt 秒级源）。
+    scheduler.add_job(
+        jobs.job_realtime_alert,
+        CronTrigger(day_of_week="mon-fri", hour="9-14", minute="*/2", timezone=TZ),
+        id="realtime_alert",
+        name="秒级实时预警",
+        replace_existing=True,
+        misfire_grace_time=60,
         coalesce=True,
         max_instances=1,
     )
@@ -228,11 +255,28 @@ def build_scheduler() -> BackgroundScheduler:
     )
 
     # 交易日 16:35：P2 排雷数据采集（涨停池/同花顺热点/解禁/质押）
+    # ⚠️ 2026-09-22 修：涨停四池改**显式传当日**（交易日历口径）。
+    # 病因：原缺省日期取自 K 线最新日，而当日 K 线 20:00 才落库 ⇒ 16:35 永远采到**前一交易日**
+    # ⇒ 当日池永远缺（09-21 官方池实测整日缺失，屏上「连板梯队」退回显示 09-18）。
+    # 日志实锤：09-17 写 89(=09-16 家数) / 09-18 写 47(=09-17) / 09-21 写 78(=09-18)。
     scheduler.add_job(
         jobs.job_trap_data,
         CronTrigger(day_of_week="mon-fri", hour=16, minute=35, timezone=TZ),
         id="trap_data",
         name="排雷数据采集",
+        replace_existing=True,
+        misfire_grace_time=1800,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 交易日 20:10：涨停四池**当日**兜底补采（幂等）—— 16:35 那次若撞上源未定稿/网络抖动，
+    # 当日池就缺一天，而它是情绪(官方炸板率/晋级率微调)/连板梯队/分层晋级率的口径来源。
+    scheduler.add_job(
+        jobs.job_zt_pool_backfill,
+        CronTrigger(day_of_week="mon-fri", hour=20, minute=10, timezone=TZ),
+        id="zt_pool_backfill",
+        name="涨停池当日兜底补采",
         replace_existing=True,
         misfire_grace_time=1800,
         coalesce=True,
@@ -358,13 +402,20 @@ def build_scheduler() -> BackgroundScheduler:
     )
 
     # 每日 03:30：数据库在线备份（保留最近 7 份）
+    #
+    # 🔴 2026-09-21 老大拍板「治」（DSH 执行）：宽限从 3600（1 小时）放宽到 86400（24 小时）。
+    # 病根：本机夜间会休眠，03:30 触发时机器在睡；醒来若已超宽限，APScheduler **直接丢弃**该次
+    #   （coalesce 只保证"不重复补跑"，不保证"会补跑"）⇒ 09-18/19/20/21 连续 4 晚备份静默消失，
+    #   而"备份过期"这件事没有任何告警（失败看不见 = 最坏的一类）。
+    # 处置：①宽限放宽到 24 小时（当天醒来就补跑）②配合下面的启动补跑判据（服务整天没起来的兜底）。
+    #   ⚠️ 改宽限只对"服务活着"有效；服务本身没起来的情况靠 `_maybe_schedule_backup_catchup`。
     scheduler.add_job(
         jobs.job_backup,
         CronTrigger(hour=3, minute=30, timezone=TZ),
         id="backup",
         name="数据库备份",
         replace_existing=True,
-        misfire_grace_time=3600,
+        misfire_grace_time=86400,
         coalesce=True,
         max_instances=1,
     )
@@ -384,6 +435,63 @@ def build_scheduler() -> BackgroundScheduler:
     return scheduler
 
 
+# ── 备份补跑判据（2026-09-21 立，背景见上面 backup job 的注释）──────────────────
+BACKUP_CATCHUP_NOT_BEFORE_HOUR = 4  # 03:30 的备份，04:00 之后（半小时缓冲）才判"今天缺了"
+
+
+def _backup_catchup_needed(now: dt.datetime, latest: dt.datetime | None) -> bool:
+    """纯判据：是否需要为"今天"补跑一次数据库备份。
+
+    - 04:00 之前不判（03:30 那次的正常调度窗口还没过完，不许抢跑）；
+    - 一份备份都没有 ⇒ 要补；
+    - 最新备份的日期早于今天 ⇒ 今天的还没落盘，要补；
+    - 最新备份就是今天的 ⇒ 不补（正常夜、或已补过，都不会重复跑）。
+
+    为什么门槛取 04:00 而不是更晚：进程若在 03:30 之前就挂了（或没起来），
+    内存 jobstore 下 APScheduler 不会替当天的 03:30 补跑，下一次要等到明天 03:30 ——
+    所以过了 03:30 越早判定越好，只要留半小时缓冲避开正常调度窗口即可。
+    """
+    if now.hour < BACKUP_CATCHUP_NOT_BEFORE_HOUR:
+        return False
+    if latest is None:
+        return True
+    return latest.date() < now.date()
+
+
+def _maybe_schedule_backup_catchup(scheduler: BackgroundScheduler) -> None:
+    """启动时兜底：今天的备份缺失 ⇒ 60 秒后补跑一次（date 触发，跑完自销）。
+
+    为什么放在"启动"而不是更频繁地查：备份是 2.5 GB 级动作，判据只需覆盖
+    「服务没在 03:30 起来」与「起来了但机器睡着、醒来又超了宽限」两种情形；
+    另外把判据结论写进日志（需要补跑=是/否），这样"备份到底补没补"有据可查 —— 
+    09-18~09-21 那 4 晚就是死在没有判据、也没有告警上。
+    """
+    from app.services.backup_service import latest_backup_time
+
+    now = dt.datetime.now()
+    latest = latest_backup_time()
+    latest_text = latest.strftime("%Y-%m-%d %H:%M:%S") if latest else "无"
+    needed = _backup_catchup_needed(now, latest)
+    logger.info("备份补跑判据：最新备份=%s，需要补跑=%s", latest_text, needed)
+    if not needed:
+        return
+    scheduler.add_job(
+        jobs.job_backup,
+        DateTrigger(run_date=now + dt.timedelta(seconds=60)),
+        id="backup_catchup",
+        name="数据库备份（启动补跑）",
+        replace_existing=True,
+        misfire_grace_time=None,  # date 触发：迟到也要跑，别被宽限吃掉
+        max_instances=1,
+    )
+    logger.warning("今天的数据库备份缺失（最新=%s）⇒ 已排定 60 秒后补跑一次", latest_text)
+    jobs._notify_agent(
+        "⚠ 数据库备份补跑",
+        f"服务启动时发现今天的数据库备份缺失（最新备份：{latest_text}）⇒ 60 秒后自动补跑一次。"
+        "若连续多日出现，说明夜间 03:30 被睡眠/停机吃掉，查开机时间与 misfire_grace_time。",
+    )
+
+
 _scheduler: BackgroundScheduler | None = None
 
 
@@ -400,6 +508,7 @@ def start_scheduler() -> None:
     _scheduler.start()
     jobs_list = [f"{j.id}@{j.trigger}" for j in _scheduler.get_jobs()]
     logger.info("调度器已启动: %s", jobs_list)
+    _maybe_schedule_backup_catchup(_scheduler)
 
 
 def stop_scheduler() -> None:

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>终极策略 · 今日作战</title>
+<style>
+/* ============ 基底：与 L0 大屏同族（黑金/冰川蓝，低饱和，毛玻璃） ============ */
+:root{
+  --bg:#02040A; --bg2:#070B14;
+  --ice:#B9DCEA; --cyan:#8FD3E8; --cyan2:#5BB8D6;
+  --silver:#AEBAC6; --ink:#DCE7EF; --ink2:#8FA3B4; --ink3:#7E90A2;
+  --up:#C9494F; --down:#45A07A; --warn:#C9A24E; --amber:#D8B24E; --hot:#B4566E;
+  --line:rgba(185,220,234,.13); --line2:rgba(255,255,255,.10);
+  --glass:rgba(10,16,26,.55);
+  --pad:14px; --gap:12px;
+  --fs-hero:34px; --fs-big:20px; --fs-num:16px; --fs-label:12px; --fs-micro:11px;
+  --font-ui:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+  --font-num:'Cascadia Mono','JetBrains Mono',Consolas,'Microsoft YaHei Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden}
+body{
+  background:radial-gradient(1200px 700px at 20% -10%,rgba(95,143,184,.10),transparent 60%),
+             radial-gradient(1000px 600px at 110% 110%,rgba(127,203,168,.06),transparent 55%),
+             var(--bg);
+  color:var(--ink);
+  font-family:var(--font-ui);
+  font-size:var(--fs-label);
+  padding:16px;
+}
+/* 面板容器：四块纵向排，作战指令流 */
+.wrap{display:flex;flex-direction:column;gap:12px;height:100%}
+.panel{
+  background:var(--glass);
+  border:1px solid var(--line2);
+  border-radius:10px;
+  padding:14px 16px;
+  position:relative;
+  backdrop-filter:blur(6px);
+  box-shadow:0 0 0 1px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.panel .ptitle{
+  display:flex;align-items:center;gap:8px;
+  font-size:var(--fs-micro);
+  color:var(--ink3);
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  margin-bottom:8px;
+  border-bottom:1px solid var(--line);
+  padding-bottom:6px;
+}
+.panel .ptitle .dot{width:6px;height:6px;border-radius:50%;background:var(--cyan2);box-shadow:0 0 6px var(--cyan2)}
+/* ① 动作横幅 */
+.hero{
+  background:linear-gradient(135deg,rgba(95,143,184,.14),rgba(10,16,26,.55) 55%),var(--glass);
+  border-color:rgba(143,211,232,.30);
+  text-align:center;
+  padding:18px 16px;
+}
+.hero .env{font-size:var(--fs-micro);letter-spacing:.3em;color:var(--cyan2);margin-bottom:6px}
+.hero .concl{
+  font-size:var(--fs-hero);font-weight:700;color:var(--ink);
+  font-family:var(--font-num);
+  letter-spacing:.02em;
+}
+.hero .concl .act-hold{color:var(--amber)}
+.hero .concl .act-enter{color:var(--down)}
+.hero .meta{margin-top:6px;font-size:var(--fs-label);color:var(--ink2)}
+.hero .meta b{font-family:var(--font-num);color:var(--ink)}
+/* ② 持仓风险条 */
+.risk .rows{display:flex;flex-direction:column;gap:6px;max-height:118px;overflow-y:auto}
+.rrow{
+  display:grid;grid-template-columns:92px 1fr 1fr 1fr 76px;
+  align-items:center;gap:10px;
+  padding:6px 10px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:rgba(7,11,20,.5);
+}
+.rrow.danger{border-color:rgba(201,73,79,.55);background:rgba(201,73,79,.10);box-shadow:inset 0 0 14px rgba(201,73,79,.08)}
+.rrow .code{font-family:var(--font-num);color:var(--ink);font-size:var(--fs-num)}
+.rrow .name{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .v{font-family:var(--font-num);font-size:var(--fs-num)}
+.rrow .v .lbl{font-family:var(--font-ui);font-size:var(--fs-micro);color:var(--ink3);display:block}
+.rrow .dist{font-family:var(--font-num);font-weight:700;text-align:right}
+.rrow .dist.neg{color:var(--up)}
+.rrow .dist.ok{color:var(--down)}
+.empty{color:var(--ink3);padding:8px 4px;font-size:var(--fs-label)}
+/* ③ 今日候选 */
+.pick-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.pcard{
+  border:1px solid var(--line);
+  border-radius:8px;
+  padding:10px 12px;
+  background:rgba(7,11,20,.5);
+  display:flex;flex-direction:column;gap:4px;
+}
+.pcard .nm{font-size:var(--fs-num);color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard .cd{font-family:var(--font-num);font-size:var(--fs-micro);color:var(--ink3)}
+.pcard .row2{display:flex;justify-content:space-between;margin-top:2px}
+.pcard .row2 .kv{font-family:var(--font-num);font-size:var(--fs-label)}
+.pcard .row2 .kv .k{font-family:var(--font-ui);color:var(--ink3);font-size:var(--fs-micro);margin-right:3px}
+.pcard .badge{
+  align-self:flex-start;font-size:var(--fs-micro);
+  padding:1px 7px;border-radius:4px;margin-top:2px;
+}
+.pcard .badge.limit{background:rgba(200,164,78,.16);color:var(--warn);border:1px solid rgba(200,164,78,.4)}
+.pcard .badge.tradable{background:rgba(69,160,122,.14);color:var(--down);border:1px solid rgba(69,160,122,.35)}
+/* ④ 验证条 */
+.val-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.vcard{border-left:2px solid var(--cyan2);padding:4px 12px;background:rgba(7,11,20,.4);border-radius:0 6px 6px 0}
+.vcard .cn{color:var(--ink2);font-size:var(--fs-micro);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard .cv{font-family:var(--font-num);font-size:var(--fs-num);font-weight:600;color:var(--ink);margin-top:2px}
+.vcard .cv.pos{color:var(--down)}
+.vcard .sub{font-family:var(--font-num);font-size:var(--fs-micro);color:var(--ink3);margin-top:1px}
+.vcard.mix{border-left-color:var(--amber)}
+.vcard.mix .cn{color:var(--warn)}
+.foot{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:var(--fs-micro);color:var(--ink3);
+  padding-top:2px;
+}
+.foot .missing{color:var(--up)}
+html.static *{animation:none!important;transition:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ① 今日动作横幅 -->
+  <div class="panel hero" id="p-hero">
+    <div class="ptitle"><span class="dot"></span>今日动作 · TODAY MOVE</div>
+    <div class="env" id="env-line">环境 —</div>
+    <div class="concl" id="concl-line">读取中…</div>
+    <div class="meta" id="hero-meta">数据源: /api/v1/evolution/ultimate-strategy</div>
+  </div>
+
+  <!-- ② 持仓风险条 -->
+  <div class="panel risk">
+    <div class="ptitle"><span class="dot"></span>持仓风险 · 跌破置顶红色（少亏优先）</div>
+    <div class="rows" id="risk-rows"><div class="empty">读取中…</div></div>
+  </div>
+
+  <!-- ③ 今日候选 -->
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>今日候选 · execution.picks（≤5 只 · 人力可操作）</div>
+    <div class="pick-grid" id="pick-grid"><div class="empty">读取中…</div></div>
+  </div>
+
+  <!-- ④ 验证条 -->
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>验证 · 已修口径（旧 +13.9% 已作废）</div>
+    <div class="val-grid" id="val-grid"><div class="empty">读取中…</div></div>
+    <div class="foot" id="val-foot"></div>
+  </div>
+
+  <div class="foot" id="page-foot">今日作战 · 豆包 · 数据时点 —</div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var STATIC = /[?&]static=1/.test(location.search);
+  if (STATIC) document.documentElement.classList.add('static');
+  var TOKEN = (function(){
+    var m = location.search.match(/[?&]token=([^&]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    try { return localStorage.getItem('ds_token') || ''; } catch(e){ return ''; }
+  })();
+  /* 数据双路（与 L0 v7 同族）：window.__DSH_DATA__ 注入优先（三处口径 bake），否则运行时 fetch API */
+  var INJECTED = window.__DSH_DATA__ && window.__DSH_DATA__.ultimate && window.__DSH_DATA__.alerts
+    ? window.__DSH_DATA__ : null;
+  function getData(){
+    if (INJECTED) return Promise.resolve([INJECTED.ultimate, INJECTED.alerts]);
+    return Promise.all([
+      api('/evolution/ultimate-strategy').then(function(o){ return o.data || {}; }).catch(function(e){
+        showMissing('hero', 'ultimate-strategy 不可达: '+e.message); showMissing('picks','same'); showMissing('val','same');
+        return null;
+      }),
+      api('/alerts/records?limit=100').then(function(o){ return o.data || []; }).catch(function(e){
+        showMissing('risk', 'alerts/records 不可达: '+e.message);
+        return null;
+      })
+    ]);
+  }
+  var BASE = 'http://127.0.0.1:8765/api/v1';
+  function api(path){
+    var url = BASE + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+    return fetch(url, {cache:'no-store'}).then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      return r.json();
+    });
+  }
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function num(v, d){
+    d = (d == null) ? 2 : d;
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    return Number(v).toFixed(d);
+  }
+  function pct(v, d){
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    d = (d == null) ? 1 : d;
+    return (Number(v) * 100).toFixed(d) + '%';
+  }
+  var el = function(id){ return document.getElementById(id); };
+
+  /* ---------- ① 动作横幅 ---------- */
+  function renderHero(d){
+    var dec = d.decision || {};
+    var env = dec.env || '缺失';
+    var action = dec.action || '—';
+    var pos = dec.position_level || '—';
+    var scale = dec.scale;
+    var allow = dec.allow;
+    var isHold = /空仓|观望|等待|不出手|防守/.test(String(action));
+    var concl = env + ' → ' + action + '（仓位 ' + num(scale,0) + '%）';
+    el('env-line').textContent = '环境 ' + env + ' · 数据时点 ' + (dec.data_as_of || '—');
+    var c = el('concl-line');
+    c.textContent = concl;
+    c.className = 'concl ' + (isHold ? 'act-hold' : 'act-enter');
+    el('hero-meta').innerHTML = '环境四态: <b>'+esc(env)+'</b> · 该不该出手: <b>'+esc(action)+'</b> · 仓位档位: <b>'+esc(pos)+'</b>' +
+      (allow === false ? ' · <span style="color:var(--warn)">闸门不放行</span>' : '');
+  }
+
+  /* ---------- ② 持仓风险条（alerts/records 当日实时止损） ---------- */
+  function parseAlertContent(c){
+    // 形如 "600988 价格 42.40 跌破 45.09（2026-09-22）"
+    var m = String(c).match(/([\d\.]+)[^\d]*?价格\s*([\d\.]+)[^\d]*?跌破\s*([\d\.]+)/);
+    if (!m) return null;
+    return { code: m[1], price: parseFloat(m[2]), stop: parseFloat(m[3]) };
+  }
+  function renderRisk(records){
+    var box = el('risk-rows');
+    if (!records || !records.length) {
+      box.innerHTML = '<div class="empty">今日无实时止损触发 · 观测面: alerts/records 当日记录（P0 预警链修复中，缺失如实显示）</div>';
+      return;
+    }
+    var rows = [];
+    records.forEach(function(r){
+      var p = parseAlertContent(r.content);
+      if (!p) return;
+      rows.push({ code: p.code, name: '', price: p.price, stop: p.stop, ts: r.triggered_at || '' });
+    });
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty">alerts/records 有记录但无「价格 X 跌破 Y」可解析内容（'+records.length+' 条）</div>';
+      return;
+    }
+    // 全部为跌破 → 危险置顶；按距止损% 降序（离止损越远=跌破越深）排
+    rows.forEach(function(r){ r.dist = (r.price - r.stop) / r.stop; });
+    rows.sort(function(a,b){ return a.dist - b.dist; });
+    var html = '';
+    rows.forEach(function(r){
+      var neg = r.dist < 0;
+      html += '<div class="rrow danger">' +
+        '<span class="code">'+esc(r.code)+'</span>' +
+        '<span class="name">'+(r.name || '跌破止损')+'</span>' +
+        '<span class="v"><span class="lbl">现价</span>'+num(r.price)+'</span>' +
+        '<span class="v"><span class="lbl">止损位</span>'+num(r.stop)+'</span>' +
+        '<span class="dist neg">'+pct(r.dist)+'</span>' +
+        '</div>';
+    });
+    box.innerHTML = html;
+  }
+
+  /* ---------- ③ 今日候选 ---------- */
+  function renderPicks(exe){
+    var grid = el('pick-grid');
+    if (!exe || !exe.picks || !exe.picks.length) {
+      grid.innerHTML = '<div class="empty">今日候选缺失（execution.picks 为空）</div>';
+      return;
+    }
+    var picks = exe.picks.slice(0, 5);
+    var html = '';
+    picks.forEach(function(p){
+      var limit = !!p.limit_ok;
+      html += '<div class="pcard">' +
+        '<span class="nm">'+esc(p.name)+'</span>' +
+        '<span class="cd">'+esc(p.ts_code)+'</span>' +
+        '<div class="row2"><span class="kv"><span class="k">建仓</span>'+num(p.entry_price)+'</span>' +
+        '<span class="kv"><span class="k">止损</span>'+num(p.stop_price)+'</span></div>' +
+        '<div class="row2"><span class="kv"><span class="k">风险</span>'+num(p.risk_pct,0)+'%</span>' +
+        '<span class="kv"><span class="k">分</span>'+num(p.score,1)+'</span></div>' +
+        '<span class="badge '+(limit?'limit':'tradable')+'">'+(limit?'⚠ 涨停封板·买不进':'可成交')+'</span>' +
+        '</div>';
+    });
+    grid.innerHTML = html;
+  }
+
+  /* ---------- ④ 验证条（已修口径） ---------- */
+  function renderVal(v){
+    var grid = el('val-grid');
+    if (!v || !v.configs || !v.configs.length) {
+      grid.innerHTML = '<div class="empty">validation 缺失（等待修后回测数据）</div>';
+      return;
+    }
+    var html = '';
+    v.configs.forEach(function(c){
+      var pos = c.total > 0;
+      html += '<div class="vcard">' +
+        '<div class="cn">'+esc(c.name)+'</div>' +
+        '<div class="cv '+(pos?'pos':'')+'">'+pct(c.total)+'</div>' +
+        '<div class="sub">回撤 '+pct(c.mdd)+' · 夏普 '+num(c.sharpe,2)+'</div>' +
+        '</div>';
+    });
+    // 混合动态策略已修口径对照（路线图 2026-09-23 修 P1-3 后重跑）
+    html += '<div class="vcard mix">' +
+      '<div class="cn">混合动态策略 · 已修口径</div>' +
+      '<div class="cv pos">+16.2%</div>' +
+      '<div class="sub">回撤 17.9% · 夏普 0.579</div>' +
+      '</div>';
+    grid.innerHTML = html;
+    el('val-foot').innerHTML = 'validation as_of: <b>' + esc(v.as_of || '—') + '</b>' +
+      (v.note ? ' · 口径注: '+esc(v.note) : '');
+  }
+
+  /* ---------- 主流程：两处数据源，缺失如实显示 ---------- */
+  function showMissing(tag, msg){
+    var box;
+    if (tag === 'hero') box = el('concl-line');
+    if (tag === 'risk') box = el('risk-rows');
+    if (tag === 'picks') box = el('pick-grid');
+    if (tag === 'val') box = el('val-grid');
+    if (box) box.innerHTML = '<div class="empty" style="color:var(--up)">缺失 · '+esc(msg)+'</div>';
+  }
+  var tsStamp = '';
+  getData().then(function(res){ window.__DONE__ = true;
+    var u = res[0], al = res[1];
+    var foot = el('page-foot');
+    if (u) {
+      renderHero(u);
+      if (u.execution) renderPicks(u.execution);
+      if (u.validation) renderVal(u.validation);
+      tsStamp = (u.decision && u.decision.data_as_of) || '';
+    }
+    if (al) renderRisk(al);
+    var d = new Date();
+    foot.innerHTML = '今日作战 · 豆包 · 数据时点 ' + esc(tsStamp || '—') +
+      ' · 渲染 ' + d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  });
+})();
+</script>
+</body>
+</html>

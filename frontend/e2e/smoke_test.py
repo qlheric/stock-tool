@@ -1,7 +1,8 @@
 """
 前端关键路径 E2E 冒烟测试（Playwright，webapp-testing 技能）
 
-覆盖 5 条关键路径：主页 / 早盘宝 / 尾盘宝 / 选股器 / 进化理想（E3 三线达标）
+覆盖 6 条关键路径：L0 主屏（beta3 新入口，iframe 判据面）/ 老首页 / 早盘宝 / 尾盘宝 /
+选股器 / 进化理想（E3 三线达标）
 
 每条路径校验 4 点：
   1. 页面可打开（goto domcontentloaded + 等特征文本）
@@ -53,14 +54,24 @@ from playwright.sync_api import sync_playwright  # noqa: E402 —— 必须在�
 BASE = os.environ.get("BASE", "http://localhost:5175")
 E2E_TOKEN = os.environ.get("E2E_TOKEN", "")
 
-# (名称, URL, 核心区域特征文本, 是否 mock 今日复盘为就绪) —— 特征文本取自各页
+# (名称, URL, 核心区域特征文本, 是否 mock 今日复盘为就绪, 判据面) —— 特征文本取自各页
 # header/标题，避免与导航按钮歧义；仅进化理想路径需要 mock 复盘就绪（见 docstring）
+# 判据面 face：'page' = 主文档（老页面）；'iframe' = 红客观察视图的原型帧 ——
+#   原型内容是 iframe 文档，Playwright 的 page.wait_for_selector **不穿透 iframe**，
+#   必须走 frame_locator，否则永远等不到（假红）。
 CASES = [
-    ("主页", "/", "市场情绪周期", False),
-    ("早盘宝", "/?view=morning", "早盘宝", False),
-    ("尾盘宝", "/?view=tail", "盘尾宝", False),
-    ("选股器", "/?view=screener", "选股器", False),
-    ("进化理想", "/?view=report", "三线达标进度", True),
+    # 2026-09-20 beta3（派单 20260920-2103）：默认入口换成红客观察视图 L0 主屏 ⇒
+    # 原「主页」一条拆成两条：L0 判新入口、"?view=market" 判老首页照旧可达
+    # （老代码里 market **没有独立分支**、一直靠三元链末尾 fallback 到达，故须显式写全）
+    ("L0 主屏", "/", "REDCON", False, "iframe"),
+    # 老首页的判据文本用 footer 而**不是**「市场情绪周期」：后者按 is_trade_day 门控，
+    # 非交易日不渲染 ⇒ force=1 强跑时必假红（本脚本默认 SKIP 正是为此）。
+    # footer「本工具仅供学习研究」只随 market 视图渲染，恒在 ⇒ 既能证明老首页可达、又不受日历影响。
+    ("老首页(经典视图)", "/?view=market", "本工具仅供学习研究", False, "page"),
+    ("早盘宝", "/?view=morning", "早盘宝", False, "page"),
+    ("尾盘宝", "/?view=tail", "盘尾宝", False, "page"),
+    ("选股器", "/?view=screener", "选股器", False, "page"),
+    ("进化理想", "/?view=report", "三线达标进度", True, "page"),
 ]
 
 # 最小可用「就绪」复盘（backstop.py 同款 _MIN_REPORT）：ReportPage 据此越过收盘门槛
@@ -144,7 +155,7 @@ def run() -> int:
                 f"localStorage.setItem('stockpulse_token', '{E2E_TOKEN}')"
             )
 
-        for name, path, marker, mock_report in CASES:
+        for name, path, marker, mock_report, face in CASES:
             console_errors.clear()
             api_errors.clear()
             if mock_report:
@@ -152,7 +163,11 @@ def run() -> int:
             try:
                 # 主页有 2s 实时轮询，networkidle 永不满足，故用 domcontentloaded + 等特征文本
                 page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
-                page.wait_for_selector(f"text={marker}", timeout=20000)
+                if face == "iframe":
+                    # 原型内容在 iframe 内（见 CASES 上方的 face 说明）
+                    page.frame_locator("iframe").locator(f"text={marker}").wait_for(timeout=20000)
+                else:
+                    page.wait_for_selector(f"text={marker}", timeout=20000)
                 if console_errors:
                     failures.append(f"{name}: 控制台报错 {console_errors[:3]}")
                 if api_errors:
