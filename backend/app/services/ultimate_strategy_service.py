@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from collections import defaultdict
 
 from sqlalchemy import func, select
@@ -26,6 +27,8 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.evolution import StrategyEvolution
 from app.models.kline import KlineDaily
+from app.models.master_strategy import EvolutionRound
+from app.models.selection_run import SelectionRun
 from app.quant import market_rules
 from app.services.regime_service import get_market_state
 
@@ -34,6 +37,99 @@ logger = get_logger("ultimate_strategy", "calc")
 
 def _latest_trade_date(db) -> str | None:
     return db.execute(select(func.max(KlineDaily.trade_date))).scalar()
+
+
+def _selection_state(db, date: str | None) -> dict:
+    """选股层三态（**唯一判据** —— DSH 单 `20260925-1840` §二.4 ＋ `20260925-1921` §三.2，禁第二份）。
+
+    ① `ok`    ：该日选股侧有记录 ⇒ 有候选；
+    ② `empty` ：选股侧 0 条 **且** 完成记录在、其 `qualified_count == 0` ⇒ **已跑完**、今日无合格；
+    ③ `failed`：其余 —— 无完成记录 = **未跑／中断／指标未就绪**；记录与库内条数矛盾；查询异常。
+
+    完成凭据 = 表 `selection_run`（`evolution_service._record_selection_completion()` **唯一生产**，
+    与选股行**同一次 commit** 落库）。**本版不再用 `evolution_round` 判 ②** ——
+    `20260925-1921` §二 裁定：「轮次在、选股侧 0 条」那种形态连系统自己都不认（`jobs.py:460`
+    会重跑），该落 ③；旧版拿它凑 ② 等于**把死代码当功能**（② 在本仓永远不可达）。
+
+    `evidence` 里的 `round_exists` / `round_no` 仍**保留登记**（便于与 `jobs.py:460` 的兜底判据
+    互相对照），但**不参与判定** —— 判定只看「有无完成记录 ＋ 记录里的合格数」。
+
+    **判定次序**（为何 `picked > 0` 排在最前）：候选行只可能由选股层自己写出来 ⇒ 「有候选」
+    是比「有记录」更硬的事实，且它正是页面消费的对象；若哪天记录写入环节单独坏掉，
+    页面不会把「明明选出了票」误报成失败。§三.2 的 ①② 两种输入（记录在＋>0 / 记录在＋0）
+    在本次序下分别落 `ok` / `empty`，与派单 §四.1 的三态造输入逐条对齐。
+
+    与 `jobs.py:460`（`round_exists and rec_n > 0` ⇒ 跳过重跑）的关系（派单 §三.3 要求显式写清）：
+    本条答的是「**给用户看的三态**」，那条答的是「**要不要重跑**」，两条判据**目的不同故可并存**，
+    且**同口径可互释** —— 本函数的 `evidence.candidate_count` 与那条的 `rec_n` 是**同一个量具**
+    （`jobs._screener_record_count`）。推论：`empty` 态下 `rec_n == 0` ⇒ 21:00 兜底**仍会重跑**
+    record，这是**有意的**（「跑了但没出东西」确实该重试，DSH §三.3 例）；重跑成功后记录被幂等
+    更新（`ran_at` 刷新），状态随之可能转为 `ok`。
+
+    ⚠ `empty` **只陈述数据层事实**（跑完了、落库 0 条），**不判「正常/异常」** —— 异常与否由
+    `evolution_service` 3.55 的「全 0 告警」独立负责（指标就绪＋13 条全 0 ⇒ 它报疑似故障）。
+    两条判据目的不同，`empty` 与「全 0 告警」同时成立并不矛盾。
+    """
+    checked_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        if not date:
+            return {
+                "state": "failed",
+                "reason": "无可用数据日期（kline_daily 为空）⇒ 选股层无从判定",
+                "as_of": None,
+                "checked_at": checked_at,
+                "evidence": {
+                    "candidate_count": 0, "round_exists": False, "round_no": None,
+                    "run_ran_at": None, "run_qualified": None, "run_as_of": None,
+                },
+            }
+        picked = int(
+            db.execute(
+                select(func.count(StrategyEvolution.id)).where(StrategyEvolution.trade_date == date)
+            ).scalar()
+            or 0
+        )
+        round_no = db.execute(
+            select(EvolutionRound.round_no).where(EvolutionRound.trade_date == date)
+        ).scalars().first()
+        run = db.execute(
+            select(SelectionRun.ran_at, SelectionRun.qualified_count, SelectionRun.as_of).where(
+                SelectionRun.trade_date == date
+            )
+        ).first()
+        evidence = {
+            "candidate_count": picked,
+            "round_exists": round_no is not None,
+            "round_no": round_no,
+            # 完成记录三项：**登记/对账用**，只有 `run` 在否 ＋ `run_qualified` 参与判定
+            "run_ran_at": run[0] if run is not None else None,
+            "run_qualified": int(run[1] or 0) if run is not None else None,
+            "run_as_of": run[2] if run is not None else None,
+        }
+        if picked > 0:
+            return {"state": "ok", "reason": "", "as_of": date, "checked_at": checked_at,
+                    "evidence": evidence}
+        if run is not None and int(run[1] or 0) == 0:
+            return {"state": "empty",
+                    "reason": (f"选股层完成记录在（{run[0]} 跑完）、当日合格 0 条"
+                               f" ⇒ 已跑完、今日无合格候选"),
+                    "as_of": date, "checked_at": checked_at, "evidence": evidence}
+        if run is not None:
+            # 记录称合格 >0、库内却 0 条 ⇒ 记录与数据矛盾：不掩盖，落 failed 并写清是哪一边
+            return {"state": "failed",
+                    "reason": (f"{date} 完成记录称合格 {int(run[1] or 0)} 条、库内选股侧 0 条"
+                               f" ⇒ 记录与数据不一致，选股层未产出可信结果"),
+                    "as_of": date, "checked_at": checked_at, "evidence": evidence}
+        return {"state": "failed",
+                "reason": (f"{date} 无选股层完成记录且选股侧 0 条 ⇒ 选股层未产出"
+                           f"（未跑／中断／指标未就绪）"),
+                "as_of": date, "checked_at": checked_at, "evidence": evidence}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("选股层三态判定失败: %s", exc)
+        return {"state": "failed", "reason": f"选股层状态查询异常：{exc}",
+                "as_of": date, "checked_at": checked_at,
+                "evidence": {"candidate_count": None, "round_exists": None, "round_no": None,
+                             "run_ran_at": None, "run_qualified": None, "run_as_of": None}}
 
 
 def _limit_ok(db, ts_code: str) -> bool | None:
@@ -195,8 +291,21 @@ def get_validation() -> dict | None:
 
 
 def get_ultimate_strategy(date: str | None = None) -> dict:
-    """四层数据总装（①②③实时 + ④验证层缓存）。"""
+    """四层数据总装（①②③实时 + ④验证层缓存）。
+
+    顶层 `selection_state` = 选股层三态（`ok`/`empty`/`failed` ＋ `reason` ＋ `as_of` ＋ 采集刻），
+    由 `_selection_state()` **一处**判定后下发给全部三层共用同一 `date`（原先三层各自
+    `_latest_trade_date()` 会各查一次库，且与状态判定的日期有分叉风险）。
+    """
+    db = SessionLocal()
+    try:
+        if date is None:
+            date = _latest_trade_date(db)
+        selection = _selection_state(db, date)
+    finally:
+        db.close()
     return {
+        "selection_state": selection,
         "decision": get_decision(date),
         "portfolio": get_portfolio(date),
         "execution": get_execution(date),

@@ -547,6 +547,22 @@ export interface EnvMatrixRow {
 /** line-progress-v2 完整响应 */
 /** 终极策略四层数据（混合动态策略 · 2026-09-22） */
 export interface UltimateStrategy {
+  /** 选股层三态（DSH 单 20260925-1840）：ok=有候选 · empty=已跑完且零候选 · failed=未跑/失败 */
+  selection_state: {
+    state: 'ok' | 'empty' | 'failed'
+    /** failed 态的失败原因（人话，含采集刻口径） */
+    reason: string
+    /** 该状态对应的数据日期（= 选股层判定日期） */
+    as_of: string | null
+    /** 判定时刻（本地刻，秒级） */
+    checked_at: string
+    /** 机械复算证据：候选行数 / 进化轮次是否存在 / 轮次号 */
+    evidence: {
+      candidate_count: number | null
+      round_exists: boolean | null
+      round_no: number | null
+    }
+  }
   decision: {
     date: string
     env: string | null

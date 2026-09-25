@@ -107,6 +107,12 @@ export default function UltimateStrategyPage({
     if (!Array.isArray(data.execution.picks)) missing.push('execution.picks')
     if (typeof data.execution.candidate_count !== 'number') missing.push('execution.candidate_count')
   }
+  // 1840 单：三态字段缺失 ⇒ 属「壳异常」（旧后端），不许退化成「今日无候选」
+  if (!data.selection_state || typeof data.selection_state !== 'object') {
+    missing.push('selection_state（选股层三态）')
+  } else if (typeof data.selection_state.state !== 'string') {
+    missing.push('selection_state.state')
+  }
   if (missing.length > 0) {
     return (
       <div className="page">
@@ -123,9 +129,13 @@ export default function UltimateStrategyPage({
     )
   }
 
-  // 真·无候选：结构完整但候选与精选确实为 0（盘中无信号日=合法结论）
-  const emptyNow = data.execution.picks.length === 0 && data.portfolio.total_picks === 0
-  if (emptyNow) {
+  // —— P1（1840 单）：选股层三态显式化 ——
+  // 判据**落在后端**（`data.selection_state`），前端只呈现；**禁用「数组长度为 0」当唯一信号**
+  // （那正是「选股层零行」与「真无候选」同形的来源）。②③ 文案必须明显不同（§二.2 禁令）。
+  const sel = data.selection_state
+
+  if (sel.state === 'failed') {
+    // ③ 未跑 / 失败 = 告警态：必须带失败原因与采集刻
     return (
       <div className="page">
         <div className="page-head">
@@ -133,12 +143,43 @@ export default function UltimateStrategyPage({
             ← 返回
           </button>
           <h2>终极策略 · 混合动态</h2>
-          <span className="muted">{data.decision.date}</span>
+          <span className="muted">{sel.as_of ?? data.decision.date}</span>
+        </div>
+        <div className="error">
+          ⚠ 选股层未产出：{sel.reason}
         </div>
         <div className="card">
-          <h3>今日无候选</h3>
+          <h3>这不是「今日无候选」</h3>
           <div className="muted">
-            数据日期 {data.decision.date} · API 返回成功、结构正常，候选与精选均为 0 只（盘中无信号日=合法结论；若数据管线中断，本页会显示「数据异常」而非本提示）
+            选股层状态 <b>未跑/失败</b> · 数据日期 {sel.as_of ?? '—'} · 判定刻 {sel.checked_at}
+          </div>
+          <div className="muted">
+            机械复算：候选行数 {sel.evidence.candidate_count ?? '—'} · 当日进化轮次{' '}
+            {sel.evidence.round_exists === true ? `存在（第 ${sel.evidence.round_no} 轮）` : '不存在'}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (sel.state === 'empty') {
+    // ② 跑完了但零候选 = 正常空态（文案**明说"已跑完"**，且与 ③ 明显不同）
+    return (
+      <div className="page">
+        <div className="page-head">
+          <button className="btn" onClick={onBack}>
+            ← 返回
+          </button>
+          <h2>终极策略 · 混合动态</h2>
+          <span className="muted">{sel.as_of ?? data.decision.date}</span>
+        </div>
+        <div className="card">
+          <h3>已跑完，今日无合格候选</h3>
+          <div className="muted">
+            数据日期 {sel.as_of ?? '—'} · 选股层状态 <b>已跑完且零候选</b>（正常空态）· 判定刻 {sel.checked_at}
+          </div>
+          <div className="muted">
+            机械复算：候选行数 0 · 当日进化轮次已建（第 {sel.evidence.round_no} 轮）
           </div>
           <div className="muted">
             环境 {data.decision.env ?? '未知'} · 操作 {data.decision.action} · 仓位 {data.decision.position_level}
