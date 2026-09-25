@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.kline import KlineDaily
+from app.services.forward_return import cum_return_pct, day_ratio
 
 logger = get_logger("profit_effect", "calc")
 
@@ -49,16 +50,21 @@ def calc_profit_effect(ts_code: str, lookback: int = 20) -> dict | None:
     closes = [k.close for k in krows if k.close is not None]
     if len(closes) < 5:
         return None
+    # 与 `closes` 对齐：下面算累计涨幅要按「有效收盘」的尾部取窗口，故同步剔除空收盘行
+    krows = [k for k in krows if k.close is not None]
 
     last = closes[-1]
 
-    # 20日累计涨幅
-    idx_20 = max(0, len(closes) - 21)
-    ret_20d = (last / closes[idx_20] - 1) * 100 if closes[idx_20] > 0 else 0.0
-
-    # 5日累计涨幅
-    idx_5 = max(0, len(closes) - 6)
-    ret_5d = (last / closes[idx_5] - 1) * 100 if closes[idx_5] > 0 else 0.0
+    # 20日累计涨幅 / 5日累计涨幅：一律走「日收益累乘」（派单 20260925-1746 §二）。
+    # 原 `last/closes[-21]-1` 是**跨除权日端点比值** ⇒ 前端会显示 -29% 级假暴跌。
+    # 窗口对齐（易错，已踩）：改前取 `closes[max(0,len-21):]` = 21 个收盘价 = **20 段**收益；
+    # 改后每条 K 线贡献 1 段 ⇒ 须取 **20 条**，即 `krows[max(1, len-20):]`。
+    # 若不去掉首条，会多累乘一段（首条相对窗口外前一日）⇒ 无除权票也会凭空差 0.4~3 pct 点。
+    # `pct_chg` 缺失致窗口作废时保持既有 0.0 缺省（本处只换算法，不改字段语义与类型）。
+    _r20 = cum_return_pct([day_ratio(k) for k in krows[max(1, len(krows) - 20) :]])
+    ret_20d = _r20 if _r20 is not None else 0.0
+    _r5 = cum_return_pct([day_ratio(k) for k in krows[max(1, len(krows) - 5) :]])
+    ret_5d = _r5 if _r5 is not None else 0.0
 
     # 20日上涨天数占比
     recent = closes[-min(20, len(closes)):]

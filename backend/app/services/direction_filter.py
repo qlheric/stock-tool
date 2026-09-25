@@ -56,9 +56,13 @@ def compute_ret20(returns: Sequence[float], window: int = 20) -> float | None:
     """
     if returns is None or len(returns) < window:
         return None
-    hist = [float(v) for v in list(returns)[-window:]]
+    # 派单 20260925-1746 §一：`None` 判定必须**先于** `float()`。
+    # 原写法 `[float(v) for v in ...]` 遇到 `None` 先抛 `TypeError`，使下面那句守卫**不可达**；
+    # 而调用侧（`factor_combo_service.apply_factor_combo`）吞异常 ⇒ 任何依赖本函数的修复静默空转。
+    hist = list(returns)[-window:]
     if any(v is None for v in hist):
         return None
+    hist = [float(v) for v in hist]
     cum = 1.0
     for r in hist:
         cum *= (1.0 + r)

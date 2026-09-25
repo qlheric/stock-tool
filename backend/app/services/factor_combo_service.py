@@ -32,6 +32,7 @@ import datetime as dt
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.services.direction_filter import compute_ret20
+from app.services.forward_return import cum_return_pct
 
 logger = get_logger("factor_combo", "calc")
 
@@ -54,6 +55,36 @@ def _z_map(vals: dict[str, float]) -> dict[str, float]:
     if sd == 0:
         return {k: 0.0 for k in vals}
     return {k: ((v - mean) / sd if v is not None else 0.0) for k, v in vals.items()}
+
+
+def _pct_ratio(pct) -> float | None:
+    """`pct_chg`（百分数）→ 日收益小数。**缺失保留 `None`，绝不填 0**（派单 `20260925-1716` §二）。"""
+    return (pct / 100.0) if pct is not None else None
+
+
+def _ret20(rs20) -> float | None:
+    """20 日累计收益（复权口径）。**含 `None` ⇒ 整条 `None`**。
+
+    ⚠ 守卫必须落在**调用点**，不能指望 `compute_ret20` 自带的那句：
+      `direction_filter.py:59` 先 `hist = [float(v) for v in …]`、L60-61 才 `any(v is None …)`
+      ⇒ 传入 `None` 在 `float()` 就 `TypeError`，**那句守卫不可达**。
+    派单 `20260925-1716` §二「`compute_ret20` 已有 `None` 守卫，直接让它生效」的前提**经实测不成立**
+    （本探针首跑即被它打崩，见回执）。`compute_ret20` 本体按该单 §五 **不动**，故守卫落在这里。
+    """
+    if any(r is None for r in rs20):
+        return None
+    return compute_ret20(rs20, 20)
+
+
+def _vol20(rs20) -> float | None:
+    """20 日日收益的总体标准差（小数）。**含 `None` 即整条 `None`**（与 `ret20` 同口径，选项 a）。
+
+    旧写 `sum(rs20)/len(rs20)` 在 `None` 上会 `TypeError` ⇒ 这也是「NULL 当 0%」必须一并收口的原因。
+    """
+    if any(r is None for r in rs20):
+        return None
+    mean_r = sum(rs20) / len(rs20)
+    return (sum((v - mean_r) ** 2 for v in rs20) / len(rs20)) ** 0.5
 
 
 def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
@@ -99,7 +130,7 @@ def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
 
     by_code: dict[str, list] = defaultdict(list)
     for ts, td, close, pct, vol, amt in rows:
-        by_code[ts].append((td, close, (pct or 0) / 100.0, vol, amt))
+        by_code[ts].append((td, close, _pct_ratio(pct), vol, amt))
 
     # 逐只算因子 + fwd5
     snap_by_date: dict[str, dict[str, dict]] = defaultdict(dict)
@@ -115,15 +146,15 @@ def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
             # 复用 direction_filter.compute_ret20（禁第二份复写）。禁用 close[i]/close[i-20]-1：
             # 复合序列跨除权日会造假暴跌（300803.SZ @2026-09-22 实测 -27.55% vs 真值 +5.06%）。
             # 窗口与原式端点对齐：原式 = Π(1+r[k]) , k∈[i-19, i] 共 20 个日收益。
-            ret20 = compute_ret20(rs20, 20)
+            ret20 = _ret20(rs20)
             vols60 = [x[3] for x in seq[i - 59:i + 1] if x[3]]
             turn = (vol / (sum(vols60) / len(vols60))) if vols60 and vol else None
-            mean_r = sum(rs20) / len(rs20)
-            vol20 = (sum((v - mean_r) ** 2 for v in rs20) / len(rs20)) ** 0.5
+            vol20 = _vol20(rs20)
             amts20 = [x[4] for x in seq[i - 19:i + 1] if x[4]]
             amt_rel = (amt / (sum(amts20) / len(amts20))) if amts20 and amt else None
-            c5 = seq[i + 5][1]
-            fwd5 = (c5 / close - 1) if (c5 and close) else None
+            # fwd5 口径（2026-09-25 派单 20260925-1716 §一）：原 `c5/close - 1` 同为裸 close 端点比值
+            # ⇒ 除权日会把假暴跌写进 IC 目标。现改复权口径（逐日累乘 pct_chg），窗口与原式对齐（i+1..i+5）。
+            fwd5 = cum_return_pct([x[2] for x in seq[i + 1:i + 6]])
             if None in (ret20, turn, vol20, amt_rel, fwd5):
                 continue
             snap_by_date[td][ts] = {
@@ -193,7 +224,7 @@ def build_factor_values(db, ts_codes: list[str], as_of: str | None = None,
 
     by_code: dict[str, list] = defaultdict(list)
     for ts, td, close, pct, vol, amt in rows:
-        by_code[ts].append((td, close, (pct or 0) / 100.0, vol, amt))
+        by_code[ts].append((td, close, _pct_ratio(pct), vol, amt))
 
     out: dict[str, dict[str, float]] = {f: {} for f in FACTORS}
     for ts, seq in by_code.items():
@@ -204,14 +235,15 @@ def build_factor_values(db, ts_codes: list[str], as_of: str | None = None,
         vol, amt = seq[i][3], seq[i][4]
         rs20 = [x[2] for x in seq[i - 19:i + 1]]  # 最近 20 个日收益（含当日）
         # 同上：ret20 用 pct_chg 累乘（复权口径），窗口端点与旧式 i-20→i 对齐
-        ret20 = compute_ret20(rs20, 20)
+        ret20 = _ret20(rs20)
         if ret20 is not None:
             out["ret20"][ts] = ret20
         vols60 = [x[3] for x in seq[i - 59:i + 1] if x[3]]
         if vols60 and vol:
             out["turn_proxy"][ts] = vol / (sum(vols60) / len(vols60))
-        mean_r = sum(rs20) / len(rs20)
-        out["vol20"][ts] = (sum((v - mean_r) ** 2 for v in rs20) / len(rs20)) ** 0.5
+        v20 = _vol20(rs20)
+        if v20 is not None:
+            out["vol20"][ts] = v20
         amts20 = [x[4] for x in seq[i - 19:i + 1] if x[4]]
         if amts20 and amt:
             out["amt_rel"][ts] = amt / (sum(amts20) / len(amts20))

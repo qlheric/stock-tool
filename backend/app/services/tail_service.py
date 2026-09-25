@@ -22,7 +22,7 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.kline import KlineDaily
 from app.models.tail_pick import TailPick
-from app.services.forward_return import forward_return_pct
+from app.services.forward_return import backward_return_pct, forward_return_pct
 
 logger = get_logger("tail", "calc")
 
@@ -1076,10 +1076,15 @@ def run_tail_screen_history(date: str, limit: int = MAX_RESULTS, threshold: floa
                 avg5 = sum(closes[-5:]) / 5
                 if avg5 > 0:
                     vol_ratio = round((r.vol or 0) / avg5, 2)
-            if len(closes) >= 6 and closes[-5] > 0:
-                pct_5d = round((r.close / closes[-5] - 1) * 100, 2)
-            if len(closes) >= 21 and closes[-20] > 0:
-                pct_20d = round((r.close / closes[-20] - 1) * 100, 2)
+            # 5/20 日涨幅：一律走「日收益累乘」（派单 20260925-1746 §二），照抄本文件
+            # `L886-892` 的既有范式（`forward_return` 家族），禁跨除权日 close 端点比值。
+            # 这里是**回溯**口径：`h` 只含 `date` **之前**的 K 线（L1054 `trade_date < date`），
+            # 故须把当日 `r` 接在尾部 ⇒ `h + [r]` 以基准日为最后一条（`backward_return_pct` 契约），
+            # 取末 5/20 条 = 原式 `closes[-5]`/`closes[-20]` → `r.close` 的**同一段数**。
+            if len(closes) >= 6:
+                pct_5d = backward_return_pct(h + [r], 5)
+            if len(closes) >= 21:
+                pct_20d = backward_return_pct(h + [r], 20)
         pe_ttm = None
         try:
             from app.models.enhance import ValuationDaily

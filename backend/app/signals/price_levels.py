@@ -68,13 +68,19 @@ def calc_price_levels(klines: list, indicator: dict, horizon: str = "mid") -> di
     atr = indicator.atr if indicator and indicator.atr else (recent_high - recent_low) * 0.05
     atr_mult = {"short": 1.5, "short_mid": 2.0, "mid": 2.0, "mid_long": 2.5, "long": 3.0}.get(horizon, 2.0)
     if len(closes) >= 21:
-        rets = [
-            (closes[i] / closes[i - 1] - 1) * 100
-            for i in range(len(closes) - 20, len(closes))
-        ]
-        vol20 = statistics.pstdev(rets)
-        if vol20 > 5.0:
-            atr_mult = min(atr_mult + 0.5, 3.5)  # 高波动放宽一档，上限 3.5×
+        # 20 日波动率：日收益一律经 `forward_return.day_ratio`（派单 20260925-1746 §二）：
+        # 原 `closes[i]/closes[i-1]-1` 是**跨除权日端点比值** ⇒ 除权日会造出一个 -30% 级
+        # 假收益，把 vol20 直接顶过 5.0 ⇒ `atr_mult` 被**无端放宽一档**（止损变宽）。
+        # 窗口与原式同一段数：`klines[-20:]` 的 20 条日收益 ≡ 原 `range(len-20, len)`。
+        # 延迟导入：`app.signals` 层不依赖 `app.services`（照 `import statistics` 既有风格，避免环）。
+        from app.services.forward_return import day_ratio
+
+        _kv = [k for k in klines if k.close is not None]
+        _rets = [r for r in (day_ratio(k) for k in _kv[-20:]) if r is not None]
+        if len(_rets) >= 2:
+            vol20 = statistics.pstdev([r * 100.0 for r in _rets])
+            if vol20 > 5.0:
+                atr_mult = min(atr_mult + 0.5, 3.5)  # 高波动放宽一档，上限 3.5×
     stop = round(entry_lo - atr_mult * atr, 2)
 
     # 目标：确保高于买入上沿

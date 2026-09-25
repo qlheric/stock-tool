@@ -20,6 +20,7 @@ from app.models.indicator import IndicatorDaily
 from app.models.kline import KlineDaily
 from app.models.stock import StockBasic
 from app.models.strategy_parameter import StrategyParameter
+from app.services.forward_return import cum_return_pct, day_ratio
 
 logger = get_logger("param_evol", "calc")
 
@@ -230,16 +231,29 @@ def evolve_parameters(days: int = REPLAY_DAYS, min_samples: int = MIN_SAMPLES) -
             d_pct = {}
             fwd = dates[i + 3] if i + 3 < len(dates) else None
             if fwd:
-                base_rows = db.execute(
-                    select(KlineDaily).where(KlineDaily.trade_date == d)
-                ).scalars().all()
-                fwd_rows = db.execute(
-                    select(KlineDaily).where(KlineDaily.trade_date == fwd)
-                ).scalars().all()
-                fwd_close = {k.ts_code: k.close for k in fwd_rows if k.close}
-                for k in base_rows:
-                    if k.close and k.ts_code in fwd_close and fwd_close[k.ts_code]:
-                        d_pct[k.ts_code] = round((fwd_close[k.ts_code] / k.close - 1) * 100, 2)
+                # 3 日累计涨幅一律走「日收益累乘」（派单 20260925-1746 §二）：
+                # 原 `fwd_close/close - 1` 是**跨除权日端点比值**，而本值是 Optuna 目标
+                # 函数的胜率输入 ⇒ 学错的参数会**下发到选股**。
+                # 窗口 = (d, fwd] 各日日收益；任一日 `pct_chg` 与 `close/pre_close` 双缺
+                # ⇒ 日收益为 None ⇒ 该票本日不作数（不把 NULL 当 0%，也不猜）。
+                span_rows = (
+                    db.execute(
+                        select(KlineDaily)
+                        .where(KlineDaily.trade_date > d, KlineDaily.trade_date <= fwd)
+                        .order_by(KlineDaily.trade_date.asc())
+                    )
+                    .scalars()
+                    .all()
+                )
+                seq: dict[str, list] = {}
+                for k in span_rows:
+                    seq.setdefault(k.ts_code, []).append(k)
+                for ts_code, seq_rows in seq.items():
+                    if len(seq_rows) != 3:  # 窗口不齐（停牌/缺行）⇒ 不作数
+                        continue
+                    v = cum_return_pct([day_ratio(x) for x in seq_rows])
+                    if v is not None:
+                        d_pct[ts_code] = v
             pct3[d] = d_pct
 
         # 4. 对每个策略：Optuna 贝叶斯优化搜索最优因子参数（2026-08-28 升级，

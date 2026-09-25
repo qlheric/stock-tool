@@ -12,6 +12,7 @@ from app.core.logging import get_logger
 from app.models.indicator import IndicatorDaily
 from app.models.kline import KlineDaily
 from app.models.stock import StockBasic
+from app.services.forward_return import cum_return_pct, day_ratio
 from app.services.indicator_service import kline_to_df
 from app.indicators import compute_all
 
@@ -480,31 +481,43 @@ def eval_condition(cond: str, klines: list, indicators: dict, params: dict | Non
         # 依据：A 股短期反转为主（5-20 日反转 IC 0.04-0.05，一年动量 RankIC -0.46%），
         # 全程 12 月动量被近 1 个月反转污染 → 剔除后动量信号更干净（投资理论学习 8-29）。
         # 数据不足时退化为"最早可用近似"（与旧逻辑同精神）。
+        # ⚠ 口径修正（2026-09-25 派单 20260925-1716 §一.1）：原用端点**裸 close 比值**，
+        #   而 kline_daily.close 是「前复权快照 + 之后裸价追加」的混合序列（adj_factor 恒 1.0，
+        #   不承载复权信息）⇒ 跨除权日造假暴跌 ⇒ 合格票被误判「动量不足」剔除。
+        #   现改为逐日累乘 pct_chg（复权口径）；**窗口端点一列未动**（仍 [-start_gap-1, -end_gap-1]）。
         end_gap = min(20, len(klines) - 2)
         end_close = klines[-end_gap - 1].close if end_gap > 0 else close
         start_gap = min(end_gap + 250, len(klines) - 1)
         base = klines[-start_gap - 1].close
         if not base or base <= 0 or not end_close or end_close <= 0:
             return False, "数据不足"
-        mom = (end_close / base - 1) * 100
+        seg = klines[-start_gap:-end_gap] if end_gap > 0 else klines[-start_gap:]
+        mom = cum_return_pct([day_ratio(x) for x in seg])
+        if mom is None:
+            return False, "数据不足"
         return bool(mom > 0), f"12-1月动量 {mom:+.1f}%（动量）"
     if cond == "volatility_low":
-        # 20 日波动率：近 20 日收盘收益率标准差（%）
-        window = [x.close for x in klines[-21:] if x.close]
-        if len(window) < 15:
+        # 20 日波动率：近 20 日**复权日收益**标准差（%）
+        # ⚠ 口径修正（2026-09-25 派单 20260925-1716 §一.1）：原用 close[i]/close[i-1]，
+        #   除权点会造出一个假巨幅收益 ⇒ 波动率虚高 ⇒ 判「不够低波」误剔除。
+        #   窗口与旧式一致：仍是最近 20 个交易日的日收益（klines[-20:]）。
+        rets = [day_ratio(x) for x in klines[-20:]]
+        if len(rets) < 15 or any(r is None for r in rets):
             return False, "数据不足"
-        rets = [(window[i] / window[i - 1] - 1) * 100 for i in range(1, len(window))]
         import statistics
 
-        vol = statistics.pstdev(rets)
+        vol = statistics.pstdev([r * 100 for r in rets])
         return bool(vol < 3.5), f"20日波动率 {vol:.1f}%<3.5（风控）"
     if cond == "trend_strength":
         # 60 日相对强度：近 60 日涨幅 > 15%（趋势确认）
+        # ⚠ 口径修正（2026-09-25 派单 20260925-1716 §一.1）：同 momentum_12m，改复权口径。
         idx = min(60, len(klines) - 1)
         base = klines[-idx - 1].close
         if not base or base <= 0:
+            return False, "数据不足"   # 基准日数据缺失（数据可得性判据不变，只换收益口径）
+        gain = cum_return_pct([day_ratio(x) for x in klines[-idx:]])
+        if gain is None:
             return False, "数据不足"
-        gain = (close / base - 1) * 100
         return bool(gain > 15), f"60日涨幅 {gain:+.1f}%（趋势强度）"
 
     # ---------------- 技术面因子（原有一致） ----------------
