@@ -1,0 +1,20 @@
+{
+  "tradeDay": false,
+  "tradeDayDetail": "is_trade_day=False（trade_date=2026-09-18）",
+  "stats": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "rows": [
+    {
+      "scenario": "page-1440-alerts",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    }
+  ],
+  "failures": []
+}

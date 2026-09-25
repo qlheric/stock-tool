@@ -45,9 +45,10 @@ _tmp_*.py
 *.tsbuildinfo
 =ro
 
-# 视觉回归基线图（单张最大 2.2 MB × 80 件，可再生产物；2026-09-25 DSH 基线提交时剔出）
-# ⚠️ 这是**暂缓**不是定论：若团队要把基线图纳入版本管理（视觉回归本就需要它），另案决定后撤掉本行。
-frontend/e2e/backstop/
+# 视觉回归基线图（2026-09-25 DSH 基线提交；老大当日拍「纳入」）
+# 只入库**参考面** `backstop/baseline/`（33 件 / 11.5 MB）+ 根 `manifest.json`；
+# **不入库运行输出面** `backstop/current/`（每次跑都重生成，9.8 MB）—— 语义上它就是「本次结果」，不是基线。
+frontend/e2e/backstop/current/
 tmp_*/
 # 只锚在 scripts/ 根（不递归）⇒ scripts/archive/tmp_*.py 属归档历史，仍可提交
 scripts/tmp_*
