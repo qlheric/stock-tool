@@ -670,6 +670,7 @@ def run_rebound(limit: int = 20, _force: bool = False, bg: bool = False) -> dict
     new_added: list[dict] = []
     today_triggers: list[dict] = []
     scan_detail = []
+    written: dict = {}  # 本轮写过的行 {ts_code: st} —— 供 audit_watch_caliber 对账
 
     for ts_code, symbol, name in pool:
         try:
@@ -685,6 +686,7 @@ def run_rebound(limit: int = 20, _force: bool = False, bg: bool = False) -> dict
                 continue
             is_new = ts_code not in watch_by_code
             _upsert_watch(ts_code, symbol, name, verify, st, today, is_new)
+            written[ts_code] = st
             if is_new:
                 new_added.append(_watch_dict(ts_code, symbol, name, verify, st, today, True))
             # 触发记录（ready 状态 → 记入时机库）
@@ -699,7 +701,20 @@ def run_rebound(limit: int = 20, _force: bool = False, bg: bool = False) -> dict
 
     # 2. 池内其他股票（本轮扫描未命中主升认证的保留原状态，但推进快照）
     # 注：候选池外已入池股票（如已深跌多日）仍需推进 —— 从 DB 兜底再扫一次
-    _refresh_existing_watch(watch_rows, watch_by_code, today)
+    written.update(_refresh_existing_watch(watch_rows, watch_by_code, today))
+
+    # 2b. 口径自洽审计（1853 单 §三.4）：每次刷新打一行，**恒为 0 才绿**
+    _cal = audit_watch_caliber(written)
+    if _cal["mixed"]:
+        logger.warning(
+            "A杀反抽 混口径行数 = %d（应恒为 0）· 已核 %d 行 · 明细=%s",
+            _cal["mixed"], _cal["checked"], _cal["rows"],
+        )
+    else:
+        logger.info(
+            "A杀反抽 混口径行数 = 0 · 已核 %d 行 · 未核 %d 行（未核=写完回读不到）",
+            _cal["checked"], _cal["unknown"],
+        )
 
     # 3. 回填触发记录 + 独立进化（时机优化）
     _backfill_triggers()
@@ -783,10 +798,14 @@ def _upsert_watch(ts_code, symbol, name, verify, st, today, is_new) -> None:
         db.close()
 
 
-def _refresh_existing_watch(watch_rows, watch_by_code, today) -> None:
-    """池内未被本轮候选覆盖的股票（可能已深跌多日仍在池内）也推进快照。"""
+def _refresh_existing_watch(watch_rows, watch_by_code, today) -> dict:
+    """池内未被本轮候选覆盖的股票（可能已深跌多日仍在池内）也推进快照。
+
+    返回本轮**真正写过**的行 `{ts_code: st}`，供 `audit_watch_caliber` 对账（未写过的行不在内）。
+    """
     from app.models.rebound_watch import ReboundWatch
 
+    written: dict = {}
     db = SessionLocal()
     try:
         for w in watch_rows:
@@ -797,19 +816,47 @@ def _refresh_existing_watch(watch_rows, watch_by_code, today) -> None:
                 if len(df) < 40:
                     continue
                 st = _advance_status(df, w.ts_code, w.name)
-                if st["status"] != w.status or st["drawdown"] != w.drawdown_now:
-                    w.status = st["status"]
-                    w.drawdown_now = st["drawdown"]
-                    w.rsi_now = st["rsi"]
-                    w.volume_ratio_now = st["volume_ratio"]
-                    w.pattern_now = st["pattern"]
-                    w.crash_count = st["crash_count"]
-                    w.drop_days = st["drop_days"]
-                    w.target_price = st["target_price"]
-                    w.stop_price = st["stop_price"]
-                    w.last_check_date = today
-                    if st["status"] == ST_READY:
-                        _record_trigger(w.ts_code, w.symbol, w.name, None, st, today)
+                # 守卫 = **四处全比**（不是只看 status/drawdown）：若一行已是混口径而这两项恰好
+                # 没变，只看它们会 `continue` ⇒ 该行**永不自愈、且因不在 `written` 里而永不被审计**。
+                if (
+                    st["status"] == w.status
+                    and st["drawdown"] == w.drawdown_now
+                    and st["peak_high"] == w.peak_high
+                    and st["target_price"] == w.target_price
+                    and st["stop_price"] == w.stop_price
+                ):
+                    continue
+                # 🔴 `watch_rows` 是 `_load_watch_all()` 在 `finally` 里 `close()` 之后返回的
+                # **游离对象**：改它们、再用**本函数新开的 session** `commit()` **不落库**
+                # （2026-09-25 实测：内存里已改成 `7.23/-25.4/main_up`，回读仍是
+                # `999.0/-55.0/deep` 一位未变 ⇒ 该分支历史上等于 no-op，含 `peak_high` 之前
+                # 就有的 `status/drawdown/target/stop`）。⇒ **必须在本 session 内重新取行再改**
+                # （`_upsert_watch` 本就是 select-then-mutate，故它没有这个问题）。
+                row = db.execute(
+                    select(ReboundWatch).where(ReboundWatch.ts_code == w.ts_code)
+                ).scalar_one_or_none()
+                if row is None:
+                    continue  # 两次查询之间该行被删 ⇒ 跳过，不写
+                if st["peak_high"] is None:
+                    continue  # 峰值取不到就**整行不写**：只写一半正是本单要治的混口径
+                # ⚠ 这四处**必须同批写**（1853 单）：由**同一个 `df`、同一个 60 日窗**算出。
+                # 只写一半（峰值留旧、回撤/目标价更新）⇒ 同一行两把尺子 —— 除权日必发生；
+                # 「峰值滚出 60 日窗」「窗内创新高」也会发生。
+                # 不变量与审计见 `audit_watch_caliber`（`混口径行数` 恒须为 0）。
+                row.status = st["status"]
+                row.drawdown_now = st["drawdown"]
+                row.peak_high = st["peak_high"]
+                row.rsi_now = st["rsi"]
+                row.volume_ratio_now = st["volume_ratio"]
+                row.pattern_now = st["pattern"]
+                row.crash_count = st["crash_count"]
+                row.drop_days = st["drop_days"]
+                row.target_price = st["target_price"]
+                row.stop_price = st["stop_price"]
+                row.last_check_date = today
+                written[w.ts_code] = st
+                if st["status"] == ST_READY:
+                    _record_trigger(w.ts_code, w.symbol, w.name, None, st, today)
             except Exception:  # noqa: BLE001
                 continue
         db.commit()
@@ -817,6 +864,77 @@ def _refresh_existing_watch(watch_rows, watch_by_code, today) -> None:
         logger.warning("A杀反抽池内刷新失败: %s", exc)
     finally:
         db.close()
+    return written
+
+
+# 同一行内**必须逐位同源**的四个读数：(库存列名, `_advance_status` 返回键)
+_CALIBER_FIELDS = (
+    ("peak_high", "peak_high"),
+    ("drawdown_now", "drawdown"),
+    ("target_price", "target_price"),
+    ("stop_price", "stop_price"),
+)
+
+
+def audit_watch_caliber(st_map: dict) -> dict:
+    """**不变量审计**：同一行的价格块必须「同刻同源」。
+
+    判据（§二.3）：**逐位相等**，不是近似 —— `st_map` 是写入时用的 `st`，四处同源于
+    同一个 `df`、同一个 60 日窗，落库又是 IEEE754 double 往返无损。
+    **四处全查**：`peak_high` 单独错（只改一半）、`target/stop` 错（复权基准没跟上）
+    与 `dd` 错，三种病**同形**，只查一个必漏。
+
+    为什么需要它：`_refresh_existing_watch` 历史上只写回撤/目标价、**从不回写 `peak_high`**
+    ⇒ 该行直到再次进候选池被 upsert 才自洽。**除权日**必然触发；**「峰值滚出 60 日窗」
+    或「窗内创新高」**同样触发（本轮实测：`0/16` 行处于混口径，但这三条路都通着）。
+
+    调用点：`run_rebound` 每次刷新后打一行「混口径行数 = N」（`N` 恒为 0 才绿）。
+    `st_map` 为空 ⇒ 全 0（没写过任何行，没有可对账的面），**不是绿**，故单列 `checked`。
+
+    ponytail: 逐行一次 `select`（池 ~16 只）；池上千只时改一次 `in_` 批量查。
+    """
+    from app.models.rebound_watch import ReboundWatch
+
+    mixed: list = []
+    unknown: list = []
+    checked = 0
+    db = SessionLocal()
+    try:
+        for code, st in (st_map or {}).items():
+            row = db.execute(
+                select(ReboundWatch).where(ReboundWatch.ts_code == code)
+            ).scalar_one_or_none()
+            if row is None:
+                unknown.append({"ts_code": code, "reason": "写完回读不到该行（落库失败／被并发删）"})
+                continue
+            bad = [col for col, key in _CALIBER_FIELDS if getattr(row, col) != st.get(key)]
+            if bad:
+                mixed.append(
+                    {
+                        "ts_code": code,
+                        "fields": bad,
+                        "row": {c: getattr(row, c) for c, _ in _CALIBER_FIELDS},
+                        "st": {c: st.get(k) for c, k in _CALIBER_FIELDS},
+                    }
+                )
+            else:
+                checked += 1
+    except Exception as exc:  # noqa: BLE001
+        # 审计自己坏掉 ⇒ 不是「没问题」，必须显式报出来（三态，别退化成 0）
+        logger.warning("A杀反抽 口径审计执行失败: %s", exc)
+        return {"checked": checked, "mixed": -1, "unknown": len(unknown), "rows": [],
+                "unknown_rows": unknown, "error": str(exc),
+                "as_of": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    finally:
+        db.close()
+    return {
+        "checked": checked,
+        "mixed": len(mixed),
+        "unknown": len(unknown),
+        "rows": mixed,
+        "unknown_rows": unknown,
+        "as_of": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
 
 def _record_trigger(ts_code, symbol, name, verify, st, today) -> dict | None:

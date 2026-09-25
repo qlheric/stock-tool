@@ -42,6 +42,7 @@ from app.models.concept import ConceptBoard, ConceptMember
 from app.models.financial_factor import FinancialFactor
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
+from app.models.selection_run import SelectionRun
 
 __all__ = [
     "StockBasic",
@@ -109,4 +110,5 @@ __all__ = [
     "FinancialFactor",
     "ShadowPick",
     "RegimeGateShadow",
+    "SelectionRun",
 ]

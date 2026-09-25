@@ -15,12 +15,13 @@ import datetime as dt
 import json
 import time
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.evolution import EvolutionSkill, StrategyEvolution
 from app.models.kline import KlineDaily
+from app.models.selection_run import SelectionRun
 from app.services.forward_return import forward_return_pct
 
 logger = get_logger("evolution", "calc")
@@ -173,6 +174,61 @@ def _wait_indicator_ready(
         time.sleep(interval_s)
 
 
+# ===== 选股层「跑全」判据（2026-09-25 · DSH 派单 `20260925-1921`）=====
+# 13 = 8 条核心选股策略（`CORE_EVOLUTION_STRATEGIES`）＋ 5 条行业精选（`list_industries()[:5]`）。
+# 复用于两处，**同一个字面量只能有一份**（两份副本必然分叉）：
+#   ① 下面 3.55「全 0 告警」的前置（原就地写的 `_ALL_ZERO_MIN = 13`）；
+#   ② 「选股层完成记录」的写入门（`_record_selection_completion`）。
+_SELECTION_STRATEGY_MIN = 13
+
+
+def _record_selection_completion(
+    db, today: str, *, qualified_count: int, attempted: int, indicators_ready: bool
+) -> bool:
+    """写当日「选股层完成记录」（**唯一生产者** · 与选股行同一次 commit 落库）。
+
+    这条记录 = 「选股层**真的跑完了**」的显式凭据，是终极页三态里 `empty`（跑完但 0 合格）
+    可被区分出来的前提。**0 合格照样写**（派单 §三.1 关键条：0 不能导致「什么都不写」）。
+
+    **写入门**（两者都满足才写；任一不满足 ⇒ 不写 ⇒ 消费侧 `_selection_state` 判 ③ `failed`）：
+      ① `indicators_ready`：`_wait_indicator_ready()` 返回 True。指标未就绪窗里跑的**不算跑完**
+         —— `app/collectors/jobs.py:452-456` 记的 `09-15`/`09-16` 病灶正是这一形态
+         （轮次建了、选股侧 0 条，那份 0 样本并非「今日真无合格」）。
+      ② `attempted >= _SELECTION_STRATEGY_MIN`：13 条策略**逐条都成功返回**（与 3.55 全 0 告警
+         同一前置、同一常量）。
+
+    ⚠️ 已知天花板（**有意**，不是将就）：`attempted` 数的是**成功返回**的条数 —— 某条策略因
+    无关原因抛错也会让本轮判「没跑完」（页面显示 ③ 未跑/中断）。依据：DSH 口径「缺失必须响亮」，
+    宁可多报一次 ③，也不让「少跑一半」冒充「跑完了」。若日后要放宽，改成 `attempted >= 1`
+    并同步改本注 + 派单 §三.3 的互释段。
+
+    返回是否写入（供调用方打可 grep 的日志行）。
+    """
+    if not (indicators_ready and attempted >= _SELECTION_STRATEGY_MIN):
+        # 可 grep 的「不写」理由行：排障时能一眼看出是门拦的，不是崩溃
+        logger.warning(
+            "进化-选股层完成记录未写（指标就绪=%s，策略成功返回 %d/%d 条）⇒ 当日判「未跑完」",
+            indicators_ready, attempted, _SELECTION_STRATEGY_MIN,
+        )
+        return False
+    ran_at = _now()
+    # 数据日期：写记录时行情表的最大交易日（与 trade_date 一般相同；不同即说明跑在旧数据上，
+    # 这个字段就是为了让这种情形**可查**，不必再去猜）
+    as_of = db.execute(select(func.max(KlineDaily.trade_date))).scalar() or today
+    row = (
+        db.query(SelectionRun).filter(SelectionRun.trade_date == today).first()
+    )  # 幂等：同日重跑就地更新（21:00 兜底重跑即走这条）
+    if row is None:
+        row = SelectionRun(trade_date=today)
+        db.add(row)
+    row.ran_at = ran_at
+    row.qualified_count = int(qualified_count or 0)
+    row.as_of = as_of
+    row.strategies_attempted = int(attempted)
+    row.note = f"指标就绪=是；策略成功返回 {attempted}/{_SELECTION_STRATEGY_MIN} 条"
+    return True
+
+
 def record_daily_strategies() -> dict:
     """记录当日各策略选股快照（幂等 upsert）。收盘后运行（16:00）。"""
     from app.utils.trade_calendar import is_trade_day
@@ -246,7 +302,9 @@ def record_daily_strategies() -> dict:
         # 改为逐条接住：单条异常只跳过该条，其余策略照跑。
         # 🔴 P0（2026-09-17 派单 `20260917-1109` 第 1 步 · 甲案放行的安全网）：先等指标就绪。
         # 超时**不静默**：helper 内打 ERROR，随后下面每条策略的既有前置闸逐条抛错并各打 warning。
-        _wait_indicator_ready()
+        # 2026-09-25：返回值不再丢弃 —— 它同时是「选股层完成记录」的写入门①（见
+        # `_record_selection_completion`），故本处**必须**接住。
+        indicators_ready = _wait_indicator_ready()
         try:
             from app.services.screener_service import CORE_EVOLUTION_STRATEGIES, run_screener
         except Exception as exc:  # noqa: BLE001
@@ -312,8 +370,10 @@ def record_daily_strategies() -> dict:
         # 「指标未就绪」已由 screener_service.assert_indicator_ready 前置闸拦截（那条路径
         # 在此处表现为条数不足 13 ⇒ 不触发本告警，两闸判据不重叠）。
         # 能走到这里且全 0 = 数据面已就绪但一条票都选不出 ⇒ 真异常，必须响。
-        _ALL_ZERO_MIN = 13
-        if len(screener_hit_counts) >= _ALL_ZERO_MIN and sum(screener_hit_counts.values()) == 0:
+        if (
+            len(screener_hit_counts) >= _SELECTION_STRATEGY_MIN
+            and sum(screener_hit_counts.values()) == 0
+        ):
             detail = "、".join(f"{k}=0" for k in screener_hit_counts)
             logger.warning("选股全 0 告警：13 条策略全 0 命中（%s）", detail)
             try:
@@ -444,9 +504,39 @@ def record_daily_strategies() -> dict:
                 )
             )
             recorded += 1
+
+        # 🔴 选股层完成记录（DSH 派单 `20260925-1921` §三.1）：**与上面同一次 commit 落库**，
+        # 保证「有完成记录」与「有选股行」不会分叉（分叉会让页面同时说「跑完了」和「没记录」）。
+        # 合格条数走 **jobs.py 同一个量具**（`_screener_record_count`，本轮不复制第二份口径）：
+        # 只有同口径，21:00 兜底那两条判据（`jobs.py:460`）才能与本记录互相解释（派单 §三.3）。
+        db.flush()  # 先让本事务里的选股行可见，再按 DB 口径数
+        from app.collectors.jobs import _screener_record_count
+
+        qualified = _screener_record_count(db, today)
+        run_written = _record_selection_completion(
+            db,
+            today,
+            qualified_count=qualified,
+            attempted=len(screener_hit_counts),
+            indicators_ready=indicators_ready,
+        )
         db.commit()
-        logger.info("进化-记录：%s 共 %d 条（环境 %s）", today, recorded, env.get("environment"))
-        return {"date": today, "recorded": recorded, "environment": env.get("environment")}
+        logger.info(
+            "进化-记录：%s 共 %d 条（环境 %s）；选股层完成记录=%s（合格 %d 条／策略成功返回 %d 条）",
+            today,
+            recorded,
+            env.get("environment"),
+            "已写" if run_written else "未写",
+            qualified,
+            len(screener_hit_counts),
+        )
+        return {
+            "date": today,
+            "recorded": recorded,
+            "environment": env.get("environment"),
+            "selection_run_written": run_written,
+            "selection_qualified": qualified,
+        }
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.warning("进化-记录失败: %s", exc)
