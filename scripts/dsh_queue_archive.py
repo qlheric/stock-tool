@@ -34,6 +34,36 @@ def status_of(path: str) -> str:
     return (m.group(1).strip() if m else '')
 
 
+# ── 2026-09-26 修（DSH 亲历事故）：**销项判据** —— `status: done` 只是「交付声明」，
+#    按 `AGENTS.md` v1.8.5②「销项权归 DSH」，它**不等于**「已结案」。
+#    病灶：09-26 08:37（启动补跑）本脚本按旧判据把 **DSH 明确判「暂不销项」** 的
+#    `20260925-2300-dsh-claude-concept-member-stall.md`（Claude 交付时置 `done`）移出活动队列
+#    ⇒ **未结项被移出活动队列 = 静默丢单**。且旧自检只覆盖 `pending/acknowledged` ⇒ 拦不住。
+#    修法照 `AGENTS.md` L997「收窄到原文形状」：标题行含 `DSH` ∧ 含正面整句 ∧ **不含否定形状**。
+POSITIVE = re.compile(r'验收通过[、·, ]*销项|已验结案')
+NEGATIVE = re.compile(r'不销项|未销项|待销项|销项权')
+
+
+def is_closed(path: str) -> bool:
+    """是否**真的**已销项（原文形状判据；`status` 字面量永不等于已销项）。
+
+    ⚠ 2026-09-26 自纠（本判据第一版就栽在这条上）：**四个条件必须全判在「标题行」上**
+    （`AGENTS.md` L997：标题行 ∧ 含 `DSH` ∧ 命中正面整句 ∧ 不含否定形状）。
+    第一版把正面整句判在**整段**上 ⇒ **说明/复述文字会命中自己**：我追加的「纠正段」正文里
+    写了「`验收通过、销项`」这几个字（在描述本 bug）⇒ 该件立刻被读成「已销项」（实测 `is_closed=True`）。
+    这正是 L997 那句「**本审计件自身正文也必然复述「销项」二字 ⇒ 裸词检测器会自己命中自己**」。
+    """
+    text = io.open(path, encoding='utf-8', errors='replace').read()
+    for seg in re.split(r'(?m)^## ', text):
+        lines = seg.splitlines()
+        head = lines[0] if lines else ''
+        if 'DSH' not in head or NEGATIVE.search(head):
+            continue
+        if POSITIVE.search(head):          # ← 判在标题行上，不判整段（防自指）
+            return True
+    return False
+
+
 def main(argv) -> int:
     apply = '--apply' in argv
     files = sorted(f for f in os.listdir(Q)
@@ -52,7 +82,9 @@ def main(argv) -> int:
         st = status_of(os.path.join(Q, f))
         by_status[st] = by_status.get(st, 0) + 1
         is_today = f.startswith(KEEP_DATE_PREFIX)
-        if st in ('done', 'cancelled') and not is_today and f != 'README.md':
+        # 2026-09-26 修：`done` 必须**另有真销项段**才可归档（`cancelled` 是人为终态，照旧）。
+        if ((st == 'cancelled' or (st == 'done' and is_closed(os.path.join(Q, f))))
+                and not is_today and f != 'README.md'):
             move.append(f)
         else:
             keep.append(f)
@@ -98,6 +130,12 @@ def main(argv) -> int:
     open_before = sum(v for k, v in by_status.items() if k in ('pending', 'acknowledged', ''))
     open_after = sum(v for k, v in st_after.items() if k in ('pending', 'acknowledged', ''))
     same_open = open_before == open_after
+    # 2026-09-26 新增不变量（**可红**）：移走的 `.md` 必须「真已销项」或 `cancelled` ——
+    # 旧版只比 `pending/acknowledged` 计数 ⇒ `done` 的误归档**拦不住**（09-26 事故即此）。
+    bad_moved = [f for f in moved
+                 if f.endswith('.md')
+                 and status_of(os.path.join(ARC, f)) != 'cancelled'
+                 and not is_closed(os.path.join(ARC, f))]
 
     log = os.path.join(LOG_DIR, 'dispatch_queue_archive_%s.txt' % datetime.now().strftime('%Y%m%d'))
     # ⚠ 2026-09-20 自纠：上一版**无条件覆写**清单 —— 第二次跑（移 0 个）把 158 条记录**覆盖没了**，
@@ -116,7 +154,9 @@ def main(argv) -> int:
     print('  pending/acknowledged 数量：%d → %d  %s'
           % (open_before, open_after, '✅ 未受影响' if same_open else '❌ **被动了**'))
     print('  清单 =', log)
-    return 0 if (len(after_all) < 100 and same_open) else 1
+    print('  移走的 .md 全部「真已销项/cancelled」：%s%s'
+          % ('✅' if not bad_moved else '❌ **有误归档**', '' if not bad_moved else ' ' + str(bad_moved)))
+    return 0 if (len(after_all) < 100 and same_open and not bad_moved) else 1
 
 
 if __name__ == '__main__':

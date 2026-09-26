@@ -1,9 +1,17 @@
 """P1 市场结构数据采集更新（定时任务入口，也可手动/脚本回补）。"""
 import datetime as dt
 
+from sqlalchemy import func, select
+
 from app.collectors.market_struct_adapter import MarketStructAdapter
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
+from app.models.market_struct import ConceptDaily
+from app.services.concept_service import (
+    COVERAGE_ABS_FLOOR_DAILY,
+    coverage_check_applicable,
+    warn_if_undercovered,
+)
 from app.services.ingest_market_struct import (
     backfill_lhb_rets,
     upsert_concept_daily,
@@ -82,7 +90,21 @@ def update_concepts(backfill_days: int = 45, include_index: bool = True) -> dict
                 failed += 1
                 logger.warning("概念指数获取失败 %s: %s", c["name"], exc)
         logger.info("概念入库: 事件 %d / 日线 %d 行 / 失败 %d", n_event, total, failed)
-        return {"concept_events": n_event, "concept_rows": total, "failed": failed}
+        # 「部分缺失」显式告警（同 `20260925-2240` §三.3 判据，作用于概念指数日线覆盖）。
+        # 立据：09-24 本链 `日线 402 行 / 失败 0` **照旧绿**，而当日只落了 35/375 个概念
+        # （覆盖率 9%）⇒ 「失败 0」量的是异常数、量不到「覆盖掉了一半」。
+        today = dt.date.today().isoformat()
+        n_today = db.execute(
+            select(func.count(func.distinct(ConceptDaily.concept_code)))
+            .where(ConceptDaily.trade_date == today)
+        ).scalar() or 0
+        if coverage_check_applicable(today):
+            warn_if_undercovered(db, ConceptDaily, today, int(n_today), "ths",
+                                 label="概念指数日线", floor=COVERAGE_ABS_FLOOR_DAILY)
+        else:
+            logger.info("非交易日（%s），跳过概念指数覆盖判据", today)
+        return {"concept_events": n_event, "concept_rows": total, "failed": failed,
+                "concept_covered_today": int(n_today)}
     finally:
         db.close()
 

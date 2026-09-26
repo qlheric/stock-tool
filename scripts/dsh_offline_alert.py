@@ -15,6 +15,12 @@
    ⇒ 恢复后**第一条就报**：离线时长 + 期间**可能整段丢的夜间任务**。
    点此治的病：夜间 03:00 清理 / 03:30 备份 / 03:45 WAL 因机器入睡整段未跑，而表象是"断网"，
    09-14 我们为此查错方向查了一整天。
+5. **预期离线窗 + 归因分离（老大 2026-09-26 拍板）**：
+   - 读 `~/.dsh/timer-agent/expected-offline-window.json`：只有 `windows`（**显式声明**）才抑制告警；
+     `observations` 只是画像（**观测值、非承诺**）；单窗 > `declaredCapMinutes`（180 分钟）**一律计异常**。
+   - GAP 行改为 `GAP: 离线过 N 分钟（上次 tick …）| NET=… | SERVICE=… | EXPECTED=… | CAUSE=…`，
+     **不再一律写「机器/网络离线」** —— 09-26 实测那次是**宿主 ticker 停机**（机器醒着、网 UP、
+     员工同窗照常落盘）；旧措辞会把真因带偏，并被员工空闲口径当「宿主离线」扣除。
 
 日志仍写 `logs\\recovery_watch.log`（**保持原格式**，转移行前缀不变，新加 `| GAP:` 行）；
 `E:\\`… 无。用法：
@@ -25,6 +31,7 @@
 """
 import argparse
 import datetime as dt
+import json
 import socket
 import sys
 from pathlib import Path
@@ -37,6 +44,46 @@ STATE = LOGS / ".net_state"
 LOG = LOGS / "recovery_watch.log"
 GAP_MIN = 25  # > 该值视为「刚离线过一段」（脚本每 10 分钟一次 ⇒ 2.5 倍间隔）
 NIGHT_JOBS = "03:00 清理 / 03:30 备份 / 03:45 WAL 收缩 / 夜间哨兵"
+# 预期离线窗台账（老大 2026-09-26 拍板：观测值非承诺 + 硬上限 ≤3h + 重启不重放）
+CONFIG = Path.home() / ".dsh" / "timer-agent" / "expected-offline-window.json"
+
+
+def expected_window_state(gap_start, gap_end, gap_min):
+    """读 DSH 声明的**预期离线窗**，判定本次 gap 是否被声明覆盖。
+
+    语义（2026-09-26 拍板）：
+      - 只有 `windows`（**显式声明**）才抑制告警；`observations` 只是画像记录，**不抑制**。
+      - 单个已声明窗 > `declaredCapMinutes`（180 分钟）⇒ 一律计异常（防「真故障被吞进预期离线」）。
+      - 读不到 / 解析失败 ⇒ **fail-open 到报警侧**（宁可多报，不吞故障）。
+    """
+    out = {"expected": False, "window": "-", "note": "-", "cap": 180,
+           "cause": "未声明（无声明窗或未覆盖本窗）"}
+    try:
+        cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        out["cause"] = "声明台账不可读（%s）⇒ 不抑制" % type(exc).__name__
+        return out
+    try:
+        cap = int((cfg.get("policy") or {}).get("declaredCapMinutes") or 180)
+    except (TypeError, ValueError):
+        cap = 180
+    out["cap"] = cap
+    if gap_min > cap:
+        out["cause"] = "超预期上限（%.1f > %d 分钟）" % (gap_min, cap)
+        return out
+    for w in cfg.get("windows") or []:
+        try:
+            ws = dt.datetime.fromisoformat(str(w["start"]))
+            we = dt.datetime.fromisoformat(str(w["end"]))
+        except (KeyError, ValueError):
+            continue
+        if ws <= gap_start and gap_end <= we + dt.timedelta(minutes=5):
+            out.update({"expected": True,
+                        "window": "%s ~ %s" % (w["start"], w["end"]),
+                        "note": str(w.get("reason") or "已声明"),
+                        "cause": str(w.get("reason") or "已声明")})
+            return out
+    return out
 
 
 def tcp_ok(host, port, timeout=5):
@@ -131,13 +178,29 @@ def main():
 
     if gap_min > GAP_MIN:
         st = gap_start.strftime("%Y-%m-%d %H:%M:%S")
-        lines.append("%s | GAP: 机器/网络离线过 %.1f 分钟（上次 tick %s）| SERVICE: %s"
-                     % (now_str(), gap_min, st, "UP" if srv else "DOWN"))
-        alerts.append(("⚠️ 恢复即报：机器/网络离线过",
-                       "离线约 **%.1f 分钟**（上次探测 %s → 本次 %s）。\n"
-                       "期间本哨兵根本没在跑（睡眠/断电/长断网）⇒ 夜间任务（%s）**可能整段未跑**，"
-                       "建议核对 `logs\\scoreboard_failsafe.log` / 备份目录 / `timer_health`。"
-                       % (gap_min, st, now_str(), NIGHT_JOBS)))
+        exp = expected_window_state(gap_start, dt.datetime.now(), gap_min)
+        # 归因措辞修正（2026-09-26）：旧文案一律写「机器/网络离线」，会把**宿主 ticker 停机**
+        # 误记成断网（样本：09-26 09:09→11:19 机器醒着、网 UP、员工同窗仍在落盘）。
+        # 判据：恢复后 NET/SERVICE 都正常 ⇒ 不能据此断言断网。
+        lines.append("%s | GAP: 离线过 %.1f 分钟（上次 tick %s）| NET=%s | SERVICE=%s | EXPECTED=%s | CAUSE=%s"
+                     % (now_str(), gap_min, st, net if net else "量具异常",
+                        "UP" if srv else "DOWN", "yes" if exp["expected"] else "no", exp["cause"]))
+        if exp["expected"]:
+            lines.append("%s | GAP(预期已声明): %s｜%s｜上限 %d 分钟未超 ⇒ 按拍板**不推送**"
+                         % (now_str(), exp["window"], exp["note"], exp["cap"]))
+        else:
+            body = ("离线约 **%.1f 分钟**（上次探测 %s → 本次 %s）。\n"
+                    "期间本哨兵根本没在跑 ⇒ 夜间任务（%s）**可能整段未跑**，"
+                    "建议核对 `logs\\scoreboard_failsafe.log` / 备份目录 / `timer_health`。\n"
+                    "归因：EXPECTED=%s｜CAUSE=%s\n"
+                    % (gap_min, st, now_str(), NIGHT_JOBS,
+                       "yes" if exp["expected"] else "no", exp["cause"]))
+            if net == "UP" and srv:
+                body += ("⚠ 恢复后 **NET=UP 且 SERVICE=UP** ⇒ **不能据此断言「断网」**。"
+                         "常见真因是**宿主 ticker 停机**（判据：`jobs.json` 该窗执行记录是否为 `0` 条）"
+                         "或**机器休眠**（判据：`Get-WinEvent -LogName System` 的睡眠/恢复事件）"
+                         "—— 见 `stock-tool-recovery` 手册与 `knowledge/troubleshooting/2026-09-04-network-outage-scheduler-stall.md`。")
+            alerts.append(("⚠️ 恢复即报：离线过 %s" % exp["cause"], body))
 
     if args.test:
         print("---- 演练模式：不推送、不写盘 ----")

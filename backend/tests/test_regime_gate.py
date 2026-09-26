@@ -67,6 +67,38 @@ def test_full_sample_flip_check_has_failure_power():
     assert chk["n_flip"] > 0, "全样本 vs 滚动在构造样本下必然翻转"
 
 
+def test_full_sample_flip_check_carries_domain_label():
+    """S1（`20260926-1230`）：`flip_pct` 随样本域变 ⇒ 返回值必须自带域三件。
+
+    红点（派单判据 1）：把 `regime_gate.full_sample_flip_check` 里
+    `rate_label` 那一行改回裸值（如 `'%.2f%%' % chk_pct`），本测试必须**红在**
+    `assert LABEL_RE.fullmatch(chk["rate_label"])` 上。
+    """
+    from app.services.rate_label import LABEL_RE
+    from app.services.regime_gate import full_sample_flip_check
+    from app.services.regime_service import DailyMarketStat
+
+    stats = [DailyMarketStat(trade_date=f"2024-{1 + i // 28:02d}-{1 + i % 28:02d}",
+                             limit_up=(40 if i < 60 else 100), adv=2000, dec=1000)
+             for i in range(120)]
+    chk = full_sample_flip_check(stats, domain="测试构造样本",
+                                 how="limit_up 前 60 日=40／后 60 日=100")
+
+    # ① 域三件齐（域名 / 域定义「怎么切」/ 样本量）
+    assert chk["domain"]["name"] == "测试构造样本"
+    assert chk["domain"]["how"] == "limit_up 前 60 日=40／后 60 日=100", "how 由调用方给时不得被覆盖"
+    assert chk["domain"]["n"] == chk["n"] == 61, "域里的 n 必须与顶层 n 同源"
+    # ② 标签形态仍是 `1957` 那套（复用，非第二套）
+    assert LABEL_RE.fullmatch(chk["rate_label"]), f"标签形态不符：{chk['rate_label']!r}"
+    assert chk["rate_label"] == "@[域=测试构造样本|定义=limit_up 前 60 日=40／后 60 日=100|n=61]"
+    # ③ 数值不变量（判据 2）：带域 / 不带域，`flip_pct` 逐字节一致（只加标签不动算法）
+    assert chk["flip_pct"] == full_sample_flip_check(stats)["flip_pct"]
+    # ④ 缺省 how 必须写清「怎么切」（含 window/min_periods/样本区间），不许只写名字
+    d_how = full_sample_flip_check(stats)["domain"]["how"]
+    assert "min_periods=60" in d_how and "window=250" in d_how and "120 日" in d_how
+    assert "2024-01-01" in d_how and "2024-05-08" in d_how
+
+
 def test_shadow_does_not_change_output_and_is_idempotent(_ensure_gate_table):
     """核心底线：影子模式下落库但**不改对外输出**，且同 key 幂等。"""
     from sqlalchemy import select

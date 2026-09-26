@@ -66,6 +66,39 @@ def _ths_code(name: str) -> str:
     return "T" + hashlib.md5(name.encode("utf-8")).hexdigest()[:8]
 
 
+def is_em_bk_code(code) -> bool:
+    """东财板块码形状 = `BK` + 数字（实测 `BK0816` / `BK1051`）。
+
+    2026-09-25 实测（派单 `20260925-2300` §一.1）：把同花顺/新浪的合成码当东财码用，
+    `fs=b:T810bb79e+f:!50` 返回的是 **`total=None, rows=0`** —— **不是报错、是空集**。
+    ⇒ 码空间不一致的症状是「静默 0 命中」，任何靠异常来发现的判据都抓不到它。
+    """
+    s = str(code or "")
+    return s[:2] == "BK" and s[2:].isdigit()
+
+
+def fetch_em_board_code_map() -> dict:
+    """东财板块列表的 `名称 → BK 码`（**跨源桥**）。失败或空 ⇒ 返回 `{}`。
+
+    为什么要桥：成分股接口只认东财 `BK` 码，而板块列表自 2026-09-22 起首选
+    `同花顺 → 新浪`（码是 `T+md5`）⇒ 两个码空间不相交。板块名是两侧共同字段，
+    用它把合成码解析成 `BK` 码，成分股链才走得通。
+    """
+    try:
+        boards = _fetch_boards_em()
+    except Exception as exc:  # noqa: BLE001  桥不可用不能让成分股链直接崩
+        logger.warning("东财板块列表获取失败（跨源桥不可用）: %s", exc)
+        return {}
+    out = {}
+    for b in boards:
+        name = str(b.get("concept_name") or "").strip()
+        code = b.get("concept_code")
+        if name and is_em_bk_code(code):
+            out.setdefault(name, str(code))
+    logger.info("东财板块码桥: %d 个名称 → BK 码", len(out))
+    return out
+
+
 def _fetch_boards_ths() -> list[dict]:
     """同花顺概念资金流（首选源：一次调用给全字段）。"""
     import akshare as ak

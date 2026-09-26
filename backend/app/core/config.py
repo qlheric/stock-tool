@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     # 见 app/core/schema_selfheal.py —— 生产默认关，需 DSH 批准后改 .env 才开
     schema_selfheal: bool = False
 
+    # D1 Phase 4 按板块回放参数进化（**落地不激活** · 默认关闭）：
+    # 见 services/strategy_evolve_params.py —— 开启才按 (环境, 板块, 策略) 分组搜参并落 board 行；
+    # 关闭态与改动前**逐字节等价**（strategy_parameter 只出现 board='全部' 的行）。
+    # 激活方式：门槛自检（口径 B：某板块×策略回填样本 ≥30）破门槛后由 DSH 决定改 .env。
+    phase4_board_params: bool = False
+
     # 预警邮件推送（可选，不配置则仅站内）
     smtp_host: str = ""
     smtp_port: int = 587

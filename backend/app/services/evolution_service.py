@@ -1026,7 +1026,9 @@ def refine_skills() -> dict:
                     bd = f"morning_dim:{list(dims.keys())[0]}" if dims else "全部"
                 else:
                     bd = _board_of(db, ev.ts_code)
-                if bd not in ("全部",) and not bd.startswith("morning_dim:"):
+                # `未分类` = `_board_of()` 无映射（含空 ts_code）的兜底桶，与参数侧同口径剔除
+                # （`strategy_evolve_params.py:463`）；否则同批样本参数侧不进池、技能侧却单独进化。
+                if bd not in ("全部", "未分类") and not bd.startswith("morning_dim:"):
                     board_groups.setdefault(bd, []).append(ev)
             for bd, bitems in board_groups.items():
                 updated += _write_skill(env, stype, f"board:{bd}", bitems, min_samples=MIN_SAMPLES)

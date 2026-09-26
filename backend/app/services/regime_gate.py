@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 from app.core.logging import get_logger
+from app.services.rate_label import label_only
 from app.services.three_piece_config import (
     DIR_FILTER_ACTIVE,
     GATE_PROFILE,
@@ -75,11 +76,22 @@ def profile_direction_conflict() -> str | None:
     return None
 
 
-def full_sample_flip_check(stats, window: int = 250, min_periods: int = 60) -> dict:
+def full_sample_flip_check(stats, window: int = 250, min_periods: int = 60,
+                           *, domain: str = "传入样本", how: str | None = None) -> dict:
     """反前视自检：全样本分位 vs 滚动分位 的四态判定翻转量。
 
     用于给「严禁用全样本分位」提供**可复算的证据**（不是靠纪律口头约束）。
-    返回 {n, n_flip, flip_pct, examples(前 5 条翻转朝北说明)}
+    返回 {n, n_flip, flip_pct, domain, rate_label, examples(前 5 条翻转朝北说明)}
+
+    🔴 F13 域（`20260926-1230` 派单 §一.1）：`flip_pct` 是**随样本域变化**的率
+    —— 同一个库、不同切片实测差 `6.9` 倍（`ice_only` 全集 `8.89%` vs B 近期段
+    `2.23%`，见 `20260925-1957`）。域此前由形参 `stats` **隐式**决定 ⇒ 返回值
+    `flip_pct` 是**域无关 key**，读者拿到数字不知道它属于哪个域。故返回值必须自带：
+      - `domain = {name, how, n}`（域名 / 域定义「怎么切」/ 样本量）；
+      - `rate_label`：渲染好的 `%@[域=…|定义=…|n=…]`（出口 `app/services/rate_label.py`）。
+
+    `domain` / `how` 由**调用方**给（只有调用方知道 `stats` 是怎么切的）；
+    `how` 缺省时按传入样本与窗口参数自动写清「怎么切」，**不许只写名字**。
     """
     from app.services.regime_service import full_sample_regime_series, rolling_regime_series
 
@@ -98,8 +110,15 @@ def full_sample_flip_check(stats, window: int = 250, min_periods: int = 60) -> d
             if len(examples) < 5:
                 examples.append(f"{r['trade_date']}: 滚动={r['state']} 全样本={fs} "
                                 f"(涨停 {r['limit_up']}, 涨跌家数比 {r['adv_dec']})")
+    if not how:                          # 「怎么切」缺省：从传入样本 + 窗参数写清，不许只写名字
+        _days = [d for d in (getattr(s, "trade_date", None) for s in stats) if d]
+        how = ("stats 原样传入（%d 日%s）；分母=滚动窗 window=%d/min_periods=%d 下 state 非空、"
+               "且与全样本分位逐日配对的交易日"
+               % (len(stats), "，%s~%s" % (_days[0], _days[-1]) if _days else "", window, min_periods))
     return {"n": n, "n_flip": flip,
             "flip_pct": round(100.0 * flip / n, 2) if n else None,
+            "domain": {"name": domain, "how": how, "n": n},
+            "rate_label": label_only(domain=domain, how=how, n=n) if n else None,
             "examples": examples}
 
 
@@ -232,11 +251,14 @@ def selftest() -> None:
     stats = [DailyMarketStat(trade_date=f"2024-{1 + i // 28:02d}-{1 + i % 28:02d}",
                              limit_up=(40 if i < 60 else 100), adv=2000, dec=1000)
              for i in range(120)]
-    chk = full_sample_flip_check(stats)
+    chk = full_sample_flip_check(stats, domain="自检构造样本（前 60 日清淡 40 家／后 60 日骤热 100 家）")
     assert chk["n"] > 0, "自检样本应产出可比对天数"
     assert chk["n_flip"] > 0, "构造样本下全样本/滚动必然翻转，为 0 说明检验恒等（无失败能力）"
+    # F13：域三件必须齐 —— 域随样本变，率不带域就是把「6.9 倍」的坑留给读者
+    assert chk["domain"]["n"] == chk["n"], "域里的 n 必须与顶层 n 同源"
+    assert chk["rate_label"] and chk["rate_label"].startswith("@[域="), "率必须带域标签"
     print("SELFTEST OK", {"roll_vs_full_flip": chk["n_flip"], "n": chk["n"]},
-          "| conflict:", profile_direction_conflict())
+          chk["rate_label"], "| conflict:", profile_direction_conflict())
 
 
 if __name__ == "__main__":

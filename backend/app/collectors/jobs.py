@@ -1530,8 +1530,8 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "D1",
         "title": "两级进化架构 Phase 4 按板块回放参数进化（数据门槛）",
-        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30，每轮进化后自检（9-09 实测最大板块组 18/30：电子信息、化学原料各 18；≥30 组数 0）。老大 9-09 拍板 A：due_date 顺延为检查点 9-22，期间停每日逾期提醒，破门槛由自动激活机制负责；9-22 仍未破则恢复提醒。见 briefs/b18_two_level_evolution.md",
-        "due_date": "2026-09-22",
+        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30（2026-09-26 DSH 裁定取「口径B：仅 PARAM_GRID 有参可调的策略」）。**2026-09-26 复核（DSH 亲测）**：① 代码层 strategy_evolve_params.evolve_parameters() 仍无 board 维度 ⇒ 按板块回放参数进化「未实现」，不是做完没更新；② 门槛读数 —— 口径A（全部 strategy_type）最大组 60/30 已破（5 组）／口径B 最大组 22/30 未破（金融行业×screener_momentum_mid，已回填 21）；③ 原文「每轮进化后自检」全仓无此代码（原靠 Claude 任务11 人工通报，末次 9-04 报 18）⇒ 已补可机读自检入口 scripts/dsh_phase4_gate_check.py（纯本地零额度，破门槛自动落呈报件）；④ due_date 顺延至 10-12（与 E3 对齐），期间 Phase 4 代码由 Claude 落地、落地不激活。见 briefs/b18_two_level_evolution.md",
+        "due_date": "2026-10-12",
         "remind_time": "09:15",
         "status": "pending",
     },
@@ -1562,10 +1562,10 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "E2",
         "title": "进化理想·阶段1 跑量（回放批量+因子补全）",
-        "detail": "回放 8-17 起全历史→回放样本库（分账）；Tushare 财务因子接线+基本面因子完整化；进化加显著性门槛。见 decisions/2026-09-01-evolution-ideal-plan.md",
+        "detail": "**2026-09-26 收口（DSH 亲验）**：① Tushare 财务因子接线 ✅（financial_factor_service.py + financial_factor 表 69,632 行 + ic_check_financial.py）② 进化加显著性门槛 ✅（factor_admission.py：|t|≥2 ∧ p<0.05 ∧ 1/3/5 日同向，含测试）③ 回放跑量 ⟳ 转常驻任务（strategy_evolution_replay 24 截面 / 120,358 行 / 08-17~09-17，由命令任务「E2 影子库日增量 21:40」每交易日 +1 截面，纯本地零额度）；完成判据=回放前沿追平面板可用前沿（现落后 5 个交易日）并入 E3（10-12）检查点。见 decisions/2026-09-01-evolution-ideal-plan.md",
         "due_date": "2026-09-21",
         "remind_time": "09:15",
-        "status": "pending",
+        "status": "done",
     },
     {
         "id": "E3",
@@ -1594,10 +1594,10 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "E6",
         "title": "前端关键路径 E2E 基建（Playwright 冒烟）",
-        "detail": "Claude 任务14：webapp-testing 落地——主页/早盘宝/尾盘宝/选股器/进化理想 5 条关键路径 E2E 冒烟。见 decisions/2026-09-01-team-skills-audit.md",
+        "detail": "Claude 任务14：webapp-testing 落地——主页/早盘宝/尾盘宝/选股器/进化理想 5 条关键路径 E2E 冒烟。**2026-09-26 收口（DSH 亲验）**：任务14 交付 7d393d6 已随 9-07 批次上线；资产现取 = smoke_test.py 覆盖 6 条路径 + backstop 33 场景 + 33 基线（9-14 记 28/23）⇒ 9-14 改判的「基线维护+场景扩容」已闭环；欠账仅「最近一次活体全跑」⇒ 09-28 交易日补跑并落报告。见 decisions/2026-09-01-team-skills-audit.md",
         "due_date": "2026-09-21",
         "remind_time": "09:15",
-        "status": "pending",
+        "status": "done",
     },
     {
         "id": "E7",
