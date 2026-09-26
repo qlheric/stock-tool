@@ -283,6 +283,38 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 交易日 20:20：回填回放样本的 1/3/5 日标签（E3 标签段，2026-09-26 接链）
+    # 时点理由：K 线 20:00 落库之后（`AGENTS.md v1.8.72①`「任务时点必须晚于其数据源就绪刻」），
+    #   晚于 20:10 的涨停池兜底（避开同库写锁），且早于 20:35 的进化 —— 回放样本将来接进
+    #   进化时，标签须先就位。首跑 12 万行积压实测 77.5s；日常回填「前一日及更早写入、
+    #   窗口已满」的样本 —— 样本由 E2 影子库日增量 21:40 写入（本 job 跑在其**之前**，
+    #   这是刻意的，理由见 `jobs.job_replay_label_backfill` docstring）。
+    scheduler.add_job(
+        jobs.job_replay_label_backfill,
+        CronTrigger(day_of_week="mon-fri", hour=20, minute=20, timezone=TZ),
+        id="replay_label_backfill",
+        name="回放标签回填",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 每周五 21:50：回放 → 评估通道（E3 重定第 2 条，2026-09-26 接链）—— **只做评估读数**，
+    # 不碰进化权重面、不让进化读回放表（DSH 2026-09-26 裁定：回放样本用于校准「秤」而非喂权重）。
+    # 时点理由：晚于 20:00 日K、20:20 标签回填、21:40 E2 影子库日增量（本周最后一批样本）
+    #   ⇒ 本周样本与标签齐；详见 `jobs.job_replay_eval` docstring。
+    scheduler.add_job(
+        jobs.job_replay_eval,
+        CronTrigger(day_of_week="fri", hour=21, minute=50, timezone=TZ),
+        id="replay_eval",
+        name="回放评估读数",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 每 30 分钟：财经快讯实时刷新（板块标注 + 无用过滤，全天运行）
     scheduler.add_job(
         jobs.job_news_flash,

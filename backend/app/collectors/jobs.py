@@ -1811,3 +1811,108 @@ def _run_concept_refresh() -> None:
         logger.info("概念板块刷新: %s", result)
     except Exception as exc:  # noqa: BLE001
         logger.warning("概念板块刷新失败: %s", exc)
+
+
+def job_replay_label_backfill() -> None:
+    """每日 20:20：回填回放样本的 1/3/5 日标签（E3 标签段，2026-09-26 接链）。
+
+    # 背景（2026-09-26 DSH 派单 `20260926-1820`，我已亲验、无一处可证伪）：
+    #   表 `strategy_evolution_replay` 12 万行 / 24 截面 `pct_*` **全表为空** —— 写入器
+    #   `scripts/replay_shadow_write.py` 的 INSERT 只有 8 列、不含 `pct_*`；而能算标签的
+    #   `replay_service.backfill_replay()` 当时**不在任何调度链上**（唯一调用者是手动 CLI
+    #   `backend/scripts/replay_backtest.py:35`）⇒ 「回放喂进化」即使接上也会得 `n=0`。
+    # 时点：20:20 —— K 线 20:00 落库之后（教训见 `AGENTS.md v1.8.72①`
+    #   「任务时点必须晚于其数据源就绪刻」），且晚于 20:10 的 `zt_pool_backfill`，避开同库写锁。
+    # ⚠ 与「样本写入刻」的真实关系（2026-09-26 据 `AI-Suggestions/2026-09-26-e3-replay-to-evolution-wiring-audit-cb.md`
+    #   更正 —— 我初版注释写「日常只回填当日新增」，**与事实不符**）：新截面由**另一个**任务
+    #   「E2 影子库日增量 **21:40**」（`scripts/dsh_replay_daily_increment.py`，见 `jobs.json`）写入，
+    #   即**本 job 跑在样本写入之前**。这**不是时点错**：当天新写的样本，其 1/3/5 日收益需要
+    #   **未来** K 线，当天跑必然「窗口未满」⇒ 本 job 的职责是回填**前一日及更早写入、窗口现已满**
+    #   的样本（次日 20:20 跑时，昨日样本已有 1 根新 K 线 ⇒ 能填 `pct_1d`）。故排在 K 线就绪后、
+    #   写锁空闲时即最优，**不必**挪到 21:40 之后（挪了只会空跑一次全表扫描）。
+    # 静默契约（`v1.8.79②`）：「待回填 0 行」= **正常**，与「故障」显式区分、不告警。
+    # 🔴 计数口径（`v1.8.79③`，2026-09-26 实测踩中）：`backfill_replay()` 的返回值是
+    #   **「遍历到的候选行数」**，不是「真填上的行数」—— 实测有一批行（当日停牌/退市）
+    #   **永远取不到前向收益**，判据守卫故意不写 ⇒ 它们每天都被重新遍历、每次都计入返回值。
+    #   直接拿它当读数会报出「每天填 N 行」的假象（首次实测：报「已填 29 行」而全表
+    #   非空计数**一行未变**）。⇒ 本 job 一律以**前后未填满行数的净减少量**为准。
+    """
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过回放标签回填")
+        return
+    try:
+        from sqlalchemy import or_
+
+        from app.core.database import SessionLocal
+        from app.models.replay import StrategyEvolutionReplay
+        from app.services.replay_service import backfill_replay
+
+        def _unfilled() -> int:
+            """未填满行数（`pct_1d/3d/5d` 任一为空）。口径＝`select count(*)` 行数。"""
+            db = SessionLocal()
+            try:
+                return (
+                    db.query(StrategyEvolutionReplay)
+                    .filter(
+                        or_(
+                            StrategyEvolutionReplay.pct_1d.is_(None),
+                            StrategyEvolutionReplay.pct_3d.is_(None),
+                            StrategyEvolutionReplay.pct_5d.is_(None),
+                        )
+                    )
+                    .count()
+                )
+            finally:
+                db.close()
+
+        before = _unfilled()
+        if before == 0:
+            logger.info("回放标签回填：未填满 0 行（正常，无需回填）")
+            return
+        backfill_replay()
+        after = _unfilled()
+        net = before - after
+        if net == 0:
+            # 非故障：这些行是判据守卫「取不到值就不写」的正常残留（停牌/退市/次新无后续K线）
+            logger.info(
+                "回放标签回填：未填满 %d 行 → 净填 0 行（剩余 %d 行为取不到前向收益，"
+                "判据守卫不写，属正常）", before, after,
+            )
+        else:
+            logger.info("回放标签回填：未填满 %d 行 → 净填 %d 行（剩余 %d 行取不到值）",
+                        before, net, after)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("回放标签回填失败: %s", exc)
+
+
+def job_replay_eval() -> None:
+    """每周五 21:50：回放 → 评估通道，落机读读数（E3 重定第 2 条，2026-09-26 接链）。
+
+    # 为什么有这个 job（口径已重定，别再往权重面接）：
+    #   老大 2026-09-26 18:5x 拍「重新定」：原口径「回放样本喂进化」**不成立**（进化三入口
+    #   0/3 读回放表，唯一读者是手动 CLI）；DSH 裁定回放样本的正确用途是**校准「秤」
+    #   （样本外对照/评估）**。⇒ 本 job **只做评估**：不碰进化主流程的权重面、
+    #   也不让进化去读回放表（本单红线）。
+    # 时点（周五 21:50）—— 逐条对齐数据源就绪刻（`AGENTS.md v1.8.72①`：
+    #   任务时点必须晚于其数据源就绪刻）：
+    #     ① 20:00 日 K 落库；② 20:20 回放标签回填（`job_replay_label_backfill`，1/3/5 日标签）；
+    #     ③ 21:40 E2 影子库日增量（`scripts/dsh_replay_daily_increment.py`）写入新截面样本。
+    #   ⇒ 21:50 跑时本周最后一批样本与标签都已在库；且 21:50 不在本机 23:00–08:00 静默窗内。
+    #   周频足够：样本按交易日增量（净增约 1 截面/日），日内重跑无新信息。
+    # 非交易日不跳过：纯读评估、幂等（同名 JSON 覆盖），非交易日跑只是复用同一批数据。
+    # 阈值与判据出处随读数一并入 JSON（`app/services/replay_eval.py`），本 job 不自造阈值。
+    """
+    try:
+        from app.services.replay_eval import run_eval
+
+        reading = run_eval()
+        w = reading.get("window") or {}
+        logger.info("回放评估：窗口 %s ~ %s ｜ 判定 %s ｜ 机读 %s",
+                    w.get("start"), w.get("end"), reading.get("verdict"),
+                    reading.get("reading_path"))
+        for line, d in (reading.get("lines") or {}).items():
+            logger.info("  线 %s：样本外 n=%s 达标=%s %s",
+                        line, d.get("n_test_total"), d.get("passed"),
+                        "；".join(d.get("fail_reasons") or []) or "-")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("回放评估失败: %s", exc)

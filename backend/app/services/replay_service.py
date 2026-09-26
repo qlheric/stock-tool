@@ -30,6 +30,10 @@ REPLAY_STRATEGIES = [
 
 HIT_3D_THRESHOLD = 3.0  # 达标：3 日涨幅 ≥3%（与 evolution_service 对齐）
 
+# 回填分批提交行数（2026-09-26 加）：12 万行实测 ≈82 秒，单事务会长时间持写锁挡住其它 job
+# —— 切短事务。取值 5000 ≈ 一个截面 ≈3.4 秒；改大/改小只影响锁持有粒度，不影响结果（幂等）。
+_BACKFILL_COMMIT_EVERY = 5000
+
 
 def _now() -> str:
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -258,10 +262,19 @@ def _next_klines(db, ts_code: str, base_date: str, n: int):
 
 
 def backfill_replay() -> int:
-    """回填回放样本的 1/3/5 日表现（对齐 evolution_service.backfill_evolution 口径）。"""
+    """回填回放样本的 1/3/5 日表现（对齐 evolution_service.backfill_evolution 口径）。
+
+    **分批提交（2026-09-26 加，背景：E3 标签段）**：原实现只在末尾 `commit` 一次 —— 首次
+    积压 12 万行时实测 ≈`82` 秒（`0.68 ms/行`，5178 行/截面）**全程持写事务**，会挡住同一
+    SQLite 库上的心跳/采集等写 job。本函数**幂等**（只填 `pct_*` 为空的列，中断后重跑即续），
+    不需要单事务原子性 ⇒ 切成每 `_BACKFILL_COMMIT_EVERY` 行一个短事务（单批 ≈`3.4` 秒）。
+    配套 `expire_on_commit = False`：否则每次 commit 后 ORM 对象过期，下一行读 `ev.ts_code` /
+    `ev.trade_date` 会各触发一次 refresh SELECT（12 万行 → 24 万次多余查询）。
+    """
     from app.services.evolution_service import _resolve_ts
 
     db = SessionLocal()
+    db.expire_on_commit = False   # 见 docstring：分批 commit 时不让对象过期
     try:
         pending = (
             db.query(StrategyEvolutionReplay)
@@ -308,6 +321,8 @@ def backfill_replay() -> int:
             filled += 1
             if filled % 100 == 0:
                 db.flush()
+            if filled % _BACKFILL_COMMIT_EVERY == 0:
+                db.commit()   # 分批提交：切掉长写事务，见函数 docstring
         db.commit()
         if filled:
             logger.info("回放-回填：%d 条", filled)
