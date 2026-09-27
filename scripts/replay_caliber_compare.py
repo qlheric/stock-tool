@@ -51,6 +51,10 @@ from replay_shadow_write import (FACTOR_COLS, FACTOR_ONLY_COLS,  # noqa: E402
                                  PANEL_PKL_WRITE, PROD_DB, REPORTS_DIR, TABLE,
                                  UNIVERSE_LABEL, batch_universe, panel_universe)
 
+# 防泄漏断言（派单 20260926-2220 §一.B）：取数入口必须保证特征面 ∩ fwd* == ∅
+# 口径来源 = 上面那个 FACTOR_ONLY_COLS（本模块不另造白名单）
+from pit_leakage_guard import guard_frame  # noqa: E402
+
 REQUIRED_DOWNSTREAM = ['ts_code', 'trade_date', 'fwd1', 'fwd3', 'fwd5', 'fwd20',
                        'amount_20', 'amp20', 'beta']   # 下游 claude_factor_backtest_v1.py 必需列
 MIN_N = 100   # 单截面最少股票数（与下游一致）
@@ -89,6 +93,11 @@ def _load_replay(db: str, batch: str | None) -> tuple[pd.DataFrame, str]:
         raise SystemExit('[对照] 批次 %s 有 %d/%d 行 factor_snapshot JSON 非法 → 回放库口径不可读，先修数据'
                          % (batch, bad, len(rows)))
     rep = pd.DataFrame(recs)
+    # 防泄漏断言（派单 20260926-2220 §一.B）：`factor_snapshot` 的键集含 fwd1/3/5/20，
+    # 本帧是**取数入口** ⇒ 在此把特征面钉死（剥标识列与标签列后必须 ⊆ FACTOR_ONLY_COLS）。
+    # 新列悄悄混进快照 ⇒ 此处即红，不靠下游自觉。
+    _feats = guard_frame(rep.columns, where='replay_caliber_compare._load_replay(batch=%s)' % batch)
+    print('[防泄漏] 特征面 %d 列 ∩ fwd* = ∅ · 全部落在 FACTOR_ONLY_COLS 内 ✅' % len(_feats))
     print('[对照] 回放库口径：批次 %s，%d 行 / %d 个截面' % (batch, len(rep), rep['trade_date'].nunique()))
     return rep, batch
 

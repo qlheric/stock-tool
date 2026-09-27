@@ -45,6 +45,29 @@ def line_progress_v2_route():
         return {"code": 502, "msg": f"三线进度 v2 获取失败: {exc}", "data": None}
 
 
+@router.get("/replay-eval")
+def replay_eval_route(date: str = ""):
+    """回放评估读数（E3 评估通道 · 派单 `20260926-2240`）。
+
+    为什么**另开路由**而不塞进 `line-progress-v2`（决策理由，交付件 §一 同）：
+      ① v2 的返回形状是进化仪表盘 v2 设计稿 §5.3 **定死的契约**，其语义是「三线达标进度」；
+         评估通道读数是**另一件事**（样本外对照/校准「秤」），语义不该混进已定契约；
+      ② 两者**数据源不同**：v2 读库、本接口读**盘上 JSON**（窗口右界 = 回放表 MAX(trade_date)）
+         ⇒ 混在一体会让同一响应里出现**两个数据日期**，而前端只有一个 `as_of` 位可挂
+         （`AGENTS.md v1.8.72⑤` 面板级数据日期）；
+      ③ 豆包前端块本就是「另开一块回放评估读数」（r459 §四）⇒ 独立面板配独立接口。
+
+    **只读**：只读 `logs/replay_eval/replay_eval_<date>.json`，**不连库、不触发重算**。
+    `date` 省略 ⇒ 盘上最新一件；给定但不存在 ⇒ 显式 `no_reading`（**不回落**）。
+    """
+    from app.services.replay_eval import read_reading
+
+    try:
+        return {"code": 0, "msg": "ok", "data": read_reading(date or None)}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"回放评估读数获取失败: {exc}", "data": None}
+
+
 @router.post("/run")
 def run():
     """手动触发一次进化全流程（记录当日 → 回填 → 提炼）。"""

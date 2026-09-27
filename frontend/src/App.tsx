@@ -20,6 +20,7 @@ import KnowledgePage from './components/KnowledgePage'
 import JournalPage from './components/JournalPage'
 import StockCardPage from './components/StockCardPage'
 import E3Dashboard from './components/E3Dashboard'
+import E3EvolutionGuide from './components/E3EvolutionGuide'
 import UltimateStrategyPage from './components/UltimateStrategyPage'
 import RedconFrame, { REDCON_L0, REDCON_L1, type L1Key } from './components/RedconFrame'
 
@@ -46,6 +47,7 @@ type View =
   | { kind: 'journal' }
   | { kind: 'stockcard' }
   | { kind: 'e3' }
+  | { kind: 'e3guide' }
   | { kind: 'ultimate' }
   | { kind: 'stock'; code: string }
   | { kind: 'index'; code: string }
@@ -141,6 +143,8 @@ function App() {
   }
   const initView: View = (v ? REDCON_VIEWS[v] : undefined) ?? (v === 'e3'
     ? { kind: 'e3' }
+    : v === 'e3guide'
+    ? { kind: 'e3guide' }
     : v === 'report'
     ? { kind: 'report' }
     : v === 'screener'
@@ -316,11 +320,27 @@ function App() {
     return <StockCardPage onBack={() => setView({ kind: 'market' })} />
   }
   if (view.kind === 'e3') {
-    // 三线达标仪表盘 v2（进化理想）：三线胜率进度 + 环境总览 + 环境×三线矩阵 + 成本后 E(R)
+    // 三线达标仪表盘 v2（进化理想）+ 进化引导（决策辅助）同层：顶部 tab 切换
     return (
       <div className="page">
         <button className="back-btn" onClick={() => setView({ kind: 'market' })}>← 大盘</button>
+        <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
+          <button className="run-btn" onClick={() => setView({ kind: 'e3' })}>三线仪表盘</button>
+          <button className="run-btn" onClick={() => setView({ kind: 'e3guide' })}>进化引导</button>
+        </div>
         <E3Dashboard />
+        <div style={{ marginTop: 20 }}>
+          <E3EvolutionGuide />
+        </div>
+      </div>
+    )
+  }
+  if (view.kind === 'e3guide') {
+    // 进化引导直达（决策辅助：下一步该干什么）
+    return (
+      <div className="page">
+        <button className="back-btn" onClick={() => setView({ kind: 'e3' })}>← 三线仪表盘</button>
+        <E3EvolutionGuide />
       </div>
     )
   }

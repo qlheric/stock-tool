@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>E3 进化引导 · 演示（豆包 2026-09-26）</title>
+<style>
+:root{
+  --fg:#f2e9da; --fg-soft:#d8cfc0; --muted:#9a9184; --card-border:rgba(255,255,255,.10);
+  --bg:#0d1117; --bg-elev:#12161d; --card-bg:#151a22;
+  --accent-2:#c9a962; --warning:#e0a94e; --up:#d64545; --e3-pass:#c9a962; --e3-near:#e0a94e; --e3-fail:#d64545; --e3-insufficient:#9a9184;
+  --fs-3xl:28px; --fs-lg:17px; --fs-base:14px; --fs-sm:12.5px; --fs-xs:11px;
+  --radius-lg:14px; --radius-md:10px; --radius-sm:7px; --radius-pill:99px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:20px;line-height:1.5}
+.wrap{max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.title{font-size:20px;font-weight:700}
+.sub{font-size:12.5px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:1280px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--card-border);border-radius:var(--radius-md);background:var(--card-bg)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-title{font-size:14px;font-weight:600;color:var(--fg-soft)}
+.info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--muted);color:var(--muted);background:transparent;font-size:10px;cursor:pointer;padding:0;line-height:1}
+.info:hover{color:var(--fg);border-color:var(--fg-soft)}
+/* 阶段 */
+.stage-list{display:flex;flex-direction:column;gap:6px}
+.stage{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--radius-sm);border:1px solid transparent;font-size:12.5px}
+.stage.done{color:var(--muted)}
+.stage.current{border-color:var(--accent-2);background:rgba(201,169,98,.08);color:var(--fg)}
+.stage.pending{color:var(--muted)}
+.stage-idx{font-size:11px;color:var(--muted);min-width:14px}
+.stage-name{font-weight:600}
+.stage-range{margin-left:auto;font-variant-numeric:tabular-nums}
+.countdown{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+.countdown-num{font-size:28px;font-weight:700;color:var(--accent-2);font-variant-numeric:tabular-nums}
+.countdown-unit{font-size:12.5px;color:var(--muted)}
+/* 三线 */
+.lines{display:flex;flex-direction:column;gap:10px}
+.line{display:flex;flex-direction:column;gap:5px}
+.line-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.line-name{font-weight:600;color:var(--fg-soft)}
+.badge{font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--card-border)}
+.badge-pass{color:var(--e3-pass);border-color:var(--e3-pass)}
+.badge-fail{color:var(--e3-fail);border-color:var(--e3-fail)}
+.badge-insufficient{color:var(--e3-insufficient);border-color:var(--e3-insufficient)}
+.metrics{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.metrics b{font-variant-numeric:tabular-nums}
+.attrib{font-size:12.5px;color:var(--muted);line-height:1.5}
+.attrib.k-insufficient{color:var(--e3-near)}
+.attrib.k-strategy{color:var(--e3-fail)}
+.attrib.k-pass{color:var(--e3-pass)}
+/* 动作 */
+.actions{display:flex;flex-direction:column;gap:8px}
+.action{display:flex;gap:8px;padding:8px 10px;border-left:3px solid var(--accent-2);background:rgba(201,169,98,.06);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:12.5px;line-height:1.6}
+.action-num{color:var(--accent-2);font-weight:700}
+/* 链路灯 */
+.links{display:flex;flex-direction:column;gap:8px}
+.link{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--card-border);border-radius:var(--radius-sm)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.dot.pass{background:var(--e3-pass);box-shadow:0 0 6px var(--e3-pass)}
+.dot.warn{background:var(--e3-near)}
+.dot.partial{background:conic-gradient(var(--e3-pass) 0 55%, var(--muted) 55% 100%)}
+.link-name{font-weight:600;color:var(--fg-soft)}
+.link-note{font-size:12.5px;color:var(--muted);margin-left:auto;text-align:right}
+/* 弹层 */
+.pop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px}
+.pop-card{max-width:520px;width:100%;max-height:70vh;overflow:auto;padding:16px;border:1px solid var(--card-border);border-radius:var(--radius-md);background:var(--bg-elev);display:flex;flex-direction:column;gap:8px}
+.pop-title{font-weight:700}
+.pop-row{font-size:12.5px;line-height:1.6;color:var(--fg-soft)}
+.pop-row b{color:var(--fg)}
+.pop-close{align-self:flex-end;padding:4px 14px;border:1px solid var(--card-border);border-radius:99px;background:transparent;color:var(--muted);cursor:pointer;font-size:12.5px}
+/* 失败态 */
+.error{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--e3-fail);border-radius:var(--radius-sm);background:rgba(220,53,69,.08);color:var(--e3-fail);font-size:12.5px}
+.error button{margin-left:auto;padding:3px 12px;border:1px solid var(--e3-fail);border-radius:99px;background:transparent;color:var(--e3-fail);cursor:pointer;font-size:11px}
+.empty{font-size:12.5px;color:var(--muted);padding:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <span class="title">进化引导 · 下一步该干什么</span>
+    <span class="sub">决策辅助（非展示层）· 演示件（接真接口 GET /api/v1/evolution/line-progress-v2）</span>
+  </div>
+  <div id="err"></div>
+  <div class="grid">
+    <div class="card" id="stageCard"></div>
+    <div class="card" id="linesCard"></div>
+    <div class="card" id="actionCard"></div>
+    <div class="card" id="linkCard"></div>
+    <div class="card" id="replayCard"></div>
+    <div class="card" id="metaCard"></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ---- 阶段表（权威口径=schedule.md，DSH 2026-09-26 派单原文） ---- */
+var STAGES=[
+  {idx:0,name:'基建',start:'2026-09-01',end:'2026-09-07',status:'done'},
+  {idx:1,name:'跑量',start:'2026-09-08',end:'2026-09-21',status:'done'},
+  {idx:2,name:'提速',start:'2026-09-22',end:'2026-10-12',status:'current'},
+  {idx:3,name:'模拟验证',start:'2026-10-13',end:'2026-11-02',status:'pending'},
+  {idx:4,name:'实盘+ML',start:'2026-11-01',end:'',status:'pending'}
+];
+var TH={
+  short:{payoff_target:1.5,er:0,criteria:'gate_strict + 盈亏比>1.5 + E(R)>0'},
+  mid:{win_rate_target:0.45,payoff_target:1.5,er:0,criteria:'胜率≥45% + 盈亏比>1.5 + E(R)>0'},
+  long:{win_rate_target:0.4,payoff_target:1.5,er:0,criteria:'胜率≥40% + 盈亏比>1.5 + E(R)>0'}
+};
+var LNAME={short:'短线',mid:'波段',long:'长线'};
+/* 链路三段真值：代码就位 ≠ 生效（DSH 2026-09-26 补充口径） */
+var LINKS=[
+  {name:'回放标签',tone:'pass',note:'已回填 pct_1d 120,352 / pct_3d 120,340 / pct_5d 120,329',src:'DSH 2026-09-26 实测（logs 巡检）'},
+  {name:'回放评估',tone:'warn',note:'只手动跑 · 未排期',src:'DSH 2026-09-26 实测'},
+  {name:'进化主流程',tone:'partial',note:'回放跑量常驻在跑（24 截面/120,358 行）；权重面冻结',src:'schedule.md E2 收口 + DSH 实测'}
+];
+function todayStr(){var n=new Date(),p=function(x){return x<10?'0'+x:''+x};return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())}
+function curStage(){var now=new Date();var cur=STAGES.filter(function(s){var a=new Date(s.start+'T00:00:00');var b=s.end?new Date(s.end+'T23:59:59'):null;return now>=a&&(!b||now<=b)})[0];if(!cur)return{stage:STAGES[0],days:null};if(!cur.end)return{stage:cur,days:null};var days=Math.ceil((new Date(cur.end+'T23:59:59').getTime()-now.getTime())/86400000);return{stage:cur,days:Math.max(0,days)}}
+function fmt(v,d){if(v==null||isNaN(v))return'--';return v.toFixed(d)}
+/* ---- 口径弹层 ---- */
+var doc=null;
+function openDoc(name,rows){doc={name:name,rows:rows};renderPop()}
+function renderPop(){var el=document.getElementById('pop');if(!doc){if(el)el.remove();return}var h='<div class="pop" onclick="closeDoc()"><div class="pop-card" onclick="event.stopPropagation()"><div class="pop-title">'+doc.name+'</div>';
+doc.rows.forEach(function(r){h+='<div class="pop-row"><b>'+r.k+'：</b>'+r.v+'</div>'});
+h+='<button class="pop-close" onclick="closeDoc()">关闭</button></div></div>';
+if(!el){el=document.createElement('div');el.id='pop';document.body.appendChild(el)}el.innerHTML=h}
+function closeDoc(){doc=null;renderPop()}
+function infoBtn(label,docName,rows){return '<button class="info" aria-label="'+label+'" onclick="openDoc(\''+docName.replace(/'/g,"\\'")+'\','+JSON.stringify(rows)+')">i</button>'}
+/* ---- 渲染 ---- */
+function renderStage(){var c=curStage();var t=todayStr();var h='<div class="card-head"><span class="card-title">当前阶段与倒计时</span>'+infoBtn('阶段口径','阶段与倒计时口径',[
+{k:'口径',v:'阶段区间=schedule.md 阶段表（0 基建 9-01~9-07 / 1 跑量 9-08~9-21 / 2 提速 9-22~10-12 / 3 模拟验证 10-13~11-02 / 4 实盘+ML 11 月起）；DSH 2026-09-26 派单原文'},
+{k:'当前阶段',v:'阶段 '+c.stage.idx+' '+c.stage.name+'（今天 '+t+'）'},
+{k:'倒计时',v:c.days==null?'本阶段无明确结束日（阶段 4 起于 11 月）':'距本阶段检查点（'+c.stage.end+'）'+c.days+' 天'},
+{k:'采集刻',v:t+'（前端本地日期，渲染时计算）'},
+{k:'N',v:'不适用（日历事实，无试验次数概念）'}])+'</div>';
+h+='<div class="stage-list">';
+STAGES.forEach(function(s){h+='<div class="stage '+s.status+'"><span class="stage-idx">'+s.idx+'</span><span class="stage-name">'+s.name+'</span><span class="stage-range">'+s.start+' ~ '+(s.end||'…')+'</span></div>'});
+h+='</div>';
+if(c.days!=null)h+='<div class="countdown"><span class="countdown-num">'+c.days+'</span><span class="countdown-unit">天后 = 阶段 '+c.stage.idx+' 检查点（'+c.stage.end+'）</span></div>';
+document.getElementById('stageCard').innerHTML=h}
+function attribution(l){var st=l.status_net||l.status||'';if(l.insufficient||l.win_rate==null)return{kind:'insufficient',text:'差距来自「样本不够」',detail:['回填样本 < 20（后端 insufficient 判定），不可决策','对策：等回放跑量常驻回填（当前 24 截面 / 120,358 行，来源 schedule.md E2 收口）']};
+if(st==='pass'||(l.targets_net&&l.targets_net.all_passed))return{kind:'pass',text:'已达标',detail:[(l.targets_net&&l.targets_net.criteria)||TH[l.line].criteria]};
+var th=TH[l.line],d=[];
+if(th.win_rate_target!=null&&l.win_rate!=null&&l.win_rate<th.win_rate_target)d.push('胜率 '+l.win_rate.toFixed(1)+'% < 目标 '+(th.win_rate_target*100).toFixed(0)+'%（差 '+(th.win_rate_target*100-l.win_rate).toFixed(1)+'pp）');
+if(l.payoff!=null&&l.payoff<th.payoff_target)d.push('盈亏比 '+l.payoff.toFixed(2)+' < 目标 '+th.payoff_target.toFixed(1));
+var er=(l.er_net!=null?l.er_net:l.er_gross);if(er!=null&&er<=0)d.push('E(R) '+er.toFixed(2)+'% ≤ 0（成本后口径）');
+if(!d.length)d.push('指标已近达标线，待检查点 10-12 判据复核');
+return{kind:'strategy',text:'差距来自「策略不行」（样本 ≥20 但指标未达标）',detail:d}}
+function renderLines(lines,err,at){var el=document.getElementById('linesCard');
+var h='<div class="card-head"><span class="card-title">三线差距 · 差距归因</span>'+infoBtn('三线口径','三线差距口径',[
+{k:'接口',v:'GET /api/v1/evolution/line-progress-v2（v2 优先，v1 回退映射，参考 E3Dashboard.tsx:520 回退链）'},
+{k:'达标判据',v:'logs/paper_trading_gate.json · LINE_TARGETS（trading_style.py:132-141）：短线=盈亏比>1.5+E(R)>0（gate_strict，无胜率门槛）；波段=胜率≥45%+盈亏比>1.5+E(R)>0；长线=胜率≥40%+盈亏比>1.5+E(R)>0；ER_TARGET=0'},
+{k:'样本窗口',v:'每条线独立样本；insufficient=true 表示样本 <20，不作达标判定'},
+{k:'采集刻',v:at+'（接口 as_of ?? 渲染日）'},
+{k:'试验次数 N',v:'接口未返回该字段（E3 口径 v2 四件套缺口：样本量/试验次数N/样本外指标/折减）；本面板不渲染 N 数字，待后端补字段后接入'}])+'</div>';
+if(err){h+='<div class="empty">接口不可达（见顶部错误条）——不渲染无来源数字。</div>'}
+else if(!lines||!lines.length){h+='<div class="empty">加载中…</div>'}
+else{h+='<div class="lines">';
+lines.forEach(function(l){var a=attribution(l);var badge=a.kind==='pass'?'pass':(a.kind==='insufficient'?'insufficient':'fail');var bt=a.kind==='pass'?'达标':(a.kind==='insufficient'?'样本不足':'待提升');
+h+='<div class="line"><div class="line-top"><span class="line-name">'+(LNAME[l.line]||l.label)+'</span><span class="badge badge-'+badge+'">'+bt+'</span>'+(l.position_band?'<span class="badge">仓位带 '+l.position_band+' 成</span>':'')+infoBtn('口径-'+l.line,(LNAME[l.line]||l.label)+' 差距口径',[
+{k:'判据',v:(l.targets_net&&l.targets_net.criteria)||TH[l.line].criteria},
+{k:'指标读数',v:'胜率 '+fmt(l.win_rate)+'% · 盈亏比 '+fmt(l.payoff,2)+' · 成本后 E(R) '+fmt(l.er_net,2)+'%（裸 '+fmt(l.er_gross,2)+'%）'},
+{k:'归因',v:a.text+(a.detail.length?'；'+a.detail.join('；'):'')},
+{k:'样本',v:l.insufficient?'<20（insufficient，不可决策）':'≥20（可谈达标判定）'},
+{k:'采集刻',v:at+'（接口）'},
+{k:'N',v:'接口未返回'}])+'</div>';
+h+='<div class="metrics"><span>胜率 <b>'+fmt(l.win_rate)+'%</b></span><span>盈亏比 <b>'+fmt(l.payoff,2)+'</b></span><span>E(R)净 <b>'+fmt(l.er_net,2)+'%</b></span></div>';
+h+='<div class="attrib k-'+a.kind+'">'+a.text+'</div></div>'});
+h+='</div>'}
+el.innerHTML=h}
+function renderActions(lines,err){var el=document.getElementById('actionCard');
+var h='<div class="card-head"><span class="card-title">下一步动作建议</span>'+infoBtn('动作口径','动作建议口径',[
+{k:'规则',v:'由三线差距（接口）+ 链路健康（DSH 实测/schedule.md）+ 当前阶段推导；每条动作可回溯到对应读数'},
+{k:'样本线',v:'样本 <20 ⇒ 补回放截面；样本足但指标未达 ⇒ 换因子集/调参；评估未排期 ⇒ 排调度；权重冻结 ⇒ 等评估+样本达标解冻'},
+{k:'采集刻',v:todayStr()},
+{k:'N',v:'动作 2 中的「每轮进化 N」待接口补字段后启用'}])+'</div>';
+var acts=[];
+if(err){acts.push('数据不可达时静候接口恢复')}
+else if(lines&&lines.length){var anyI=lines.some(function(l){return l.insufficient||l.win_rate==null});
+var fail=lines.filter(function(l){return !l.insufficient&&l.win_rate!=null&&!(l.status_net==='pass'||(l.targets_net&&l.targets_net.all_passed))});
+var allPass=lines.length>0&&!anyI&&fail.length===0;
+if(anyI)acts.push('补样本：回放跑量转常驻已启动（E2 收口，24 截面 / 120,358 行，2026-08-17~09-17），继续回填至各线样本 ≥20 方可谈达标判定');
+if(fail.length){var nm=fail.map(function(l){return LNAME[l.line]||l.label}).join('、');var dt=fail.map(function(l){return attribution(l).detail[0]}).join('；');acts.push(nm+'样本已足但指标未达（'+dt+'）⇒ 换/精简该线因子集或调参（每轮进化 N 记入试验次数，等 E3 口径 v2 四件套）')}
+if(!LINKS[1].tone==='pass')acts.push('给回放评估排调度：当前只手动跑（未排期），链路「回放标签→评估→进化」断在评估段 ⇒ 让评估自动吃已回填标签（pct_1d 120,352 等）');
+if(LINKS[2].tone==='partial')acts.push('权重面当前冻结（Phase4 未消费）：待评估通道就绪 + 对应线样本达标后解冻权重面，进化主流程才真正闭环');
+if(allPass)acts.push('阶段内三线已达标 ⇒ 进入阶段 3 模拟盘准入核验（样本外回测达标=准入，E3 检查点 10-12 判据）')}
+h+='<div class="actions">'+(acts.length?acts.slice(0,3).map(function(a,i){return '<div class="action"><span class="action-num">'+(i+1)+'</span><span>'+a+'</span></div>'}).join(''):'<div class="empty">暂无动作。</div>')+'</div>';
+el.innerHTML=h}
+function renderLinks(){var el=document.getElementById('linkCard');
+var h='<div class="card-head"><span class="card-title">链路健康灯</span>'+infoBtn('链路口径','链路健康灯口径',[
+{k:'口径',v:'三段=回放标签→回放评估→进化主流程；通=自动化就绪 / 黄=未排期或冻结 / 部分=在跑但关键消费冻结'},
+{k:'回放标签',v:'已回填 pct_1d 120,352 / pct_3d 120,340 / pct_5d 120,329（DSH 2026-09-26 实测，logs 巡检）'},
+{k:'回放评估',v:'只手动跑、未排期（DSH 2026-09-26 实测）——「看起来在跑」的第一个藏身处'},
+{k:'进化主流程',v:'回放跑量转常驻在跑（24 截面/120,358 行，2026-08-17~09-17，schedule.md E2 收口）；权重面冻结（Phase4 未消费）'},
+{k:'采集刻',v:'2026-09-26（DSH 实测）；回放行数另见 schedule.md E2 收口 / phase4_gate_state.json'},
+{k:'N',v:'不适用（链路状态，无试验次数）'}])+'</div>';
+h+='<div class="links">';
+LINKS.forEach(function(l){h+='<div class="link"><span class="dot '+l.tone+'"></span><span class="link-name">'+l.name+'</span><span class="link-note">'+l.note+'</span></div>'});
+h+='</div>';
+el.innerHTML=h}
+function renderReplay(state){var el=document.getElementById('replayCard');
+var h='<div class="card-head"><span class="card-title">回放评估读数</span>'+infoBtn('回放评估口径','回放评估读数口径',[
+{k:'数据源',v:'后端新接口（正在做；字段形状 {window, lines}，接口交付后按 DSH 前端可用字段清单对齐；当前端点建议 /api/v1/evolution/replay-eval，已提请 DSH 定）'},
+{k:'显示',v:'窗口（起止+天数+训练/测试段切分出处）+ 逐线 n/胜率/盈亏比/E(R)/是否达标 + thresholds 出处'},
+{k:'空态',v:'无样本（n=0）显示「样本不足」，指标位显示 ——，不许显示 0（后端给 insufficient 标记，照它渲染）'},
+{k:'口径',v:'每个数字可点开见 口径 + 采集刻 + 试验次数 N'},
+{k:'失败态',v:'接口未交付/不可达 ⇒ 显式提示，禁静默，禁占位数字'}])+'</div>';
+if(state.replayErr){h+='<div class="empty">回放评估读数接口不可达（'+state.replayErr+'）——不渲染占位数字；后端接口交付后接入。</div>'}
+else if(!state.replayEval){h+='<div class="empty">加载中…</div>'}
+else{var w=state.replayEval.window;h+='<div class="empty">窗口：'+w.start+' ~ '+w.end+'（'+w.days+' 天 · 训练/测试切分：'+w.split+'）</div>';
+if(!state.replayEval.lines||!state.replayEval.lines.length){h+='<div class="empty">无回放评估记录。</div>'}
+else{h+='<div class="lines">';
+state.replayEval.lines.forEach(function(l){var ins=l.insufficient||l.n===0;
+h+='<div class="line"><div class="line-top"><span class="line-name">'+(LNAME[l.line]||l.line)+'</span>';
+if(ins){h+='<span class="badge badge-insufficient">样本不足</span>'}
+else if(l.passed){h+='<span class="badge badge-pass">达标</span>'}
+else{h+='<span class="badge badge-fail">待提升</span>'}
+h+=infoBtn('口径-replay-'+l.line,(LNAME[l.line]||l.line)+' 回放评估读数口径',[
+{k:'窗口',v:w.start+' ~ '+w.end+'（'+w.days+' 天 · '+w.split+'）'},
+{k:'样本',v:l.n===0?'n=0（样本不足，指标不展示）':'n='+l.n},
+{k:'指标',v:ins?'——（样本不足不渲染）':'胜率 '+fmt(l.win_rate)+'% · 盈亏比 '+fmt(l.payoff,2)+' · E(R) '+fmt(l.er,2)+'%'},
+{k:'达标',v:l.passed==null?'未判定':l.passed?'达标':'未达标'},
+{k:'thresholds 出处',v:'logs/paper_trading_gate.json · LINE_TARGETS（trading_style.py:132-141）'},
+{k:'采集刻',v:todayStr()},
+{k:'试验次数 N',v:'接口交付后按 DSH 字段清单对齐；未交付前不渲染'}])+'</div>';
+h+='<div class="metrics"><span>n <b>'+(ins?'——':l.n)+'</b></span><span>胜率 <b>'+(ins?'——':fmt(l.win_rate))+'%</b></span><span>盈亏比 <b>'+(ins?'——':fmt(l.payoff,2))+'</b></span><span>E(R) <b>'+(ins?'——':fmt(l.er,2))+'%</b></span></div></div>'});
+h+='</div>'}}
+el.innerHTML=h}
+function renderAll(state){renderStage();renderLines(state.lines,state.err,state.at);renderActions(state.lines,state.err);renderLinks();renderReplay(state);renderMeta()}
+function renderMeta(){var el=document.getElementById('metaCard');
+var h='<div class="card-head"><span class="card-title">口径声明</span>'+infoBtn('口径总声明','口径总声明',[
+{k:'铁律',v:'面板渲染的每个数值都可回溯：接口字段 / logs/*.json 机读件 / schedule.md 阶段表 / 前端本地日期；没有口径的数字一律不展示'},
+{k:'接口',v:'GET /api/v1/evolution/line-progress-v2（三线差距）；阶段表=schedule.md 权威口径'},
+{k:'机读件',v:'logs/paper_trading_gate.json（达标阈值）；logs/phase4_gate_state.json（Phase4 门槛，632 组/2157 行/ge_threshold=5 口径 B）；schedule.md E2 收口（回放 24 截面/120,358 行）'},
+{k:'链路真值',v:'DSH 2026-09-26 实测（回放标签已回填 120,352/120,340/120,329；评估只手动跑；权重面冻结）'},
+{k:'试验次数 N',v:'接口未返回 ⇒ 本面板不渲染 N；E3 口径 v2 四件套缺口已提请 DSH（改契约由 DSH 定）'},
+{k:'采集刻',v:todayStr()+'（本面板渲染日）'}])+'</div>';
+h+='<div class="empty">每个指标旁的 i 图标均可点开见口径 + 采集刻 + N + 样本窗口；没有口径的数字一律不展示。</div>';
+el.innerHTML=h}
+function renderAll(state){renderStage();renderLines(state.lines,state.err,state.at);renderActions(state.lines,state.err);renderLinks();renderMeta()}
+/* ---- 加载真接口（失败显式，不静默）---- */
+var state={lines:null,err:"",at:todayStr(),replayEval:null,replayErr:""};
+function load(){var errEl=document.getElementById('err');
+fetch('/api/v1/evolution/line-progress-v2').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){
+if(d&&d.data&&Array.isArray(d.data.lines)&&d.data.lines.length>0){state.lines=d.data.lines;state.err='';state.at=d.data.env&&d.data.env.as_of?d.data.env.as_of:todayStr()}
+else{state.lines=null;state.err='接口返回空 lines（显式提示，非静默）'}
+errEl.innerHTML='';renderAll(state)}).catch(function(e){
+state.err='三线差距接口不可达：'+e.message+'（后端 8765 未启动时演示件展示失败态；生产页有重试按钮）';
+state.lines=null;errEl.innerHTML='<div class="error"><span>⚠ '+state.err+'</span><button onclick="load()">重试</button></div>';renderAll(state)})}
+function loadReplay(){fetch('/api/v1/evolution/replay-eval').then(function(r){if(!r.ok)throw new Error('HTTP '+r.status+'（后端接口待交付）');return r.json()}).then(function(j){state.replayEval=j;state.replayErr='';renderReplay(state)}).catch(function(e){state.replayErr=e.message;state.replayEval=null;renderReplay(state)})}
+load();loadReplay();
+</script>
+</body>
+</html>

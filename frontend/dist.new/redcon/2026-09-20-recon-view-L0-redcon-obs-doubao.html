@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>REDCON OBS // stock-tool 红客观察视图 · L0 主屏</title>
+<style>
+:root{
+  --bg0:#03060c; --bg1:#0a0e14; --bg2:#0d1320;
+  --line:#1c2738; --line2:#24344e;
+  --txt:#c8d4e4; --dim:#5a6b82; --faint:#4a5c78;
+  --cyan:#6fe3ff; --green:#5dff9b; --red:#ff4d5e; --amber:#ffb454; --gold:#e8d4a0;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono",monospace;
+  --head:"Bahnschrift SemiCondensed","Bahnschrift","Segoe UI",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg0);color:var(--txt);
+  font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+body{
+  background:
+    radial-gradient(ellipse 55% 80% at 50% 48%, rgba(20,60,120,.28), transparent 65%),
+    radial-gradient(ellipse 120% 90% at 50% -10%, rgba(30,60,110,.16), transparent 60%),
+    linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px),
+    var(--bg0);
+  background-size:auto,auto,48px 48px,48px 48px,auto;
+  padding:20px 26px 16px;display:flex;flex-direction:column;
+}
+::selection{background:rgba(111,227,255,.25)}
+.scanline{position:fixed;left:0;right:0;height:90px;top:-120px;pointer-events:none;z-index:60;
+  background:linear-gradient(180deg,transparent,rgba(111,227,255,.03),transparent);
+  animation:sweep 9s linear infinite}
+@keyframes sweep{0%{transform:translateY(0)}100%{transform:translateY(1280px)}}
+/* 顶栏 */
+.topbar{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.logo{font-family:var(--head);font-weight:600;font-size:22px;letter-spacing:4px;color:var(--cyan);text-transform:uppercase}
+.logo .blink{color:var(--red);animation:blink 2.2s steps(1) infinite}
+@keyframes blink{0%,60%{opacity:1}61%,100%{opacity:.15}}
+.sysname{font-family:var(--head);font-size:13px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+.tick{color:var(--faint);font-size:12px}.tick b{color:var(--txt)}
+/* L1 入口（主屏唯一功能性要求：显眼可点） */
+.l1nav{margin-left:auto;display:flex;gap:8px}
+.l1nav a{font-family:var(--head);font-size:12px;letter-spacing:1.5px;color:var(--txt);
+  text-decoration:none;border:1px solid var(--line2);background:rgba(13,19,32,.7);
+  padding:5px 14px;text-transform:uppercase;transition:all .25s;position:relative}
+.l1nav a:hover{color:var(--bg0);background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 16px rgba(111,227,255,.55)}
+.l1nav a .n{color:var(--dim);font-size:10px;margin-right:6px}
+.l1nav a:hover .n{color:rgba(3,6,12,.6)}
+.status-badge{margin-left:18px;font-family:var(--head);font-size:12px;letter-spacing:2px;padding:3px 12px;
+  border:1px solid var(--line2);color:var(--green);text-transform:uppercase}
+.status-badge::before{content:"● ";animation:blink 3s steps(1) infinite}
+.status-badge .obs{color:var(--dim)}
+/* 主体三栏：左密 / 中央炫 / 右密 */
+.main{display:grid;grid-template-columns:352px 1fr 388px;gap:20px;flex:1;min-height:0;padding-top:14px}
+/* 左密面板 */
+.panel{border:1px solid var(--line);background:rgba(10,14,20,.6);padding:12px 14px;display:flex;flex-direction:column;gap:12px;min-height:0}
+.ph{font-family:var(--head);font-size:11px;letter-spacing:2.5px;color:var(--dim);text-transform:uppercase;border-bottom:1px solid var(--line);padding-bottom:6px}
+.ph b{color:var(--cyan);font-weight:600}
+.hbig{font-size:26px;font-weight:700}.hbig .unit{font-size:13px;color:var(--dim);font-weight:400;margin-left:4px}
+.hsub{font-size:12px;color:var(--faint);margin-top:4px}
+.hsub .ok{color:var(--green)} .hsub .warn{color:var(--amber)} .hsub .bad{color:var(--red)}
+.hb-dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:8px}
+.hb-dots i{width:8px;height:8px;border-radius:1px;background:var(--bg2);border:1px solid var(--line2)}
+.hb-dots i.alive{background:var(--green);border-color:var(--green);animation:blink 4s steps(1) infinite}
+.hb-dots i.stale{background:var(--amber);border-color:var(--amber)}
+.kpi{border-left:2px solid var(--line2);padding-left:10px}
+.kpi .kl{font-size:11px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;font-family:var(--head)}
+.kpi .kv{font-size:18px;font-weight:700;margin-top:2px}
+.kpi .kb{font-size:12px;color:var(--faint);margin-top:2px;line-height:1.5}
+.kpi .kb b{color:var(--dim)}
+.kv.neg{color:var(--red)} .kv.flat{color:var(--txt)} .kv.amb{color:var(--amber)} .kv.cyan{color:var(--cyan)}
+.stat-row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid rgba(28,39,56,.4)}
+.stat-row .k{color:var(--dim)} .stat-row .v{font-weight:700}
+.stat-row .v.amb{color:var(--amber)} .stat-row .v.grn{color:var(--green)}
+.enter{font-family:var(--head);font-size:11px;letter-spacing:2px;color:var(--cyan);text-decoration:none;text-transform:uppercase;margin-top:auto;padding-top:8px}
+.enter:hover{color:var(--txt)}
+/* 中央：发光环形链路 */
+.radarwrap{position:relative;border:1px solid var(--line);background:
+  radial-gradient(circle at 50% 48%, rgba(25,65,130,.30), rgba(6,10,18,.65) 72%);
+  overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0}
+.radarwrap svg{width:100%;height:100%}
+.sweep{transform-origin:50% 50%;animation:rotate 8s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+.node-ring text{font-family:var(--mono);font-size:13px;fill:var(--txt)}
+.node-ring .lbl{font-family:var(--head);font-size:11px;letter-spacing:1.5px;fill:var(--dim);text-transform:uppercase}
+.node-ring .badge{font-size:10px}
+.core{animation:pulseC 3.4s ease-in-out infinite}
+@keyframes pulseC{0%,100%{opacity:1}50%{opacity:.6}}
+.stall-node{animation:stallP 1.4s ease-in-out infinite}
+@keyframes stallP{0%,100%{opacity:1}50%{opacity:.35}}
+.arc-ok{stroke:var(--green);stroke-opacity:.55}
+.arc-warn{stroke:var(--amber);stroke-opacity:.75}
+.arc-stall{stroke:var(--red);stroke-opacity:.95;stroke-dasharray:7 4}
+.radar-caption{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-family:var(--head);
+  font-size:12px;letter-spacing:3px;color:var(--dim);text-transform:uppercase}
+.radar-caption b{color:var(--cyan)}
+/* 右密面板 */
+.right{display:flex;flex-direction:column;gap:12px;min-height:0}
+.events{flex:1;border:1px solid var(--line);background:rgba(10,14,20,.6);padding:10px 12px;overflow:hidden;display:flex;flex-direction:column}
+.evrow{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 0;border-bottom:1px solid rgba(28,39,56,.4);font-size:12.5px;align-items:baseline}
+.evrow .et{color:var(--faint)}
+.evrow .eb{color:var(--txt);line-height:1.45}
+.evrow .eb .post{color:var(--cyan);font-weight:600}
+.evrow.hl{background:rgba(255,180,84,.06)}
+.evrow.alert{background:rgba(255,77,94,.07)}
+.flow-empty{padding:16px 12px;color:var(--dim);font-size:12px;border-bottom:1px solid rgba(28,39,56,.4)}
+.flow-empty .obs{color:var(--faint);font-size:11px}
+.await{border:1px solid var(--line2);background:rgba(10,14,20,.6);padding:10px 14px}
+.await .ah{font-family:var(--head);font-size:11px;letter-spacing:3px;color:var(--amber);text-transform:uppercase;margin-bottom:6px}
+.await .ah::before{content:"▲ ";animation:blink 2.6s steps(1) infinite}
+.await-item{font-size:12px;border-top:1px dashed var(--line);padding:6px 0}
+.await-item .aw-t{color:var(--txt);font-weight:600}
+.await-item .aw-s{color:var(--dim);font-size:11.5px;margin-top:2px;line-height:1.5}
+.await-item .aw-s b{color:var(--amber)}
+/* 底栏 KPI 条（呼应参照图 3 腾讯 SSA 底指标条） */
+.kpibar{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.kpibar .kb{border-left:2px solid var(--line2);padding-left:10px}
+.kpibar .kb .kl{font-size:11px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;font-family:var(--head)}
+.kpibar .kb .kv{font-size:17px;font-weight:700;margin-top:2px}
+.kpibar .kb .kbt{font-size:11.5px;color:var(--faint);margin-top:2px}
+.kpibar .kb .kbt b{color:var(--dim)}
+/* footer */
+.footer{display:flex;gap:22px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;margin-top:10px;font-size:11.5px;color:var(--faint)}
+.footer .fitem b{color:var(--dim)}
+.footer .fitem .grn{color:var(--green)} .footer .fitem .red{color:var(--red)} .footer .fitem .amb{color:var(--amber)}
+/* static 模式 */
+html.static .scanline{display:none}
+html.static *{animation:none !important;transition:none !important}
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+<script>
+const STATIC = new URLSearchParams(location.search).has('static') ||
+  (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (STATIC) document.documentElement.classList.add('static');
+</script>
+
+<!-- 顶栏 -->
+<div class="topbar">
+  <div class="logo">REDCON <span class="blink">OBS</span></div>
+  <div class="sysname">stock-tool · 红客观察视图 · L0 主屏</div>
+  <div class="tick">T+<b>0</b> · 截屏 <b>2026-09-20 21:04</b> · 观测面: 全任务·当日</div>
+  <div class="l1nav">
+    <a href="2026-09-20-recon-view-L1-events-doubao.html"><span class="n">01</span>事件流全量</a>
+    <a href="2026-09-20-recon-view-L1-taskchain-doubao.html"><span class="n">02</span>任务链心跳</a>
+    <a href="2026-09-20-recon-view-L1-decisions-doubao.html"><span class="n">03</span>待拍审计链</a>
+    <a href="2026-09-20-recon-view-L1-research-doubao.html"><span class="n">04</span>研究结论库</a>
+  </div>
+  <div class="status-badge">ONLINE <span class="obs">// 39/39 心跳 5min 内</span></div>
+</div>
+
+<!-- 主体：中央炫 + 两侧密 -->
+<div class="main">
+  <!-- 左密：系统健康 + 队列 -->
+  <div class="panel">
+    <div class="ph">SYSTEM <b>HEALTH</b></div>
+    <div>
+      <div class="hbig">39 <span class="unit">jobs</span></div>
+      <div class="hsub"><span class="ok">38 alive</span> · <span class="warn">1 stale(>5min)</span> · <span class="bad">0 dead</span></div>
+      <div class="hb-dots" id="dots"></div>
+    </div>
+    <div class="ph" style="margin-top:2px">QUEUE · 派单队列</div>
+    <div class="stat-row"><span class="k">pending</span><span class="v amb">2</span></div>
+    <div class="stat-row"><span class="k">done</span><span class="v grn">11</span></div>
+    <div class="stat-row"><span class="k">涉豆包非终态</span><span class="v">1</span></div>
+    <div class="stat-row"><span class="k">待拍</span><span class="v amb">2 项</span></div>
+    <a class="enter" href="2026-09-20-recon-view-L1-taskchain-doubao.html">任务链总览 查看全量 →</a>
+  </div>
+
+  <!-- 中央：环形链路（发光焦点 · 只讲一件事=任务链健康） -->
+  <div class="radarwrap">
+    <svg viewBox="0 0 720 720" id="radar"></svg>
+    <div class="radar-caption">TASK-CHAIN · <b>因果环</b> · 断点=红闪 · 下游联动标红</div>
+  </div>
+
+  <!-- 右密：事件流窄条 + 待拍 -->
+  <div class="right">
+    <div class="events">
+      <div class="ph" style="border:none;padding:0;margin-bottom:6px">EVENT <b>STREAM</b> · 最近动态</div>
+      <div id="events"></div>
+      <a class="enter" href="2026-09-20-recon-view-L1-events-doubao.html">事件流全量 →</a>
+    </div>
+    <div class="await">
+      <div class="ah">AWAIT DECISION · 待拍</div>
+      <div class="await-item">
+        <div class="aw-t" style="color:var(--red)">P0 · 面板按「当前名」剔票 = 用未来信息</div>
+        <div class="aw-s">改按 ticker 历史名映射，还是冻结现名 → <b>影响面: 全部回测结论 · 越早拍损失越小</b></div>
+      </div>
+      <div class="await-item">
+        <div class="aw-t" style="opacity:.6">P0 · 回放库 UNIQUE 键跨宇宙静默忽略</div>
+        <div class="aw-s" style="opacity:.6">等待上游确认数据面</div>
+      </div>
+      <a class="enter" href="2026-09-20-recon-view-L1-decisions-doubao.html">待拍决策与审计链 →</a>
+    </div>
+  </div>
+</div>
+
+<!-- 底栏 KPI 条（L0 保留：KPI 三读数+口径） -->
+<div class="kpibar">
+  <div class="kb"><div class="kl">样本外超额</div><div class="kv neg">−1.078</div><div class="kbt">低分位 vs <b>beta 等权 −0.050</b> · σ <b>0.542pp</b></div></div>
+  <div class="kb"><div class="kl">头条读数超噪声</div><div class="kv flat">0 / 17</div><div class="kbt">门槛 <b>+0.82pp</b>（随机基线 N=20 · 50 次）</div></div>
+  <div class="kb"><div class="kl">前视偏差定价</div><div class="kv amb">+0.85~1.10pp/期</div><div class="kbt">时点宇宙样本外 <b>−1.128%/期</b></div></div>
+  <div class="kb"><div class="kl">队列</div><div class="kv" style="color:var(--amber)">2<span style="font-size:12px;color:var(--dim)">/11</span></div><div class="kbt">pending / done · <b>涉豆包非终态 1</b></div></div>
+</div>
+
+<!-- footer -->
+<div class="footer">
+  <div class="fitem">新规 <b class="grn">v1.8.35~43</b>: 结论分三类 / 判据带基准 / 量具三问 / 0基1基</div>
+  <div class="fitem">超额口径: 本口径 − <b>beta 基准</b> · 噪声 σ=<b>0.542pp</b> · &lt;1pp 差异在噪声内</div>
+  <div class="fitem">阴性声明: 0/17 超噪声 · 观测面=<b>挑选 17 条头条读数</b>（非当日全部）</div>
+  <div class="fitem">动效=活着信号: 扫掠/脉冲/心跳（?static=1 可关）</div>
+</div>
+
+<script>
+// ── L0 数据（真数 2026-09-20，与 1747 底账一致）──
+const EVENTS = [
+  {t:"20:08",ag:"dsh",cls:"alert",body:"补验: 图5 双环两读都对, 描述带位置词"},
+  {t:"19:58",ag:"doubao",cls:"",body:"1747 单补图 5 张落盘 + 学习件附图段补齐"},
+  {t:"19:56",ag:"dsh",cls:"",body:"格式对齐: txsoc/juming .png→.jpg 与真格式一致",post:"ok"},
+  {t:"18:15",ag:"dsh",cls:"",body:"批复: 交付顺序 ①补图②映射表③原型",post:"accepted"},
+  {t:"17:54",ag:"doubao",cls:"",body:"§三 学习件先行交付 (7 参照)",post:"done"},
+  {t:"17:47",ag:"dsh",cls:"rule",body:"简报 v3: 主屏炫+信息进子页",post:"dispatch",pre:"—",tag:["P1"]},
+  {t:"17:40",ag:"doubao",cls:"",body:"1718 验收单闭环: A/B/C static 重出",post:"done"},
+  {t:"17:28",ag:"doubao",cls:"",body:"B 事件流控制台 v2 修正 (初始可见)",post:"done"},
+];
+const STAGES=[
+  {s:"调度",n:"sched",jobs:28,ok:1,arc:"ok"},
+  {s:"采集",n:"collect",jobs:11,ok:1,arc:"ok"},
+  {s:"因子",n:"factor",jobs:8,ok:1,arc:"ok"},
+  {s:"策略",n:"strat",jobs:12,ok:1,arc:"ok"},
+  {s:"闸门",n:"gate",jobs:4,ok:1,arc:"ok"},
+  {s:"战报",n:"report",jobs:2,ok:0,arc:"stall"},
+  {s:"验证",n:"verify",jobs:6,ok:1,arc:"ok"},
+];
+// ── 中央环形链路（SVG 真渲染 · 发光焦点）──
+const R=265, CX=360, CY=360;
+const svg=document.getElementById('radar');
+const NS='http://www.w3.org/2000/svg';
+// 环带
+for(let r=60;r<=265;r+=65){
+  const c=document.createElementNS(NS,'circle');
+  c.setAttribute('cx',CX);c.setAttribute('cy',CY);c.setAttribute('r',r);
+  c.setAttribute('fill','none');c.setAttribute('stroke','#1c2738');c.setAttribute('stroke-opacity','.5');c.setAttribute('stroke-dasharray','2 6');
+  svg.appendChild(c);
+}
+const cx2=document.createElementNS(NS,'circle');cx2.setAttribute('cx',CX);cx2.setAttribute('cy',CY);cx2.setAttribute('r',196);
+cx2.setAttribute('fill','none');cx2.setAttribute('stroke','#24344e');cx2.setAttribute('stroke-opacity','.6');svg.appendChild(cx2);
+// 扫掠（发光）
+const sweepG=document.createElementNS(NS,'g');sweepG.setAttribute('class','sweep');
+const sweepP=document.createElementNS(NS,'polygon');
+sweepP.setAttribute('points',`${CX},${CY} ${CX},${CY-265} ${CX+150},${CY}`);
+sweepP.setAttribute('fill','url(#gradSweep)');sweepG.appendChild(sweepP);
+const sweepL=document.createElementNS(NS,'line');
+sweepL.setAttribute('x1',CX);sweepL.setAttribute('y1',CY);sweepL.setAttribute('x2',CX);sweepL.setAttribute('y2',CY-265);
+sweepL.setAttribute('stroke','#6fe3ff');sweepL.setAttribute('stroke-opacity','.45');sweepL.setAttribute('stroke-width','2');
+sweepL.setAttribute('filter','url(#glow)');sweepG.appendChild(sweepL);
+svg.appendChild(sweepG);
+const defs=document.createElementNS(NS,'defs');
+defs.innerHTML=`<linearGradient id="gradSweep" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="rgba(111,227,255,0)" stop-opacity="0"/><stop offset="1" stop-color="rgba(111,227,255,.08)"/>
+</linearGradient><filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+  <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>`;
+svg.insertBefore(defs,svg.firstChild);
+// 节点弧线（发光描边）
+const N=STAGES.length;
+STAGES.forEach((sg,i)=>{
+  const a0=(i-0.5)*(360/N), a1=(i+0.5)*(360/N);
+  const rad0=(a0-90)*Math.PI/180, rad1=(a1-90)*Math.PI/180;
+  const x0=CX+R*Math.cos(rad0), y0=CY+R*Math.sin(rad0);
+  const x1=CX+R*Math.cos(rad1), y1=CY+R*Math.sin(rad1);
+  const arc=document.createElementNS(NS,'path');
+  arc.setAttribute('d',`M ${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1}`);
+  arc.setAttribute('fill','none');arc.setAttribute('stroke-width','16');
+  arc.setAttribute('class','arc-'+sg.arc);
+  arc.setAttribute('filter','url(#glow)');
+  svg.appendChild(arc);
+  const am=(a0+a1)/2, rad=(am-90)*Math.PI/180;
+  const nx=CX+R*Math.cos(rad), ny=CY+R*Math.sin(rad);
+  const grp=document.createElementNS(NS,'g');
+  grp.setAttribute('class',sg.arc==='stall'?'stall-node':(sg.arc==='warn'?'':'core'));
+  const cir=document.createElementNS(NS,'circle');
+  cir.setAttribute('cx',nx);cir.setAttribute('cy',ny);cir.setAttribute('r',sg.arc==='stall'?20:15);
+  cir.setAttribute('fill',sg.arc==='stall'?'rgba(255,77,94,.20)':sg.arc==='warn'?'rgba(255,180,84,.15)':'rgba(93,255,155,.12)');
+  cir.setAttribute('stroke',sg.arc==='stall'?'#ff4d5e':sg.arc==='warn'?'#ffb454':'#5dff9b');
+  cir.setAttribute('stroke-width','2.5');
+  cir.setAttribute('filter','url(#glow)');
+  grp.appendChild(cir);
+  const tx=document.createElementNS(NS,'text');
+  tx.setAttribute('x',nx);tx.setAttribute('y',ny-7);tx.setAttribute('text-anchor','middle');tx.setAttribute('class','node-ring');
+  tx.textContent=sg.s;grp.appendChild(tx);
+  const ty=document.createElementNS(NS,'text');
+  ty.setAttribute('x',nx);ty.setAttribute('y',ny+14);ty.setAttribute('text-anchor','middle');ty.setAttribute('class','badge');
+  ty.setAttribute('fill',sg.arc==='stall'?'#ff4d5e':(sg.arc==='warn'?'#ffb454':'#5a6b82'));
+  ty.textContent=sg.jobs+' jobs'+(sg.arc==='stall'?' · STALLED':'');grp.appendChild(ty);
+  svg.appendChild(grp);
+});
+// 核心（发光焦点）
+const coreG=document.createElementNS(NS,'g');
+const cc=document.createElementNS(NS,'circle');
+cc.setAttribute('cx',CX);cc.setAttribute('cy',CY);cc.setAttribute('r',40);
+cc.setAttribute('fill','rgba(111,227,255,.10)');cc.setAttribute('stroke','#6fe3ff');cc.setAttribute('stroke-width','2');
+cc.setAttribute('stroke-dasharray','5 4');cc.setAttribute('filter','url(#glow)');
+coreG.setAttribute('class','core');coreG.appendChild(cc);
+const ct=document.createElementNS(NS,'text');
+ct.setAttribute('x',CX);ct.setAttribute('y',CY-3);ct.setAttribute('text-anchor','middle');ct.setAttribute('fill','#6fe3ff');
+ct.setAttribute('font-size','12');ct.setAttribute('font-family','Bahnschrift SemiCondensed');ct.setAttribute('letter-spacing','2');
+ct.textContent='STOCK-TOOL';coreG.appendChild(ct);
+const ct2=document.createElementNS(NS,'text');
+ct2.setAttribute('x',CX);ct2.setAttribute('y',CY+15);ct2.setAttribute('text-anchor','middle');ct2.setAttribute('fill','#4a5c78');ct2.setAttribute('font-size','10');
+ct2.textContent='任务→产出→验收';coreG.appendChild(ct2);
+svg.appendChild(coreG);
+// ── 心跳点阵（39 = 38 alive + 1 stale）──
+const dots=document.getElementById('dots');
+for(let i=0;i<39;i++){const d=document.createElement('i');d.className=i===23?'stale':'alive';dots.appendChild(d)}
+// ── 事件流窄条（最近 8 条 · 初始可见 · 空态文案）──
+const ev=document.getElementById('events');
+if(!EVENTS.length){
+  const empty=document.createElement('div');empty.className='flow-empty';
+  empty.innerHTML='今日暂无事件 · <span class="obs">观测面: 全任务·当日</span>';ev.appendChild(empty);
+}else{
+  EVENTS.forEach(e=>{
+    const r=document.createElement('div');
+    r.className='evrow'+(e.cls?' '+e.cls:'');
+    let tagHtml=(Array.isArray(e.tag)?e.tag:(e.tag?[e.tag]:[])).map(t=>`<span style="font-size:10px;border:1px solid var(--line2);color:var(--dim);padding:0 4px;margin-left:6px">${t}</span>`).join('');
+    r.innerHTML=`<div class="et">${e.t}</div><div class="eb">${e.body}${e.post?`<span style="color:var(--cyan);font-weight:600"> → ${e.post}</span>`:''}${tagHtml}</div>`;
+    ev.appendChild(r);
+  });
+}
+</script>
+</body>
+</html>

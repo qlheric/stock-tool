@@ -85,7 +85,15 @@ export default function E3HomeStrip({ onOpen }: { onOpen: () => void }) {
     }
   }, [])
 
-  if (failed || !data) return null
+  if (failed) {
+    // 失败态纪律（判据 c，2026-09-26 DSH 派单）：接口异常必须显式提示，禁静默消失（原反例=本行 return null）
+    return (
+      <div className="panel panel-spaced" role="alert" style={{ borderColor: 'var(--e3-fail)' }}>
+        <span style={{ color: 'var(--e3-fail)' }}>⚠ 三线达标进度获取失败（进化引导页内有明确错误态与重试）</span>
+      </div>
+    )
+  }
+  if (!data) return null
 
   const env = data.env
   const lines = data.lines

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>REDCON OBS // L1 研究结论库</title>
+<style>
+:root{
+  --bg0:#03060c; --bg1:#0a0e14; --bg2:#0d1320;
+  --line:#1c2738; --line2:#24344e;
+  --txt:#c8d4e4; --dim:#5a6b82; --faint:#4a5c78;
+  --cyan:#6fe3ff; --green:#5dff9b; --red:#ff4d5e; --amber:#ffb454;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono",monospace;
+  --head:"Bahnschrift SemiCondensed","Bahnschrift","Segoe UI",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg0);color:var(--txt);
+  font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+body{background:
+    radial-gradient(ellipse 120% 90% at 50% -10%, rgba(30,60,110,.16), transparent 60%),
+    linear-gradient(rgba(255,255,255,.016) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.016) 1px, transparent 1px),
+    var(--bg0);
+  background-size:auto,48px 48px,48px 48px,auto;
+  padding:20px 26px 16px;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.logo{font-family:var(--head);font-weight:600;font-size:21px;letter-spacing:4px;color:var(--cyan)}
+.sysname{font-family:var(--head);font-size:13px;letter-spacing:2px;color:var(--dim)}
+.tick{color:var(--faint);font-size:12px}.tick b{color:var(--txt)}
+.back{margin-left:auto;font-family:var(--head);font-size:12px;letter-spacing:2px;color:var(--cyan);text-decoration:none;border:1px solid var(--line2);padding:5px 14px}
+.back:hover{color:var(--bg0);background:var(--cyan)}
+.status-badge{margin-left:18px;font-family:var(--head);font-size:12px;letter-spacing:2px;padding:3px 12px;border:1px solid var(--line2);color:var(--green)}
+.status-badge::before{content:"● "}
+.head{display:flex;align-items:baseline;gap:12px;padding:14px 0 8px}
+.head .st{font-family:var(--head);font-size:15px;letter-spacing:3px;color:var(--cyan)}
+.head .st2{font-size:12px;color:var(--dim)}
+.head .count{margin-left:auto;font-size:12px;color:var(--faint)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:10px}
+.kpi{border:1px solid var(--line2);background:rgba(10,14,20,.6);padding:14px 16px;position:relative}
+.kpi .kl{font-family:var(--head);font-size:11px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+.kpi .kv{font-size:30px;font-weight:700;margin-top:6px}
+.kpi .kb{font-size:12px;color:var(--faint);margin-top:6px;line-height:1.6}
+.kpi .kb b{color:var(--dim)}
+.kv.neg{color:var(--red)} .kv.flat{color:var(--txt)} .kv.amb{color:var(--amber)} .kv.cyan{color:var(--cyan)}
+.kpi .tag{position:absolute;top:10px;right:12px;font-family:var(--head);font-size:10px;letter-spacing:1px;color:var(--dim);border:1px solid var(--line2);padding:1px 6px}
+.concl{margin-top:16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:hidden}
+.crow{border:1px solid var(--line);background:rgba(10,14,20,.55);padding:10px 14px;display:grid;grid-template-columns:170px 1fr;gap:14px;align-items:baseline;font-size:12.5px}
+.crow .ctype{font-family:var(--head);font-size:11px;letter-spacing:2px;text-transform:uppercase}
+.ctype.fact{color:var(--green)} .ctype.judg{color:var(--amber)} .ctype.act{color:var(--cyan)} .ctype.warn{color:var(--red)}
+.crow .cbody{color:var(--txt);line-height:1.6}
+.crow .cbody .src{color:var(--faint);font-size:11px}
+.crow .cbody b{color:var(--dim)}
+.crow .cbody .red{color:var(--red)} .crow .cbody .grn{color:var(--green)} .crow .cbody .amb{color:var(--amber)}
+.concl-empty{padding:20px 12px;color:var(--dim);font-size:12px}
+.footer{display:flex;gap:22px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;margin-top:10px;font-size:11.5px;color:var(--faint)}
+.footer .fitem b{color:var(--dim)}
+html.static *{animation:none !important;transition:none !important}
+
+/* tab 导航（L1 内部组织 · 深度2） */
+.tabs{display:flex;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tabbtn{font-family:var(--head);font-size:12px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;
+  border:1px solid var(--line2);background:rgba(13,19,32,.6);padding:5px 16px;cursor:pointer;transition:all .2s}
+.tabbtn:hover{color:var(--cyan);border-color:var(--line2)}
+.tabbtn.on{color:var(--bg0);background:var(--cyan);border-color:var(--cyan)}
+.tabbtn .n{font-size:10px;opacity:.7;margin-right:6px}
+.grid2{display:none;flex:1;min-height:0;margin-top:10px}
+.grid2.on{display:grid;grid-template-columns:1fr;gap:20px}
+.calrow{border:1px solid var(--line);background:rgba(10,14,20,.6);padding:10px 14px;margin-bottom:8px;font-size:12.5px;line-height:1.6}
+.calrow .cal-t{color:var(--cyan);font-family:var(--head);letter-spacing:1px;font-size:12px;text-transform:uppercase}
+.calrow .cal-c{color:var(--txt);margin-top:3px}
+.calrow .cal-s{color:var(--faint);margin-top:2px;font-size:11.5px}
+
+</style>
+</head>
+<body>
+<script>
+const STATIC = new URLSearchParams(location.search).has('static') ||
+  (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (STATIC) document.documentElement.classList.add('static');
+</script>
+<div class="topbar">
+  <div class="logo">REDCON OBS</div>
+  <div class="sysname">stock-tool · L1 研究结论库</div>
+  <div class="tick">截屏 <b>2026-09-20 21:04</b> · 观测面: 当日结论</div>
+  <a class="back" href="2026-09-20-recon-view-L0-redcon-obs-doubao.html">← L0 主屏</a>
+  <div class="status-badge">ONLINE</div>
+</div>
+<div class="head">
+  <div class="st">RESEARCH CONCLUSIONS · 研究结论库</div>
+  <div class="st2">KPI 读数 + 口径基准 + 结论分三类（事实/判断/行动）</div>
+  <div class="count">3 项 KPI · 6 条结论 · 全部带口径与出处</div>
+</div>
+<div class="tabs" id="tabs">
+  <button class="tabbtn on" data-p="p-all"><span class="n">01</span>KPI 读数</button>
+  <button class="tabbtn" data-p="p-concl"><span class="n">02</span>结论分类</button>
+  <button class="tabbtn" data-p="p-cal"><span class="n">03</span>口径与出处</button>
+</div>
+<div class="kpis">
+  <div class="kpi"><div class="kl">样本外超额</div><div class="kv neg">−1.078</div><div class="kb">低分位口径 vs <b>beta 等权 −0.050</b> · σ <b>0.542pp</b><br>差值 &lt;1pp = 在噪声内</div><span class="tag">KPI 1</span></div>
+  <div class="kpi"><div class="kl">今日头条读数超噪声</div><div class="kv flat">0 / 17</div><div class="kb">门槛 <b>+0.82pp</b>（随机基线 N=20 · 50 次固定种子）<br>观测面=<b>挑选 17 条</b>（非当日全部 · v1.8.39）</div><span class="tag">KPI 2</span></div>
+  <div class="kpi"><div class="kl">前视偏差定价</div><div class="kv amb">+0.85~1.10pp/期</div><div class="kb">时点宇宙样本外 <b>−1.128%/期</b><br>4 个互不相干开源库独立收敛同向</div><span class="tag">KPI 3</span></div>
+</div>
+<div class="concl" id="concl"></div>
+<div class="grid2" id="g-concl"><div class="col">
+  <div class="ph">CONCLUSIONS · 结论分类 <span class="cnt">fact / judg / act / warn</span></div>
+  <div id="concl2"></div>
+</div></div>
+<div class="grid2" id="g-cal"><div class="col">
+  <div class="ph">CALIBRATION · 口径与出处 <span class="cnt">每条结论的观测面/基准/出处</span></div>
+  <div id="cal2"></div>
+</div></div>
+<div class="footer">
+  <div class="fitem">来源: B/A/C 原型 KPI 三读数 + 件㊾ + 当日结论记录</div>
+  <div class="fitem">0 条时显示空态「今日无结论 · 观测面: 当日」</div>
+  <div class="fitem">动效: 无 · ?static=1 可关 · tab 切换纯显隐（不依赖 JS 定时器）</div>
+</div>
+<script>
+const CONCL = [
+  {t:"fact",c:"17 条头条读数 0 条超额超噪声",b:"门槛 +0.82pp vs 随机基线 N=20 · 50 次固定种子；<b class='red'>不加随机对照就会把噪声当 alpha 是普遍病</b> · <span class='src'>件㊾ + v1.8.42 外部佐证</span>"},
+  {t:"fact",c:"前视偏差定价 +0.85~1.10pp/期",b:"时点宇宙样本外 −1.128%/期；<b class='amb'>未按 ticker 历史名映射 = 样本内混入前视</b> · <span class='src'>件㊾ + 面板剔票口径核查</span>"},
+  {t:"judg",c:"绝对水位翻号 = 口径修正非数据损坏",b:"+0.856 → −1.128 由时点宇宙复核 7 件触发；相对排序免疫前视偏差 · <span class='src'>v1.8.35 · 14:59 复核</span>"},
+  {t:"act",c:"L0 主屏=中央炫+两侧密, 信息进 L1 子页",b:"老大口径: 前端以炫为主; DSH 亲验 5 张真图=密面板留在两侧不撤走 · <span class='src'>1747 单 20:08 口径修正</span>"},
+  {t:"judg",c:"任务链断点=战报节点 STALLED 24m",b:"心跳 5min 窗内 1/39 stale; 断点影响=战报产出静默停更, 上游链路标红 · <span class='src'>A 原型 + L0 环形链路</span>"},
+  {t:"warn",c:"回放库 UNIQUE 键跨宇宙静默忽略",b:"跨宇宙重复行被静默忽略 → 回放覆盖不完整; 待拍: 键加宇宙前缀 · <span class='src'>B 原型待拍 2 项</span>"},
+];
+const concl=document.getElementById('concl');
+if(!CONCL.length){
+  concl.innerHTML='<div class="concl-empty">今日无结论 · <span style="color:var(--faint)">观测面: 当日</span></div>';
+}else{
+  CONCL.forEach(c=>{
+    const r=document.createElement('div');
+    r.className='crow';
+    r.innerHTML=`<div class="ctype ${c.t}">${c.t==='fact'?'事实 FACT':c.t==='judg'?'判断 JUDGMENT':c.t==='act'?'行动 ACTION':'风险 WARN'}</div><div class="cbody"><b>${c.c}</b><br>${c.b}</div>`;
+    concl.appendChild(r);
+  });
+}
+function renderConcl2(){
+  const b=document.getElementById('concl2'); if(!b) return;
+  if(!CONCL.length){ b.innerHTML='<div class="concl-empty">今日无结论 · <span style="color:var(--faint)">观测面: 当日</span></div>'; return; }
+  CONCL.forEach(a=>{
+    const r=document.createElement('div');
+    r.className='concl-row';
+    r.innerHTML=`<span class="kind ${a.t}">${a.t.toUpperCase()}</span><div class="cc">${a.c}</div><div class="cb">${a.b}</div>`;
+    b.appendChild(r);
+  });
+}
+function renderCal2(){
+  const b=document.getElementById('cal2'); if(!b) return;
+  const CAL=[
+    {t:"KPI 1 · 样本外超额",c:"低分位口径 vs beta 等权 −0.050 · σ 0.542pp · 差值<1pp=噪声内",s:"出处: B/A/C 原型 KPI 1 · 口径: 样本外·低分位"},
+    {t:"KPI 2 · 头条读数超噪声",c:"门槛 +0.82pp · 随机基线 N=20 · 50 次固定种子 · 观测面=挑选 17 条（非当日全部）",s:"出处: 件㊾ · v1.8.39 观测面声明"},
+    {t:"KPI 3 · 前视偏差定价",c:"时点宇宙样本外 −1.128%/期 · 4 个互不相干开源库独立收敛",s:"出处: 件㊾ · v1.8.42 外部佐证"},
+    {t:"结论 fact/judg/act/warn 四类",c:"相对排序免疫前视偏差 · 绝对水位翻号=口径修正非数据损坏",s:"出处: v1.8.35 时点宇宙复核 7 件 · 14:59"},
+    {t:"任务链断点",c:"战报节点 STALLED 24m · 心跳 5min 窗内 1/39 stale",s:"出处: A 原型 + L0 环形链路 · 09-20 当日"},
+    {t:"回放库 UNIQUE 键",c:"跨宇宙重复行静默忽略 → 回放覆盖不完整 · 待拍: 键加宇宙前缀",s:"出处: B 原型待拍 2 项"},
+  ];
+  CAL.forEach(a=>{
+    const r=document.createElement('div'); r.className='calrow';
+    r.innerHTML=`<div class="cal-t">${a.t}</div><div class="cal-c">${a.c}</div><div class="cal-s">${a.s}</div>`;
+    b.appendChild(r);
+  });
+}
+renderConcl2(); renderCal2();
+document.getElementById('tabs').addEventListener('click', ev=>{
+  const btn=ev.target.closest('.tabbtn'); if(!btn) return;
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('on',b===btn));
+  const t=btn.dataset.p;
+  const kpis=document.querySelector('.kpis'); const concl=document.getElementById('concl');
+  kpis.style.display=(t==='p-all')?'flex':'none';
+  concl.style.display=(t==='p-all')?'block':'none';
+  document.getElementById('g-concl').classList.toggle('on',t==='p-concl');
+  document.getElementById('g-cal').classList.toggle('on',t==='p-cal');
+});
+</script>
+</body>
+</html>

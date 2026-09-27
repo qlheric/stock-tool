@@ -299,7 +299,53 @@ def _label(environment: str, board: str, strategy_type: str) -> str:
     return f"{environment}|{board}|{strategy_type}"
 
 
-def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list) -> dict:
+def _ledger_row(environment: str, board: str, strategy_type: str, grid: dict,
+                method: str, n_trials: int, *, in_sample: dict | None = None,
+                holdout_tail: dict | None = None, changed: bool | None = None,
+                note: str | None = None) -> dict:
+    """台账逐组明细（派单 `20260926-2220` §一.A）。**纯组装**，不写盘、不影响搜索结果。"""
+    row = {
+        "group": _label(environment, board, strategy_type),
+        "strategy_type": strategy_type,
+        "environment": environment,
+        "board": board,
+        "method": method,
+        "n_trials": n_trials,          # ← `N` 的来源；None 由台账侧显式拒收
+        "grid": grid,
+        "changed": changed,
+    }
+    if in_sample is not None:
+        row["in_sample"] = in_sample
+    if holdout_tail is not None:
+        row["holdout_tail"] = holdout_tail
+    if note:
+        row["note"] = note
+    return row
+
+
+def _holdout_eval(day_data, pct3, dates, conds, params, allow) -> dict:
+    """窗口尾部（样本外段）重算 —— 零样本时各指标写 `null`，**不写成 0 值**。
+
+    ⚠ 与台账 `oos_caliber` 同一条自曝：本轮搜索用的是**全窗口** ⇒ 该值含内样本污染。
+    """
+    if not dates:
+        return {"n": 0, "win_rate": None, "hit_rate": None, "avg3": None,
+                "error": "样本外段为空（切分失败或窗口过短）"}
+    try:
+        n, wr, hr, avg3 = _evaluate_params(day_data, pct3, dates, conds, params, allow)
+    except Exception as exc:  # noqa: BLE001
+        # 台账是**只加不改**的旁路 ⇒ 它自己的读失败**不得**掀翻进化主流程；
+        # 但也不静默：`error` 随数落进台账、日志同时留痕（缺读数必须可归因）。
+        logger.warning("台账样本外段重算失败（不影响本轮进化）: %s", exc)
+        return {"n": 0, "win_rate": None, "hit_rate": None, "avg3": None, "error": str(exc)}
+    if not n:
+        return {"n": 0, "win_rate": None, "hit_rate": None, "avg3": None}
+    return {"n": n, "win_rate": wr, "hit_rate": hr, "avg3": avg3}
+
+
+def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list,
+                      trial_log: list | None = None,
+                      holdout_dates: list | None = None) -> dict:
     """按 `groups` 逐组搜索并落库（原第 4 步循环体，缩进与语义**逐字保留**）。
 
     `groups = [(environment, board, allow, strategy_type, grid), ...]`
@@ -307,6 +353,10 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
       · **开启态**：每组 `(env, board, 该板块票池, stype, grid)`；`board == "未分类"` 的组
         在构造期已被剔除（无 board 映射的个股一律不落参数）。
     `allow=None` ⇒ 全市场（旧行为）；给定集合 ⇒ 只统计该票池。
+
+    `trial_log` / `holdout_dates`（派单 `20260926-2220` §一.A，**默认 `None` ⇒ 原行为零变化**）：
+    传入则逐组追加试验事实（含 `n_trials`）与样本外段重算 —— **只读、只记录**，
+    不参与任何搜索决策、不改 `results` 结构、不落库。
     """
     # 4. 对每个策略：Optuna 贝叶斯优化搜索最优因子参数（2026-08-28 升级，
     #    替换 PARAM_GRID 穷举为 TPE；失败自动回退网格穷举——优化器只探索，不改回放/核验链路）
@@ -319,21 +369,42 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
         sid = strategy_type.replace("screener_", "")
         strategy = STRATEGIES.get(sid)
         if not strategy:
+            if trial_log is not None:
+                trial_log.append(_ledger_row(
+                    environment, board, strategy_type, grid, "skipped", 0,
+                    changed=False, note="STRATEGIES 里无 sid=%s ⇒ 本组未执行搜索" % sid))
             continue
         conds = strategy["conditions"]
         base_params = _cond_params(strategy_type, board, environment)
 
+        # ── 真样本外切分（派单 `20260926-2315` §二.1/§二.2）──────────────────────
+        # **默认关**：`E3_TRUE_OOS_SPLIT` 未开 ⇒ `search_dates is dates`、
+        # `oos_holdout is holdout_dates` ⇒ 与改动前**逐字节同行为**（不激活不改进化结果）。
+        # 开启 ⇒ 本组搜索只用训练段（已按本策略所在线的 H 做 purge + embargo），
+        # 台账 `holdout_tail` 语义变为**真样本外**。
+        search_dates, oos_holdout = _oos_split_for(dates, strategy_type, holdout_dates)
+
         # 默认参数基线（对照）
-        def_n, def_wr, def_hr, _ = _evaluate_params(day_data, pct3, dates, conds, base_params, allow)
+        def_n, def_wr, def_hr, _ = _evaluate_params(day_data, pct3, search_dates, conds, base_params, allow)
 
         # Phase 4 宁缺毋滥：**组内样本不足 ⇒ 整组跳过**，不降门槛凑数（派单 §一.1）。
         # 关闭态 `allow is None` ⇒ 不进此分支，原行为不变。
         if allow is not None and (def_n or 0) < min_samples:
             logger.info("参数进化 %s：组内样本 %d < %d，整组跳过",
                         _label(environment, board, strategy_type), def_n or 0, min_samples)
+            if trial_log is not None:
+                trial_log.append(_ledger_row(
+                    environment, board, strategy_type, grid, "skipped", 0,
+                    in_sample={"n": def_n or 0, "win_rate": def_wr or 0.0,
+                               "hit_rate": def_hr or 0.0, "avg3": 0.0},
+                    changed=False, note="组内样本 %d < %d ⇒ 整组跳过（宁缺毋滥）" % (
+                        def_n or 0, min_samples)))
             continue
 
         best = None  # (params, n, wr, hr, avg3, method)
+        # 台账：本组**实际执行**的搜索评估次数（口径见 evolution_trial_ledger.N_CALIBER）
+        trials_run = 0
+        search_method = "optuna"
         try:
             import optuna
 
@@ -354,7 +425,7 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
                         params.setdefault(cond, {})[pkey] = trial.suggest_float(name, min(vals), max(vals))
                     else:
                         params.setdefault(cond, {})[pkey] = trial.suggest_categorical(name, vals)
-                n, wr, hr, _ = _evaluate_params(day_data, pct3, dates, conds, params, allow)
+                n, wr, hr, _ = _evaluate_params(day_data, pct3, search_dates, conds, params, allow)
                 if n < min_samples:
                     raise optuna.TrialPruned()  # 样本不足：剪枝（不浪费回放）
                 # 目标口径与终极进化一致：3日胜率为主，达标率为辅（微小量防止并列）
@@ -362,17 +433,19 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
 
             study = optuna.create_study(direction="minimize")
             study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+            trials_run = len(study.trials)   # 台账 N：含被 TrialPruned 剪枝的试探
             bp = json.loads(json.dumps(base_params))
             for fullkey in grid:
                 cond, _, pkey = fullkey.partition(".")
                 name = f"{cond}.{pkey}"
                 if name in study.best_params:
                     bp.setdefault(cond, {})[pkey] = study.best_params[name]
-            best_n, best_wr, best_hr, best_avg = _evaluate_params(day_data, pct3, dates, conds, bp, allow)
+            best_n, best_wr, best_hr, best_avg = _evaluate_params(day_data, pct3, search_dates, conds, bp, allow)
             if best_n >= min_samples:
                 best = (bp, best_n, best_wr, best_hr, best_avg, "optuna")
         except Exception as exc:  # noqa: BLE001
             logger.warning("参数进化 %s Optuna 搜索失败，回退网格穷举: %s", strategy_type, exc)
+            search_method = "grid"
             # 回退：网格穷举（原逻辑，保证搜索失败不降级数据质量）
             variants: list[tuple[str, dict]] = [("default", base_params)]
             for fullkey, values in grid.items():
@@ -382,15 +455,17 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
             best_win = -1.0
             best_hr_ref = -1.0
             for label, vparams in variants:
-                n, wr, hr, avg3 = _evaluate_params(day_data, pct3, dates, conds, vparams, allow)
+                n, wr, hr, avg3 = _evaluate_params(day_data, pct3, search_dates, conds, vparams, allow)
                 if n >= min_samples and (wr > best_win or (wr == best_win and hr > best_hr_ref)):
                     best_win, best_hr_ref = wr, hr
                     best = (vparams, n, wr, hr, avg3, f"grid:{label}")
+            trials_run = len(variants)   # 台账 N：网格回退 = 穷举的变体数（含 default 基线）
 
         # 宁缺毋滥：最优样本不足或用默认更优则不调整
-        if best and best[1] >= min_samples and (
+        accepted = bool(best) and best[1] >= min_samples and (
             best[2] > def_wr or (best[2] == def_wr and best[3] > def_hr)
-        ):
+        )
+        if accepted:
             _save_param(db, strategy_type, best[0], best[1], best[2], best[3], best[4],
                         board=board, environment=environment)
             results[_label(environment, board, strategy_type)] = {
@@ -404,6 +479,24 @@ def _search_and_store(db, day_data, pct3, dates, min_samples: int, groups: list)
         else:
             logger.info("参数进化 %s：默认参数仍最优或样本不足（样本%d 胜率%.1f%%），保持",
                         _label(environment, board, strategy_type), (def_n or 0), (def_wr or 0))
+
+        # ── 试验台账（派单 20260926-2220 §一.A）：**只记录**本轮事实 ──────────────
+        # 记录对象 = 「本轮最终生效的参数」（被采纳的最优 / 否则默认）在**同一组参数**下的
+        # 内样本读数与窗口尾部读数 ⇒ 两个数可直接对照，正是「真本事 vs 试出来的运气」要的输入。
+        if trial_log is not None:
+            eff = best if accepted else None
+            trial_log.append(_ledger_row(
+                environment, board, strategy_type, grid, search_method, trials_run,
+                in_sample={
+                    "n": eff[1] if eff else (def_n or 0),
+                    "win_rate": eff[2] if eff else (def_wr or 0.0),
+                    "hit_rate": eff[3] if eff else (def_hr or 0.0),
+                    "avg3": eff[4] if eff else 0.0,
+                },
+                holdout_tail=_holdout_eval(
+                    day_data, pct3, oos_holdout or [],
+                    conds, eff[0] if eff else base_params, allow),
+                changed=accepted))
     return results
 
 
@@ -466,17 +559,23 @@ def _board_pools(db, day_data, dates) -> dict[str, set]:
     return pools
 
 
-def _evolve_by_strategy(db, day_data, pct3, dates, min_samples: int) -> dict:
+def _evolve_by_strategy(db, day_data, pct3, dates, min_samples: int,
+                        trial_log: list | None = None,
+                        holdout_dates: list | None = None) -> dict:
     """**关闭态路径**：按 `strategy_type` 全局搜参（改动前行为）。
 
     每组 `("全部", "全部", None, stype, grid)` ⇒ `_search_and_store` 内部全部退化为原值。
+    `trial_log`/`holdout_dates` 仅透传给试验台账（默认 `None` ⇒ 行为不变）。
     """
     groups = [("全部", "全部", None, stype, grid) for stype, grid in PARAM_GRID.items()]
-    return _search_and_store(db, day_data, pct3, dates, min_samples, groups)
+    return _search_and_store(db, day_data, pct3, dates, min_samples, groups,
+                             trial_log=trial_log, holdout_dates=holdout_dates)
 
 
 def _evolve_by_board(db, day_data, pct3, dates, min_samples: int,
-                     environment: str | None) -> dict:
+                     environment: str | None,
+                     trial_log: list | None = None,
+                     holdout_dates: list | None = None) -> dict:
     """**开启态路径**：按 `(environment, board, strategy_type)` 分组**独立**搜参。
 
     - 「整组样本不足 ⇒ 跳过」由 `_search_and_store` 内的早退执行（`allow is not None` 分支）；
@@ -502,7 +601,8 @@ def _evolve_by_board(db, day_data, pct3, dates, min_samples: int,
     ]
     logger.info("参数进化(Phase 4)：环境=%s 板块=%d 个 组=%d 个（策略 %d × 板块）",
                 env, len(pools), len(groups), len(PARAM_GRID))
-    return _search_and_store(db, day_data, pct3, dates, min_samples, groups)
+    return _search_and_store(db, day_data, pct3, dates, min_samples, groups,
+                             trial_log=trial_log, holdout_dates=holdout_dates)
 
 
 def phase4_gate_status(db) -> dict:
@@ -598,6 +698,104 @@ def _phase4_gate_check(db) -> None:
         logger.warning("Phase 4 门槛推送失败（不影响进化）: %s", exc)
 
 
+def _holdout_dates(dates: list) -> list:
+    """回放窗口尾部 30%（样本外段），口径复用 `backtest_framework.split_dates`（禁第二份复写）。
+
+    ⚠ 只用于台账的**对照读数**：本轮搜索仍用全窗口 ⇒ 该段并非真样本外（见台账 `oos_caliber`）。
+    """
+    try:
+        from app.services.backtest_framework import split_dates
+
+        return split_dates(list(dates))[1]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("样本外段切分失败，台账该字段留空: %s", exc)
+        return []
+
+
+def _oos_split_for(dates: list, strategy_type: str, holdout_dates: list | None):
+    """返回 **（本组搜索用日期, 台账样本外日期）**（派单 `20260926-2315` §二.1）。
+
+    · **默认关**（`E3_TRUE_OOS_SPLIT` 未开）⇒ 原样返回 `(dates, holdout_dates)`，
+      调用方行为**逐字节不变**；
+    · **开启** ⇒ 搜索只用**训练段**（已按本策略所在线的 `H` 做 purge + embargo），
+      样本外读数改用**测试段** ⇒ 台账 `holdout_tail` 成为真样本外；
+    · 切分退化或异常 ⇒ 退回关闭态并 `logger.warning`（**失败要看得见**，不静默降级）。
+    """
+    try:
+        from app.services.oos_split import purged_embargo_split, true_oos_split_enabled
+
+        if not true_oos_split_enabled():
+            return dates, holdout_dates
+        sp = purged_embargo_split(list(dates), strategy_type=strategy_type)
+        if not sp["train"] or not sp["test"]:
+            logger.warning("真样本外切分退化（%s：train=%d test=%d）⇒ 本组退回全窗口",
+                           strategy_type, len(sp["train"]), len(sp["test"]))
+            return dates, holdout_dates
+        logger.info("真样本外切分 %s：H=%d 训练=%d 测试=%d purge=%d embargo=%d",
+                    strategy_type, sp["h"], len(sp["train"]), len(sp["test"]),
+                    len(sp["purged"]), len(sp["embargoed"]))
+        return sp["train"], sp["test"]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("真样本外切分失败，本组退回全窗口: %s", exc)
+        return dates, holdout_dates
+
+
+def _write_trial_ledger(dates: list, day_data: dict, trial_log: list) -> None:
+    """把本轮试验事实落成机读台账（派单 `20260926-2220` §一.A）。
+
+    **写失败必须显式报错**（`logger.error`，非 warning、非静默吞）—— 台账缺失意味着
+    「本轮试了几组」再次不可复核，正是本件要治的病。台账**不参与**任何搜索决策、
+    不改进化结果与权重，故写失败不影响本轮进化本身。
+    """
+    try:
+        from app.services.evolution_trial_ledger import (
+            OOS_CALIBER,
+            TRUE_OOS_CALIBER,
+            build_lines,
+            build_round_entry,
+            next_round_no,
+            write_round,
+        )
+        from app.services.oos_split import true_oos_split_enabled
+
+        # 口径随数落盘（派单 `20260926-2315` §二.1）：**未激活必须显式标「非真样本外」**，
+        # 激活则改写为真样本外声明 —— 读数与它的口径永远同一批落盘，禁靠人事后回忆。
+        caliber = TRUE_OOS_CALIBER if true_oos_split_enabled() else OOS_CALIBER
+        from app.services.trading_style import STRATEGY_HORIZON
+
+        def _line_of(st: str):
+            """线归属必须**显式注册**（DSH `20260926-1905` 批复 §二.1）。
+            本模块**不调** `horizon_of` —— 它对未注册名静默回退 `mid`，
+            回退值不可当「归属」用；未注册 ⇒ 返回 `None`，由台账归入「未注册策略」桶。
+            """
+            if st in STRATEGY_HORIZON:
+                return STRATEGY_HORIZON[st]
+            prefixed = "watch_%s" % st          # 裸名归一（与 horizon_of 同规则，不另立口径）
+            return STRATEGY_HORIZON.get(prefixed)
+
+        sections = [d for d in dates if day_data.get(d, {}).get("ind")]
+        entry = build_round_entry(
+            round_no=next_round_no(),
+            window={
+                "start": dates[0] if dates else None,
+                "end": dates[-1] if dates else None,
+                "n_dates": len(dates),
+                "n_sections": len(sections),
+                "n_rows": sum(len(day_data[d]["ind"]) for d in sections),
+            },
+            grid=PARAM_GRID,
+            groups=trial_log,
+            lines=build_lines(trial_log, _line_of),
+            oos_caliber=caliber,
+        )
+        path = write_round(entry)
+        logger.info("进化试验台账已落盘：%s（N=%d · %d 组 · 窗口 %s~%s）",
+                    path, entry["N"], entry["n_groups"],
+                    entry["window"]["start"], entry["window"]["end"])
+    except Exception as exc:  # noqa: BLE001
+        logger.error("进化试验台账写入失败（本轮台账缺失，读数不可复核）: %s", exc)
+
+
 def evolve_parameters(days: int = REPLAY_DAYS, min_samples: int = MIN_SAMPLES,
                       environment: str | None = None) -> dict:
     """终极进化：回放最近 days 个交易日，为每个有参数网格的策略搜索最优参数。
@@ -616,13 +814,20 @@ def evolve_parameters(days: int = REPLAY_DAYS, min_samples: int = MIN_SAMPLES,
             return {"error": "无历史指标数据"}
         dates, day_data, pct3 = prep
 
+        # 试验台账旁路（派单 20260926-2220 §一.A）：只收集事实，不参与搜索决策
+        trial_log: list = []
+        holdout_dates = _holdout_dates(dates)
+
         if _board_dim_enabled():
-            results = _evolve_by_board(db, day_data, pct3, dates, min_samples, environment)
+            results = _evolve_by_board(db, day_data, pct3, dates, min_samples, environment,
+                                       trial_log=trial_log, holdout_dates=holdout_dates)
         else:
-            results = _evolve_by_strategy(db, day_data, pct3, dates, min_samples)
+            results = _evolve_by_strategy(db, day_data, pct3, dates, min_samples,
+                                          trial_log=trial_log, holdout_dates=holdout_dates)
 
         _phase4_gate_check(db)  # 每轮进化后自检一次（只读；失败不影响本函数）
         db.commit()
+        _write_trial_ledger(dates, day_data, trial_log)  # 落台账（失败显式报错，不回滚进化）
         return results
     except Exception as exc:  # noqa: BLE001
         db.rollback()

@@ -283,6 +283,115 @@ def write_reading(reading: dict, out_dir: Path | str | None = None) -> Path:
     return path
 
 
+# ──────────────────── 只读读取（供 API · 派单 20260926-2240） ────────────────────
+# 定位：把盘上读数**原样**递给前端，不改造形状、不触发重算。
+READING_PREFIX = "replay_eval_"
+READING_SUFFIX = ".json"
+
+# 四态（显式空态纪律，派单 §要你做的 3）：
+STATUS_OK = "ok"                      # 有件 · 解析成功 · 有样本
+STATUS_INSUFFICIENT = "insufficient"  # 有件 · 解析成功 · **全部线 n=0**（沿用 r459 口径）
+STATUS_NO_READING = "no_reading"      # 盘上无件（或指定 date 无件）
+STATUS_UNREADABLE = "unreadable"      # 件在但读不出（JSON 坏 / IO 错）
+
+
+def _reading_files(out_dir: Path) -> list[Path]:
+    """目录下的读数件，按**文件名里的窗口末界**字典序升序（= 时间序）。
+
+    为什么按文件名而不是 `mtime`：文件名就是读数自身的窗口右界（`write_reading` 语义），
+    而 `mtime` 会被任何 touch / 复制 / 同步改动（`AGENTS.md` 制度增补：锚点取件内自记量）。
+    """
+    if not out_dir.is_dir():
+        return []
+    return sorted(p for p in out_dir.glob(READING_PREFIX + "*" + READING_SUFFIX) if p.is_file())
+
+
+def _empty_envelope(status: str, note: str, *, path: str | None = None,
+                    latest: str | None = None) -> dict:
+    """空态/异常态的返回体 —— **键恒齐**（不省略字段），`reading` 恒为 `None`（**不编空骨架**）。"""
+    return {
+        "status": status,
+        "status_note": note,
+        "read_only": True,
+        "recompute_triggered": False,
+        "reading_path": path,
+        "reading_generated_at": None,
+        "reading_file_mtime": None,
+        "data_as_of": None,
+        "latest_available_date": latest,
+        "reading": None,
+    }
+
+
+def read_reading(date: str | None = None, out_dir: Path | str | None = None) -> dict:
+    """读盘上回放评估读数，组包成 API 返回体。**纯只读：不建库连接、不重算、不写盘。**
+
+    `date` 省略 ⇒ 取盘上**最新**一件；给定 ⇒ 只取该日的件（不存在按 `no_reading` 报，不回落）。
+    """
+    out_dir = Path(out_dir) if out_dir else DEFAULT_OUT_DIR
+    files = _reading_files(out_dir)
+    latest = None
+    if files:
+        latest = files[-1].name[len(READING_PREFIX):-len(READING_SUFFIX)]
+
+    if not files and date is None:
+        return _empty_envelope(
+            STATUS_NO_READING,
+            "盘上无读数件（%s）⇒ 显式空态；本接口只读、不触发重算。"
+            "补数请走评估通道（scripts/replay_eval.py）或交由排期任务。" % out_dir,
+        )
+
+    target = out_dir / (READING_PREFIX + date + READING_SUFFIX) if date else files[-1]
+    if not target.is_file():
+        return _empty_envelope(
+            STATUS_NO_READING,
+            "指定 date=%s 无对应读数件 ⇒ 显式空态（**不回落**到最新件，防误读成该日读数）。"
+            % date, latest=latest,
+        )
+
+    try:
+        reading = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(reading, dict):
+            raise ValueError("读数件顶层不是对象（实际 %s）" % type(reading).__name__)
+    except (OSError, ValueError) as exc:
+        return _empty_envelope(
+            STATUS_UNREADABLE,
+            "读数件读不出：%s: %s ⇒ 显式异常态（不编数）" % (type(exc).__name__, exc),
+            path=str(target), latest=latest,
+        )
+
+    lines = reading.get("lines") or {}
+    n_total = 0
+    for rec in lines.values():
+        try:
+            n_total += int((rec or {}).get("n_test_total") or 0)
+        except (TypeError, ValueError):  # 脏值不参与求和（宁缺毋滥）
+            continue
+    status = STATUS_OK if n_total > 0 else STATUS_INSUFFICIENT
+    note = (
+        "样本外样本合计 n_test_total=%d" % n_total if n_total > 0
+        else "件在但全部线 n_test_total=0 ⇒ 无样本（沿用 r459 `insufficient` 口径，**不把 None 写成 0**）"
+    )
+    try:
+        mtime = datetime.fromtimestamp(target.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+    except OSError:
+        mtime = None
+    return {
+        "status": status,
+        "status_note": note,
+        "read_only": True,
+        "recompute_triggered": False,
+        "reading_path": str(target),
+        # 新鲜度三件：① 件内自记落笔戳（首选锚点）② 数据日期 ③ 文件 mtime（副，仅供参考）
+        "reading_generated_at": reading.get("generated_at"),
+        "reading_file_mtime": mtime,
+        "data_as_of": (reading.get("window") or {}).get("end"),
+        "latest_available_date": latest,
+        # 评估通道产出**原样**透传（派单 §要你做的 2：不许改造形状）
+        "reading": reading,
+    }
+
+
 def _gates_by_line(start: str, end: str) -> dict:
     """窗口内各线的 `gate` 列实测值（线 → 单值 / `MIXED:a|b` / None）。
 

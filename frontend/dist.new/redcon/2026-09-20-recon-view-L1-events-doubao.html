@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>REDCON OBS // L1 事件流全量</title>
+<style>
+:root{
+  --bg0:#03060c; --bg1:#0a0e14; --bg2:#0d1320;
+  --line:#1c2738; --line2:#24344e;
+  --txt:#c8d4e4; --dim:#5a6b82; --faint:#4a5c78;
+  --cyan:#6fe3ff; --green:#5dff9b; --red:#ff4d5e; --amber:#ffb454;
+  --mono:"Cascadia Mono","Consolas","JetBrains Mono",monospace;
+  --head:"Bahnschrift SemiCondensed","Bahnschrift","Segoe UI",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--bg0);color:var(--txt);
+  font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+body{background:
+    radial-gradient(ellipse 120% 90% at 50% -10%, rgba(30,60,110,.16), transparent 60%),
+    linear-gradient(rgba(255,255,255,.016) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.016) 1px, transparent 1px),
+    var(--bg0);
+  background-size:auto,48px 48px,48px 48px,auto;
+  padding:20px 26px 16px;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.logo{font-family:var(--head);font-weight:600;font-size:21px;letter-spacing:4px;color:var(--cyan)}
+.sysname{font-family:var(--head);font-size:13px;letter-spacing:2px;color:var(--dim)}
+.tick{color:var(--faint);font-size:12px}.tick b{color:var(--txt)}
+.back{margin-left:auto;font-family:var(--head);font-size:12px;letter-spacing:2px;color:var(--cyan);text-decoration:none;border:1px solid var(--line2);padding:5px 14px}
+.back:hover{color:var(--bg0);background:var(--cyan)}
+.status-badge{margin-left:18px;font-family:var(--head);font-size:12px;letter-spacing:2px;padding:3px 12px;border:1px solid var(--line2);color:var(--green)}
+.status-badge::before{content:"● "}
+.head{display:flex;align-items:baseline;gap:12px;padding:14px 0 8px}
+.head .st{font-family:var(--head);font-size:15px;letter-spacing:3px;color:var(--cyan)}
+.head .st2{font-size:12px;color:var(--dim)}
+.head .count{margin-left:auto;font-size:12px;color:var(--faint)}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--line)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px}
+.legend .l-red{background:rgba(255,77,94,.4);border:1px solid var(--red)}
+.legend .l-amb{background:rgba(255,180,84,.4);border:1px solid var(--amber)}
+.legend .l-grn{background:rgba(93,255,155,.4);border:1px solid var(--green)}
+.flow{flex:1;overflow:hidden;border-top:1px solid var(--line2);display:flex;flex-direction:column;margin-top:8px}
+.evrow{display:grid;grid-template-columns:92px 90px 1fr;gap:12px;padding:8px 10px;border-bottom:1px solid rgba(28,39,56,.5);align-items:baseline;font-size:13px}
+.evrow:hover{background:rgba(111,227,255,.04)}
+.evrow.hl{background:rgba(255,180,84,.06);border-left:2px solid var(--amber)}
+.evrow.alert{background:rgba(255,77,94,.07);border-left:2px solid var(--red)}
+.evrow.rule{background:rgba(93,255,155,.05);border-left:2px solid var(--green)}
+.etime{font-size:12px;color:var(--faint)}
+.eagent{font-size:12px;font-family:var(--head);letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
+.eagent.dsh{color:var(--cyan)} .eagent.doubao{color:var(--green)} .eagent.claude{color:var(--amber)} .eagent.cbw{color:var(--txt)}
+.ebody{font-size:13px;line-height:1.5}
+.ebody .pre{color:var(--faint)} .ebody .arrow{color:var(--dim);margin:0 5px}
+.ebody .post{color:var(--cyan);font-weight:600}
+.ebody .post.red{color:var(--red)} .ebody .post.green{color:var(--green)}
+.ebody .tag{display:inline-block;font-size:11px;padding:0 6px;margin-left:7px;border:1px solid var(--line2);color:var(--dim);font-family:var(--head);letter-spacing:1px;vertical-align:1px}
+.ebody .tag.p0{color:var(--red);border-color:var(--red)}
+.ebody .tag.rule{color:var(--green);border-color:var(--green)}
+.ebody .tag.warn{color:var(--amber);border-color:var(--amber)}
+.flow-empty{padding:30px 12px;color:var(--dim);font-size:13px;border-bottom:1px solid rgba(28,39,56,.5)}
+.flow-empty .obs{color:var(--faint);font-size:11px}
+.footer{display:flex;gap:22px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;margin-top:10px;font-size:11.5px;color:var(--faint)}
+.footer .fitem b{color:var(--dim)}
+html.static *{animation:none !important;transition:none !important}
+
+/* tab 导航（L1 内部组织 · 深度2） */
+.tabs{display:flex;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tabbtn{font-family:var(--head);font-size:12px;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;
+  border:1px solid var(--line2);background:rgba(13,19,32,.6);padding:5px 16px;cursor:pointer;transition:all .2s}
+.tabbtn:hover{color:var(--cyan);border-color:var(--line2)}
+.tabbtn.on{color:var(--bg0);background:var(--cyan);border-color:var(--cyan)}
+.tabbtn .n{font-size:10px;opacity:.7;margin-right:6px}
+.pane{display:none;flex:1;min-height:0;flex-direction:column;margin-top:4px}
+.pane.on{display:flex}
+
+</style>
+</head>
+<body>
+<script>
+const STATIC = new URLSearchParams(location.search).has('static') ||
+  (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (STATIC) document.documentElement.classList.add('static');
+</script>
+<div class="topbar">
+  <div class="logo">REDCON OBS</div>
+  <div class="sysname">stock-tool · L1 事件流全量</div>
+  <div class="tick">截屏 <b>2026-09-20 21:04</b> · 观测面: 全任务·当日</div>
+  <a class="back" href="2026-09-20-recon-view-L0-redcon-obs-doubao.html">← L0 主屏</a>
+  <div class="status-badge">ONLINE 39/39</div>
+</div>
+<div class="head">
+  <div class="st">EVENT STREAM · 事件流全量</div>
+  <div class="st2">谁 / 何时 / 前值 → 后值 · 信息密度=对的</div>
+  <div class="count">今日 17 条头条读数 · 0/17 超噪声（观测面=挑选条 · v1.8.39）</div>
+</div>
+<div class="legend"><span><i class="l-amb"></i>P0/告警</span><span><i class="l-grn"></i>规则/已核验</span><span><i class="l-red"></i>异常/作废</span><span>标签: 严重度色阶 · 等宽只用于时间戳</span></div>
+<div class="tabs" id="tabs">
+  <button class="tabbtn on" data-p="p-all"><span class="n">01</span>全部事件</button>
+  <button class="tabbtn" data-p="p-alert"><span class="n">02</span>告警与催办</button>
+  <button class="tabbtn" data-p="p-rule"><span class="n">03</span>规则与核验</button>
+</div>
+<div class="pane on" id="p-all"><div class="flow" data-g="all"></div></div>
+<div class="pane" id="p-alert"><div class="flow" data-g="alert"></div></div>
+<div class="pane" id="p-rule"><div class="flow" data-g="rule"></div></div>
+<div class="footer">
+  <div class="fitem">来源: B 原型事件流 17 条全量 · 口径: 前值→后值</div>
+  <div class="fitem">0 条时显示空态「今日暂无事件 · 观测面: 全任务·当日」</div>
+  <div class="fitem">动效: 无 · ?static=1 可关</div>
+</div>
+<script>
+const EVENTS = [
+  {t:"20:08",ag:"dsh",cls:"rule",body:"补验: 图5 双环两读都对(中栏底/右侧栏), 描述带位置词",tag:["已核验"]},
+  {t:"19:58",ag:"doubao",cls:"",body:"1747 补图 5 张落盘 + 学习件附图段补齐",tag:["P1"]},
+  {t:"19:56",ag:"dsh",cls:"",body:"格式对齐: txsoc/juming .png→.jpg 与真格式一致",post:"ok",tag:["已核验"]},
+  {t:"18:15",ag:"dsh",cls:"rule",body:"批复: 交付顺序 ①补图②映射表③原型",post:"accepted",pre:"pending",tag:["P1"]},
+  {t:"17:54",ag:"doubao",cls:"",body:"§三 学习件先行交付(7 参照)",post:"done",pre:"pending",tag:["P0"]},
+  {t:"17:47",ag:"dsh",cls:"rule",body:"简报 v3: 主屏炫+信息进子页, 先学习再动手",post:"dispatch",pre:"—",tag:["P1"]},
+  {t:"17:40",ag:"doubao",cls:"",body:"1718 验收单闭环: A/B/C static 重出",post:"done",tag:["已核验"]},
+  {t:"17:28",ag:"doubao",cls:"",body:"B 事件流 v2 修正: 初始可见+空态",post:"done",tag:["已核验"]},
+  {t:"17:05",ag:"doubao",cls:"",body:"方向A 任务链作战台交付",post:"done",tag:[]},
+  {t:"16:56",ag:"dsh",cls:"",body:"巡检 16h: 证据行核验通过",tag:["已核验"]},
+  {t:"16:49",ag:"doubao",cls:"",body:"方向B 观测面口径修正(件㊾)",post:"修正",tag:["v1.8.39"]},
+  {t:"16:41",ag:"dsh",cls:"rule",body:"件㊾ beta 基准建出: 17 条头条 0/17 超噪声, 前视偏差定价 +0.85~1.10pp/期=假 alpha",tag:["rule","已核验"]},
+  {t:"16:18",ag:"doubao",cls:"",body:"恢复空闲证据行(越门段: 桌面端更新暂停·非死条款)",post:"done",pre:"pending",tag:["P0"]},
+  {t:"16:16",ag:"dsh",cls:"alert",body:"巡检 16h: 证据行断档≈54min, 判④未落地",tag:["P0","已催"]},
+  {t:"15:44",ag:"dsh",cls:"",body:"巡检 12h: 证据行核验通过",tag:["已核验"]},
+  {t:"15:41",ag:"dsh",cls:"",body:"派单 1535 前端红客观察视图(v2提示词版)",post:"pending",pre:"—",tag:["P1"]},
+  {t:"15:15",ag:"dsh",cls:"",body:"面板列可复现性盘点: 派生列依赖构建刻",tag:[]},
+  {t:"15:11",ag:"claude",cls:"",body:"盘点候选库: 只读打开仍更新 -shm(元数据面)",tag:["v1.8.39"]},
+  {t:"14:59",ag:"dsh",cls:"rule",body:"时点宇宙复核 7 件: 绝对水位翻号 +0.856→−1.128",post:"−1.128",pre:"+0.856",tag:["v1.8.35","已作废"]},
+  {t:"14:44",ag:"claude",cls:"",body:"研究件宇宙类别自报面复核",tag:[]},
+  {t:"13:39",ag:"claude",cls:"rule",body:"回放库批次冻结登记: 跨构建漂移 134,229 列",tag:["v1.8.38"]},
+  {t:"12:39",ag:"claude",cls:"",body:"切源后结论对照: 相对排序免疫前视偏差",tag:["v1.8.35"]},
+  {t:"11:52",ag:"claude",cls:"",body:"PIT 守卫并入日更编排",tag:[]},
+  {t:"11:22",ag:"doubao",cls:"",body:"证据行末行(2h43m 未触发) — 此后断档",tag:["断档起"]},
+  {t:"11:01",ag:"doubao",cls:"rule",body:"规则同步 v1.8.33: 量具对照分离性",tag:["rule"]},
+  {t:"10:46",ag:"dsh",cls:"",body:"巡检 10:45: 证据行连续第5轮核验通过",tag:["已核验"]},
+  {t:"10:29",ag:"dsh",cls:"rule",body:"规则 v1.8.32: 判据区分力(FACT 恒真)",tag:["rule"]},
+  {t:"08:39",ag:"doubao",cls:"rule",body:"④ 自学交付: 显著性折扣 E3 图式(DSH 采纳)",post:"采纳",pre:"提交",tag:["rule"]},
+];
+function renderInto(container, list, emptyText){
+  if(!list.length){
+    const empty=document.createElement('div');empty.className='flow-empty';
+    empty.innerHTML=emptyText+' · <span class="obs">观测面: 全任务·当日</span>';container.appendChild(empty);return;
+  }
+  list.forEach(e=>{
+    const row=document.createElement('div');
+    row.className='evrow'+(e.cls?' '+e.cls:'');
+    let tagHtml=(e.tag||[]).map(t=>`<span class="tag ${t==='P0'||t==='已催'?'p0':t==='rule'?'rule':t==='已作废'?'p0':t==='warn'?'warn':'rule'}">${t}</span>`).join('');
+    row.innerHTML=`<div class="etime">${e.t}</div><div class="eagent ${e.ag}">${e.ag}</div>
+      <div class="ebody">${e.body}
+        ${e.pre?`<span class="pre">${e.pre}</span><span class="arrow">→</span><span class="post${e.post==='−1.128'||e.post==='done'?' red':' green'}">${e.post}</span>`:''}${tagHtml}</div>`;
+    container.appendChild(row);
+  });
+}
+const allBox=document.querySelector('[data-g=all]');
+const alertBox=document.querySelector('[data-g=alert]');
+const ruleBox=document.querySelector('[data-g=rule]');
+renderInto(allBox, EVENTS, '今日暂无事件');
+const alerts=EVENTS.filter(e=>(e.tag||[]).some(t=>t==='P0'||t==='已催')||e.cls==='alert');
+renderInto(alertBox, alerts, '今日无告警');
+const rules=EVENTS.filter(e=>(e.tag||[]).some(t=>t==='rule'||t==='已核验')||e.cls==='rule');
+renderInto(ruleBox, rules, '今日无规则条目');
+document.getElementById('tabs').addEventListener('click', ev=>{
+  const btn=ev.target.closest('.tabbtn'); if(!btn) return;
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('on',b===btn));
+  const target=btn.dataset.p;
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===target));
+});
+</script>
+</body>
+</html>
