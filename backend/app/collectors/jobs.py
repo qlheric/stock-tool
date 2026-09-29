@@ -1290,19 +1290,20 @@ def job_emotion_daily() -> None:
 
 
 def _run_emotion_daily() -> None:
-    import datetime as _dt
-
-    from app.services.emotion_service import calc_emotion, save_emotion
+    from app.services.emotion_service import calc_emotion, save_emotion_if_ready
 
     result = calc_emotion()
     # 当日数据未就绪保护（宁缺毋滥）：calc_emotion 取最新 K 线交易日，
     # 若早于今日（当日 K 线未入库，如 15:45 早于 15:35 日K补完）→ 跳过，
     # 避免用昨日数据覆盖今日正确情绪记录。调度已改 20:15，此处为兜底。
-    td = result.get("trade_date")
-    if td and td < _dt.date.today().isoformat():
-        logger.info("情绪落库跳过：最新 K 线 %s < 今日（当日数据未就绪，宁缺毋滥）", td)
+    # 2026-09-29 DSH（⑤＋⑦ 收敛）：判据**唯一真源** = save_emotion_if_ready（与 /emotion/today
+    # 路由同一函数），不再内联重复一份。
+    if not save_emotion_if_ready(result):
+        logger.info(
+            "情绪落库跳过：trade_date=%s 非今日或缺失（当日数据未就绪，宁缺毋滥）",
+            result.get("trade_date"),
+        )
         return
-    save_emotion(result)
     if result.get("trade_date"):
         logger.info(
             "情绪落库 %s: score=%s phase=%s prev涨停表现=%s",

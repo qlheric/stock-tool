@@ -154,11 +154,16 @@ def push_message(title: str, content: str) -> dict:
     global _push_cache
     if not _push_cache:
         _push_cache = _load_push_cache()
-    _chash = _hashlib.sha1(content.encode("utf-8")).hexdigest()[:12]
-    key = f"{_dt.date.today()}:{title}:{_chash}"
+    # 2026-09-29 事故（老大 13:0x 报「实时止损预警每 2 分钟发一次」）：
+    #   同日我把键从「同日+标题」改成「同日+标题+**内容哈希**」⇒ 而实时预警的**内容每 2 分钟都在变**
+    #   （含当时数值/时刻）⇒ 哈希每次不同 ⇒ **去重彻底失效、变成每 tick 一条**。
+    #   ⇒ 恢复「同日+标题」语义（＝该预警原本"每天一条"的口径）；
+    #   **保留落盘**（跨重启不再重推 —— 这是本次唯一保留下来的有效收益）。
+    #   教训：改去重键 = 改所有调用方的送达语义 ⇒ **必须先量调用方内容是否稳定**。
+    key = f"{_dt.date.today()}:{title}"
     now = _time.time()
     if _push_cache.get(key, 0) > now - _PUSH_DEDUP_SEC:
-        logger.info("推送去重跳过（同日同标题同内容）: %s", title)
+        logger.info("推送去重跳过（同日同标题）: %s", title)
         return {"deduped": True}
     results = {
         "wecom": _wecom(title, content),

@@ -466,8 +466,27 @@ def _official_pool_stats(db, trade_date: str) -> dict:
     }
 
 
-def _get_activity() -> dict:
-    """乐咕市场活跃度（涨跌家数/涨停/跌停/活跃度）。"""
+def _get_activity(trade_date: str | None = None) -> dict:
+    """乐咕市场活跃度（涨跌家数/涨停/跌停/活跃度）。
+
+    ⚠️ **乐咕历史不可回溯**：`ak.stock_market_activity_legu()` **不接受 trade_date**，
+    返回的是「取数当刻」的**实时快照** —— 一旦被写进历史日就是造假。实测两处铁证：
+      · 2026-08-03~08-13 连续 9 日五元组完全相同（涨停63/跌停13/上涨2322/下跌2720/活跃44.6）；
+      · 2026-09-22 真值 67.0·回暖、2026-09-28 真值 9.0·冰点，均被后来的实时快照覆写成 57.0/40.0。
+
+    故：`trade_date` 非空且 ≠ 今天（`date.today().isoformat()`）⇒ **不调用乐咕、直接返回 `{}`**
+    （宁缺毋滥：缺列写 NULL / 缺省，绝不拿实时值冒充历史值）。
+    `trade_date` 为 `None`（2026-09-29 DSH 裁定：**未传参 = "实时"取数意图**）或等于今天
+    ⇒ **维持原行为**（正常取数）。
+    """
+    if trade_date:
+        today = dt.date.today().isoformat()
+        if str(trade_date)[:10] != today:
+            logger.info(
+                "乐咕活跃度不可回溯（trade_date=%s 非今日 %s）⇒ 不取数，乐咕列留空",
+                trade_date, today,
+            )
+            return {}
     try:
         import akshare as ak
 
@@ -480,6 +499,14 @@ def _get_activity() -> dict:
 
 def calc_emotion(trade_date: str | None = None) -> dict:
     """计算市场情绪周期（返回完整指标）。"""
+    # 2026-09-29 DSH 裁定：乐咕取数判据**按传入参数判定**，与结果标注日解耦。
+    #   · 调用方未传参（live 路径：早盘宝 morning_service:357 / 尾盘宝 tail_service:737 /
+    #     资金效应闸门 money_effect_gate:80 传今日 / 定时任务 / API）⇒ 取数意图 = "实时" ⇒ 取乐咕；
+    #     盘中解析出的标注日仍是昨日（最新 K 线日），但那是**标注**，不是取数判据 —— 写入侧由
+    #     `save_emotion_if_ready`（trade_date < today ⇒ 不落库）拦住，不会污染历史行。
+    #   · 调用方传了显式日期 ⇒ 透传该日期（历史日 ⇒ `_get_activity` 直接返回 `{}`，不取乐咕）。
+    #   · 结果里的 `trade_date` 标注仍按原逻辑（无参时解析到最新 K 线日）**不变**。
+    _activity_date = trade_date
     db = SessionLocal()
     try:
         if trade_date is None:
@@ -501,8 +528,9 @@ def calc_emotion(trade_date: str | None = None) -> dict:
         promotion = _calc_promotion_rate(db, trade_date)
         # 官方涨停四池统计（增量键，无数据时为空 dict）
         official = _official_pool_stats(db, trade_date)
-        # 活跃度
-        activity = _get_activity()
+        # 活跃度（乐咕）：按**传入参数**判定取数意图（见函数头注释）——
+        # 未传参 ⇒ 视作实时 ⇒ 取乐咕；显式历史日 ⇒ _get_activity 返回空（乐咕不可回溯）
+        activity = _get_activity(_activity_date)
 
         # 安全整数转换：乐咕 value 是 float（如 3437.0），int("3437.0") 会 ValueError → float 中转
         def _safe_int(v, default: int) -> int:
@@ -511,11 +539,24 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             except (TypeError, ValueError):
                 return default
 
-        limit_up_count = _safe_int(activity.get("涨停"), pool["count"])
-        limit_down_count = _safe_int(activity.get("跌停"), 0)
-        up_count = _safe_int(activity.get("上涨"), 0)
-        down_count = _safe_int(activity.get("下跌"), 0)
-        activity_pct = activity.get("活跃度", 0)
+        if activity:
+            limit_up_count = _safe_int(activity.get("涨停"), pool["count"])
+            limit_down_count = _safe_int(activity.get("跌停"), 0)
+            up_count = _safe_int(activity.get("上涨"), 0)
+            down_count = _safe_int(activity.get("下跌"), 0)
+            activity_pct = activity.get("活跃度", 0)
+        else:
+            # 乐咕不可得（历史日不可回溯 / 当日取数失败）：
+            #   涨停家数用 K 线口径兜底（pool["count"]，本就来自 K 线，可复算）；
+            #   乐咕三列（上涨/下跌/活跃度）**留空 None，绝不用 0 冒充**
+            #   —— 0 会被下游读成"跌停 0 家、涨跌比 50% 正常"，是更坏的假数据
+            #      （实测 09-21 涨停 114 家的真高潮日被写成 up=0/down=0/activity=0.0）。
+            limit_up_count = pool["count"]
+            # 跌停家数保持既有缺失值处理（0，非本次收敛的"乐咕三列"；改动会扩大爆炸半径）
+            limit_down_count = 0
+            up_count = None
+            down_count = None
+            activity_pct = None
         if isinstance(activity_pct, str):
             activity_pct = float(activity_pct.replace("%", "") or 0)
 
@@ -561,7 +602,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             score += 8
 
         # 4. 涨跌家数 15（涨跌比极差时为负分——冰点不应只给 0）
-        if up_count + down_count > 0:
+        #    up/down 为 None（乐咕不可得）时按既有"缺失"分支处理（+7），不做 0 冒充
+        if (up_count or 0) + (down_count or 0) > 0:
             ratio = up_count / (up_count + down_count)
             if ratio >= 0.7:
                 score += 15
@@ -632,8 +674,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
 def save_emotion(result: dict) -> None:
     """把情绪指标落库（幂等，按日期 upsert）。
 
-    注意：不做"当日数据未就绪"判断——该保护在自动调度调用方（jobs._run_emotion_daily）
-    实现；显式传日期（历史补算/测试）始终落库。
+    注意：不做"当日数据未就绪"判断——该保护**唯一真源**是 `save_emotion_if_ready`
+    （API 路由与定时任务共用）；显式传日期（历史补算/测试）走本函数直接落库。
     """
     if "error" in result or not result.get("trade_date"):
         return
@@ -657,6 +699,26 @@ def save_emotion(result: dict) -> None:
         logger.warning("情绪落库失败: %s", exc)
     finally:
         db.close()
+
+
+def save_emotion_if_ready(result: dict) -> bool:
+    """当日数据就绪才落库（**单一真源**，供 API 路由与定时任务共用）。
+
+    就绪判据：`result['trade_date'] >= date.today().isoformat()`。
+    早于今日 ⇒ 说明**当日 K 线尚未入库**，此时落库 = 用"取数当刻的实时快照"覆写
+    历史/当日真值（2026-09-22 真值 67.0·回暖 被覆写成 57.0、2026-09-28 真值 9.0·冰点
+    被覆写成 40.0），故**不落库、返回 False**（宁缺毋滥）。
+
+    返回：True = 已落库；False = 未就绪（跳过）。`save_emotion` 仍是唯一写库实现，
+    历史补算（显式传历史日期的脚本）沿用 `save_emotion` 不变。
+    """
+    td = (result or {}).get("trade_date")
+    if not td:
+        return False
+    if str(td)[:10] < dt.date.today().isoformat():
+        return False
+    save_emotion(result)
+    return True
 
 
 # ===================== 情绪强度计（任务17，2026-09-03 老大拍板） =====================
