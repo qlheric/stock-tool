@@ -1030,6 +1030,21 @@ def _run_morning() -> None:
                 logger.warning("早盘宝源故障告警推送失败: %s", exc)
             return
         logger.info("早盘宝：今日无入选股票（scanned=%d，属正常信息态）", scanned)
+        # 2026-09-29 DSH：**零入选也必须落当日锁定件**。
+        #   来历：09-24 事故的验收面是 09:45 `job_morning_health`——它把「锁定件缺失」当红，
+        #   用来抓"主力产品静默消失"。但零入选（情绪闸门拦截 `emotion_blocked` 等）此前**不落件**
+        #   ⇒ 09-29 实测把正常信息态报成 `ERROR 早盘宝自检不通过`（正常态被计为失败，虚高计数）。
+        #   补落件后：「缺件」重新只表示**任务没跑**（防线更准），零入选则留 `status`/`picks: []` 供查。
+        #   只在当日尚未锁定时写 ⇒ 不会覆盖已生成的有效批次。
+        try:
+            from app.services.morning_service import _morning_cache_path, _save_locked_result
+
+            _today = result.get("date") or dt.date.today().isoformat()
+            if not _morning_cache_path(_today).exists():
+                _save_locked_result(_today, result)
+                logger.info("早盘宝：已落当日锁定件（零入选·status=%s）", result.get("status"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("早盘宝：零入选落锁定件失败（不影响主流程）: %s", exc)
         return
 
     # 站内推送（写入预警记录，前端可查）
@@ -1916,3 +1931,38 @@ def job_replay_eval() -> None:
                         "；".join(d.get("fail_reasons") or []) or "-")
     except Exception as exc:  # noqa: BLE001
         logger.warning("回放评估失败: %s", exc)
+
+
+def job_decision_backfill() -> None:
+    """每日 20:40：决策日志的**已实现收益回填**（派单 `20260928-1450` · MVP 第 2 件）。
+
+    # 时点理由：20:40 —— 晚于 20:00 日 K 落库（`AGENTS.md v1.8.72①`「任务时点必须晚于其数据源
+    #   就绪刻」），且避开 20:20 标签回填与 20:35 进化的同库写锁；早于 20:45 复盘推送
+    #   ⇒ 当晚复盘就能读到当天的回填结果。
+    # 纯本地：不耗 AI 额度（本 job 不调用任何模型）；唯一外部依赖是**基准指数日线**
+    #   （本项目指数不落库、只能在线取），失败**不抛**、只记 `bench_missing` 并让 alpha 留空。
+    # 静默契约（同 `job_replay_label_backfill`）：窗口未满的行**保持 pending** 是**正常态**，
+    #   不是漏填 —— 新决策的 1/3/5 日收益本就需要未来 K 线，当天跑必然「窗口未满」。
+    #   故本 job 的读数一律给**分类计数**（realized/void/still_pending），不报「共 N 行」当成绩。
+    """
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过决策日志回填")
+        return
+    try:
+        from app.services.decision_log_service import run_backfill
+
+        r = run_backfill()
+        if r["candidates"] == 0:
+            logger.info(
+                "决策回填：待回填 0 行（池 %d 行 pending 全在窗口内，正常，无需回填）",
+                r["scanned"],
+            )
+            return
+        logger.info(
+            "决策回填：池 %d 行 pending → 候选 %d 行 ｜ 实现 %d · 作废 %d · 窗口未满 %d"
+            " ｜ 基准缺失 %d ｜ 数据源 %s",
+            r["scanned"], r["candidates"], r["realized"], r["void"],
+            r["still_pending"], r["bench_missing"], r["data_src"] or "-",
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("决策日志回填失败: %s", exc)
