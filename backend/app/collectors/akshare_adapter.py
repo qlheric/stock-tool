@@ -12,6 +12,18 @@
 主源非空但滞后缺尾日（收盘后当日数据应到未到）→ expect_today=True 时用腾讯补尾日。
 根治断网时单源依赖导致 K 线缺失。腾讯 qfqday 前复权，amount 置 None。
 
+🔴 来源判空 + 全形入参归一 + 冗余失败可见化（2026-09-29）：
+- **判空守卫**：每个源分支**取列/解析之前**先判 `df is None or getattr(df, "empty", False)`
+  ⇒ 视为「该源无数据」⇒ 切下一源（不再让空 DataFrame 走到列访问而抛 KeyError）。
+- **全形入参归一**：入口 `get_kline_daily` 用 `normalize_symbol` 剥 `.SH/.SZ/.BJ`
+  与前缀 ⇒ 下游 `to_tx_symbol` 不会再产 `sh689009.SH`（腾讯 param error ⇒ 恒返 0 行）。
+- **冗余失败可见化**：主源失败/返空而备用源承接时打一条 WARNING。
+- **可 grep 稳定前缀 = `[K线源]`**，三类文案：
+  ① `主源(新浪)返空 ⇒ 已切源`（该源无数据、非源缺）② `主源(新浪)失败 ⇒ 备用源(腾讯)承接`
+  （单源运行，统计用）③ `全部源返空 ⇒ 源缺`。三行均带 `symbol` 与日期区间。
+  统计「当日单源运行次数」：
+  `Select-String -Path logs\\data-*.log -Pattern '\\[K线源\\] 主源\\(新浪\\)失败 ⇒ 备用源\\(腾讯\\)承接'`
+
 新浪返回字段换算约定：
 - volume 单位是"股"，入库统一为"手"（÷100）
 - pct_chg / pre_close 由 close 序列推算
@@ -61,13 +73,35 @@ def to_sina_symbol(symbol: str) -> str:
 
 
 def to_tx_symbol(symbol: str) -> str:
-    """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（腾讯前缀规则）。"""
+    """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（腾讯前缀规则）。
+
+    ⚠ **必须传裸码**：本函数只补前缀、不剥后缀 ⇒ 传全形 `689009.SH` 会产出
+    `sh689009.SH`（腾讯 `param error` ⇒ 恒返 0 行）。入口 `get_kline_daily`
+    已用 `normalize_symbol` 归一，此处不再重复容错。
+    """
     symbol = symbol.zfill(6)
     if symbol.startswith(("60", "68", "90")):
         return f"sh{symbol}"
     if symbol.startswith(("43", "83", "87", "88", "92", "4", "8")):
         return f"bj{symbol}"
     return f"sz{symbol}"
+
+
+def normalize_symbol(symbol: str) -> str:
+    """把股票入参归一为**裸 6 位码**（大小写不敏感，只剥市场标记、不做解码、不改口径）。
+
+    🔴 事故背景（2026-09-29 定位）：`to_tx_symbol("689009.SH")` → `sh689009.SH`
+    ⇒ 腾讯备用源 `param error` ⇒ **带后缀全形入参恒返 0 行**（生产调用方均传裸码，
+    故此前无症状，属隐患）。**对裸码的既有行为逐字节不变**（`600519` → `600519`）。
+
+    支持三种写法：`689009.SH` / `689009.sz` / `SH689009` / `sh689009` / `689009`。
+    """
+    s = str(symbol).strip()
+    if "." in s:  # 后缀式：689009.SH / 689009.sz / 689009.bj
+        s = s.split(".", 1)[0]
+    if len(s) > 6 and s[:2].lower() in ("sh", "sz", "bj"):  # 前缀式：sh689009 / SZ000001
+        s = s[2:]
+    return s
 
 
 class AkshareAdapter(BaseAdapter):
@@ -103,7 +137,13 @@ class AkshareAdapter(BaseAdapter):
             end_date=end_date.replace("-", ""),
             adjust=adjust,
         )
-        if df is None or df.empty:
+        # 🔴 来源判空守卫（2026-09-29）：**取列/解析之前**先判空 ⇒ 视为「该源无数据」。
+        # 事故：akshare 返空 DataFrame 却仍访问列 ⇒ KeyError 'date' / No value to decode
+        # 被上层误当「源缺」。每源一行 WARNING，文案可区分「该源返空 ⇒ 已切源」与「全部源返空 ⇒ 源缺」。
+        if df is None or getattr(df, "empty", False):
+            logger.warning(
+                "[K线源] 主源(新浪)返空 ⇒ 已切源: %s | %s ~ %s", symbol, start_date, end_date
+            )
             return []
         df = df.reset_index(drop=True)
         records = []
@@ -148,6 +188,14 @@ class AkshareAdapter(BaseAdapter):
         except Exception as exc:  # noqa: BLE001
             logger.warning("腾讯备用源日K失败 %s: %s", symbol, exc)
             return []
+        # 🔴 来源判空守卫（2026-09-29）：与主源同口径 —— 解析出空 rows 视为「该源无数据」。
+        # 必须放在 rows 迭代**之前**：空 rows 本会静默产出 []（`param error`/停牌/无数据
+        # 三者同形、静默不可见），现在留一行 WARNING 便于判「备用源也空」。
+        if not rows:
+            logger.warning(
+                "[K线源] 备用源(腾讯)返空: %s | %s ~ %s | code=%s", symbol, start_date, end_date, tx
+            )
+            return []
         records = []
         prev_close = None
         for r in rows:
@@ -190,22 +238,36 @@ class AkshareAdapter(BaseAdapter):
         # 仅归一传给源适配器的形态，不改主源（新浪）既有调用形态与其余适配器。
         start_date = normalize_date_arg(start_date)
         end_date = normalize_date_arg(end_date)
+        # 🔴 入口全形入参归一（2026-09-29 修）：`689009.SH` → `689009`，
+        # 否则 `to_tx_symbol` 产出 `sh689009.SH` ⇒ 腾讯 `param error` ⇒ 全形入参恒返 0 行。
+        # **对裸码的既有行为逐字节不变**（生产调用方均传裸码，故此前无症状）。
+        symbol = normalize_symbol(symbol)
+        rng = f"{start_date}~{end_date}"
         # 主源：新浪
+        reason: str | None = None
         try:
             recs = self._get_kline_daily_sina(symbol, start_date, end_date, adjust)
             if recs:
                 if expect_today:
                     recs = self._fill_stale_tail_from_tx(symbol, start_date, end_date, adjust, recs)
                 return recs
+            reason = "返空"  # 守卫已在该源分支内记过一行 WARNING（该源返空 ⇒ 已切源）
         except Exception as exc:  # noqa: BLE001
-            logger.warning("新浪主源失败 %s，切腾讯备用源: %s", symbol, str(exc)[:80])
+            reason = f"{type(exc).__name__}: {str(exc)[:80]}"
+            logger.warning("[K线源] 主源(新浪)失败 ⇒ 切换备用源(腾讯): %s | %s | 原因=%s", symbol, rng, reason)
         # 备用源：腾讯
         recs = self._get_kline_daily_tx(symbol, start_date, end_date, adjust)
         if recs:
-            logger.info("K线用腾讯备用源 %s: %d 条", symbol, len(recs))
-        else:
-            logger.warning("K线主源+备用源均失败: %s", symbol)
-        return recs
+            # 🔴 冗余失败可见化（2026-09-29）：主源失败/返空而备用源承接时，必须有一条
+            # WARNING（**可 grep**，便于事后统计「当日单源运行次数」）。
+            # 稳定前缀：`[K线源] 主源(新浪)` —— 见模块 docstring。
+            logger.warning(
+                "[K线源] 主源(新浪)失败 ⇒ 备用源(腾讯)承接: %s | %s | 原因=%s | 备用源=%d条",
+                symbol, rng, reason, len(recs),
+            )
+            return recs
+        logger.warning("[K线源] 全部源返空 ⇒ 源缺: %s | %s | 主源原因=%s", symbol, rng, reason)
+        return []
 
     def _fill_stale_tail_from_tx(
         self, symbol: str, start_date: str, end_date: str, adjust: str, recs: list[dict]
