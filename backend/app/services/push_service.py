@@ -105,24 +105,60 @@ def _wecom(title: str, content: str) -> bool:
         return False
 
 
-# 推送去重：同一天同标题只推一次（内存 TTL；调度/API 重复触发/misfire 补跑不重复推送）
+# 推送去重：同一天 + 同标题 + **同内容** 只推一次。
+#   2026-09-29 DSH（老大 10:2x 报「不到半小时收到两条一模一样的实时止损预警」）：
+#   原实现是**内存** TTL、键只含「同日+标题」⇒ 两个缺陷：
+#     ① 进程重启即失忆 ⇒ 重复推送（09-29 我 09:55 reload 后立刻重推一条；今早 08:19 宿主重启同理）；
+#     ② 键不含内容 ⇒ 换了另一只票触发的**真实新告警**会被误判「重复」而**漏推**（更危险）。
+#   ⇒ 改为：状态**落盘**（跨重启有效）＋ 键加**内容哈希**（同内容当天只推一次；内容变了照推）。
 import datetime as _dt
+import hashlib as _hashlib
+import json as _json
 import time as _time
+from pathlib import Path as _Path
 
-_PUSH_DEDUP_SEC = 6 * 3600
+_PUSH_DEDUP_SEC = 26 * 3600  # 键里已含日期 ⇒ 覆盖到次日即可，不会压掉明天
 _push_cache: dict[str, float] = {}
+_PUSH_CACHE_FILE = _Path(__file__).resolve().parents[3] / "data" / "push_dedup.json"
+
+
+def _load_push_cache() -> dict[str, float]:
+    """读落盘的去重状态（失败按空处理，绝不因它挡住推送）。"""
+    try:
+        if _PUSH_CACHE_FILE.exists():
+            raw = _json.loads(_PUSH_CACHE_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {str(k): float(v) for k, v in raw.items()}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("推送去重状态读取失败（按空处理）: %s", exc)
+    return {}
+
+
+def _save_push_cache(cache: dict[str, float]) -> None:
+    """写回去重状态（只留 3 天，防文件无限增长；失败只告警）。"""
+    try:
+        _PUSH_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        keep = {k: v for k, v in cache.items() if v > _time.time() - 3 * 86400}
+        _PUSH_CACHE_FILE.write_text(_json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("推送去重状态落盘失败（不影响推送）: %s", exc)
 
 
 def push_message(title: str, content: str) -> dict:
     """向所有已配置渠道推送（企微 + 个人微信）。返回 {渠道: 是否成功}。
 
-    去重：同一天相同 title 6 小时内只推送一次，避免调度与 API 重叠、
-    双进程、misfire 补跑等造成的重复微信轰炸。
+    去重：同一天 + 同标题 + **同内容** 只推一次（状态**落盘** ⇒ 跨进程重启仍有效），
+    避免调度与 API 重叠、双进程、misfire 补跑、**服务重启**造成的重复微信轰炸；
+    内容变化（新的告警对象/新数值）不受去重影响，照常推送。
     """
-    key = f"{_dt.date.today()}:{title}"
+    global _push_cache
+    if not _push_cache:
+        _push_cache = _load_push_cache()
+    _chash = _hashlib.sha1(content.encode("utf-8")).hexdigest()[:12]
+    key = f"{_dt.date.today()}:{title}:{_chash}"
     now = _time.time()
     if _push_cache.get(key, 0) > now - _PUSH_DEDUP_SEC:
-        logger.info("推送去重跳过（同日同标题）: %s", title)
+        logger.info("推送去重跳过（同日同标题同内容）: %s", title)
         return {"deduped": True}
     results = {
         "wecom": _wecom(title, content),
@@ -133,6 +169,7 @@ def push_message(title: str, content: str) -> dict:
     sent = [k for k, v in results.items() if v]
     if sent:
         _push_cache[key] = now
+        _save_push_cache(_push_cache)
         logger.info("推送成功（%s）: %s", "+".join(sent), title)
     else:
         logger.info("未配置任何推送渠道或全部失败: %s", title)

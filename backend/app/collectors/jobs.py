@@ -743,16 +743,31 @@ def _run_indicator_refresh() -> None:
         )
     finally:
         db.close()
-    ok = fail = 0
+    ok = fail = skip = 0
     for s in stocks:
         try:
             n = compute_and_store(s.ts_code)
             if n:
                 ok += 1
+        except (TypeError, ValueError) as exc:
+            # 2026-09-29 DSH：**「数据不足」不等于「计算失败」**。
+            #   实测（09-28 20:17）：当日 K 线拉不到的票（见 kline_backfill_state.pending）
+            #   让指标输入成 None ⇒ `unsupported operand type(s) for -: 'float' and 'NoneType'`
+            #   ⇒ 旧口径一律计入 fail ⇒ **虚高失败数、掩盖真因**（当晚 21 只全属此类）。
+            #   ⇒ 归"跳过（数据不足）"，留可 grep 的理由行；其余 TypeError/ValueError 仍算失败。
+            if "unsupported operand type" in str(exc) or "NoneType" in str(exc):
+                skip += 1
+                logger.info("指标计算跳过 %s：当日行情缺失（数据不足，非失败）", s.symbol)
+            else:
+                fail += 1
+                logger.warning("指标计算失败 %s: %s", s.symbol, exc)
         except Exception as exc:  # noqa: BLE001
             fail += 1
             logger.warning("指标计算失败 %s: %s", s.symbol, exc)
-    logger.info("指标预计算完成：成功 %d，失败 %d（全市场 %d 只）", ok, fail, len(stocks))
+    logger.info(
+        "指标预计算完成：成功 %d，跳过(数据不足) %d，失败 %d（全市场 %d 只）",
+        ok, skip, fail, len(stocks),
+    )
 
 
 # 可 grep 的理由行前缀（验收判据②：触发失败/未达 ⇒ 必须留下可 grep 的理由行）
