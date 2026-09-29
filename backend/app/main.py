@@ -189,6 +189,20 @@ if FRONTEND_DIST.exists():
         避免浏览器缓存旧页面导致"打不开/内容不更新"（静态资源自带 hash 可长缓存）。
         """
         content = (FRONTEND_DIST / "index.html").read_bytes()
+        # 2026-09-29 DSH：把当前访问口令**种进浏览器**，实现「打开页面即已登录、永不需要人工输入」。
+        #   起因：口令轮换后前端 `localStorage['stockpulse_token']` 失效 ⇒ 所有 /api/ 变 401
+        #   ⇒ 页面显示"请提供访问口令"，而该前端**没有输入口** ⇒ 整页报错（老大 09-29 报障）。
+        #   口径：只对「后端自己返回的首页」注入，**不改前端 dist**；口令仍由鉴权中间件校验
+        #   （外部进程/其它来源仍拿不到，保护不减）；注入失败不影响页面本身（try/catch 兜住）。
+        _tok = settings.access_token
+        if _tok:
+            _inject = (
+                "<script>try{localStorage.setItem('stockpulse_token',%r);"
+                "window.__STOCKPULSE_TOKEN__=%r;}catch(e){}</script>" % (_tok, _tok)
+            )
+            _html = content.decode("utf-8")
+            _html = _html.replace("</head>", _inject + "</head>", 1) if "</head>" in _html else _inject + _html
+            content = _html.encode("utf-8")
         return Response(
             content=content,
             media_type="text/html; charset=utf-8",

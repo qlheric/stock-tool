@@ -25,6 +25,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# 2026-09-29 DSH：R290 stderr 编码口径 —— 本脚本含「字符串实参 SystemExit」（A 类真窗口）
+#   ⇒ 必须显式把 stderr 重配为 UTF-8，否则 Windows 下中文报错会按本地码页外送（每日门口径）。
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -150,6 +155,7 @@ def run(date: str | None, source: Path, out_dir: Path, cash0: float, reset: bool
         date = str(pd.read_parquet(source, columns=["trade_date"])["trade_date"].max())
     prices = load_prices(date, source)
     if not prices:
+        # 中文报错保留（上面已 reconfigure stderr=UTF-8 ⇒ 编码面合规）
         raise SystemExit("该日无行情数据（数据源最新日可能早于 %s）：%s" % (date, source))
 
     state = {"positions": {}, "orders": {}, "fills": {}, "nav_series": [], "cash": None} \
