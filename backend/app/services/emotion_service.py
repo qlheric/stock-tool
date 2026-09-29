@@ -541,9 +541,12 @@ def calc_emotion(trade_date: str | None = None) -> dict:
 
         if activity:
             limit_up_count = _safe_int(activity.get("涨停"), pool["count"])
-            limit_down_count = _safe_int(activity.get("跌停"), 0)
-            up_count = _safe_int(activity.get("上涨"), 0)
-            down_count = _safe_int(activity.get("下跌"), 0)
+            # 2026-09-29 DSH（老大令"改并重启"）：三列默认值由 0 改 None（宁缺毋滥）。
+            #   原先缺键 ⇒ 0 ⇒ 下游读成"跌停 0 家 / 涨跌比 50% 正常"，是更坏的假数据；
+            #   公式与标签侧均已有 None 守卫（`limit_down is not None`、`_map_big_face(None)`）。
+            limit_down_count = _safe_int(activity.get("跌停"), None)
+            up_count = _safe_int(activity.get("上涨"), None)
+            down_count = _safe_int(activity.get("下跌"), None)
             activity_pct = activity.get("活跃度", 0)
         else:
             # 乐咕不可得（历史日不可回溯 / 当日取数失败）：
@@ -552,8 +555,10 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             #   —— 0 会被下游读成"跌停 0 家、涨跌比 50% 正常"，是更坏的假数据
             #      （实测 09-21 涨停 114 家的真高潮日被写成 up=0/down=0/activity=0.0）。
             limit_up_count = pool["count"]
-            # 跌停家数保持既有缺失值处理（0，非本次收敛的"乐咕三列"；改动会扩大爆炸半径）
-            limit_down_count = 0
+            # 2026-09-29 DSH（老大令"改并重启"）：跌停家数由 0 改 None —— 与上三列同口径。
+            #   原边界理由（"改动会扩大爆炸半径"）已由本日实测推翻必要性：今日真值 17、
+            #   09-28 真值 60/127 都曾被写成 0，喂给公式与统计 ⇒ 系统性偏乐观。
+            limit_down_count = None
             up_count = None
             down_count = None
             activity_pct = None
