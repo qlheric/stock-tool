@@ -278,6 +278,10 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
     # 旧代码只有一句 `if not startswith("BK"): continue` ⇒ 每批必 `0` 命中且**无计数无告警**
     # ⇒ 静默停摆 3 个交易日（09-23/24/25）。桥 = **板块名**（两侧同源字段）。
     em_map = fetch_em_board_code_map()
+    # 2026-09-29：桥完整性随出参上报（**只加字段、不改既有字段**）。读数挂在映射对象的属性上
+    # （`BoardCodeMap`，dict 契约不变）⇒ monkeypatch 成普通 dict 的测试取保守缺省 False。
+    bridge_complete = bool(getattr(em_map, "bridge_complete", False))
+    bridge_count = int(getattr(em_map, "bridge_count", len(em_map)))
     db = SessionLocal()
     try:
         resolved = []  # [(板块, 入库码, 拉取用 BK 码)]
@@ -383,6 +387,10 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
             "boards": len(batch), "members": total_members,
             "covered": len(covered_codes), "total": len(boards),
             "remaining": len(pending), "unresolvable": len(unresolvable),
+            # 跨源桥完整性（2026-09-29 新增字段，既有字段逐字节不变）：
+            # `bridge_complete=False` ⇒ 桥被截断，本批的「可采」窗口本身就是残缺的，
+            # 消费方不该把它当全量口径用。
+            "bridge_complete": bridge_complete, "bridge_count": bridge_count,
         }
     finally:
         db.close()

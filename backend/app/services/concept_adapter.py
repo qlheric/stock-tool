@@ -14,6 +14,7 @@
 import hashlib
 import json
 import time
+from typing import NamedTuple
 
 import requests
 
@@ -30,6 +31,78 @@ _CONCEPT_FS = "m:90+t:3+f:!50"
 # 字段（f 码）：f12 代码 / f14 名称 / f2 最新价 / f3 涨跌幅 / f128 领涨股名 / f136 涨跌家数比 / f152 板块总市值
 _BOARD_FIELDS = "f12,f14,f2,f3,f128,f136,f152"
 
+# ── 跨源桥（板块码桥）完整性判据 —— 2026-09-29 落刀：改「自证」 ──────────────────
+# 🔴 旧判据是**死代码**（结构上不可能报）：`if total and len(boards) < total`（`fetch_em_board_code_map` 尾），
+#    而 `total` 取自**首响应自身**的 `data.total` —— 让被截断的那一次响应自己报"应有条数"，两边同源。
+#    09-29 现场（logs/data-20260929.log）：15:00:02 `pn=1` 成功 100 条、`pn=2` 即 RemoteDisconnected，
+#    桥只剩涨幅前 100；该行日志是改动前的旧格式（**未打 total**）⇒ 当日首响应 total 值**无法从日志直证**。
+#    但两种取值下旧判据都报不出：total=100（首响应自身也被截断）⇒ `100 < 100` 恒假；
+#    total=0（15:30 起源全断，当日 9 行 `首响应 total=0`）⇒ `if total` 短路。
+#    ⇒ commit 082f6e0 那版修复无效，本单必须换成不依赖"嫌疑人口供"的判据。
+# 自证口径：条数只与 ①**上次完整成功条数**（进程内基线）②**硬阈值** 比 —— 都是外部已知期望。
+BRIDGE_MIN_COMPLETE = 350     # 硬阈值：概念板块历史 386–504（em 时代每次 504）⇒ <350 判截断
+BRIDGE_MIN_RATIO = 0.9        # 与上次完整成功条数的比值线（不足 90% 判截断）
+BRIDGE_PAGE_SIZE = 100        # 东财 clist 单页条数（pz=100）
+BRIDGE_MAX_PAGE_FAILS = 3     # 单页重试仍失败 ⇒ 记录并续页；累计失败到此数即终止分页（complete=False）
+BRIDGE_MAX_PAGES = 12         # 分页安全上限（504 条需 6 页；防 total 误报导致死循环）
+
+# 「上次**完整**成功的桥条数」基线（**进程内**记忆）。重启后退回硬阈值兜底（日志注明用的是哪种判据）。
+# 🔴 只由**完整**成功更新，且只增不减：截断值一旦成为基线，就会重演 09-24 那个老坑
+#    （175 成了基线 ⇒ 判据永不再响 —— 基线越低，越不可能报警）。
+_bridge_last_good = 0
+
+
+def bridge_baseline() -> int:
+    """当前「上次完整成功条数」基线（0 = 本进程尚无基线 ⇒ 判据只用硬阈值）。"""
+    return _bridge_last_good
+
+
+def bridge_min_required() -> tuple[int, str]:
+    """自证判据的**合格线** ＋ 判据说明（纯函数：便于「造输入断言 / 改坏判据断言必须红」双向对照）。
+
+    合格线 = `max(硬阈值 350, ceil(上次完整成功 × 0.9))`；不足即判「桥不完整」。
+    无基线（首次运行 / 重启后）⇒ 只用硬阈值，返回值里注明用的是哪种判据。
+    """
+    base = _bridge_last_good
+    if base <= 0:
+        return BRIDGE_MIN_COMPLETE, "硬阈值 %d（本进程无上次成功基线）" % BRIDGE_MIN_COMPLETE
+    # ceil(base × 0.9) 走整数运算：0.9×504 = 453.5999… 的浮点边界会把 454 误判成不足
+    ratio_need = (base * 9 + 9) // 10
+    if ratio_need > BRIDGE_MIN_COMPLETE:
+        return ratio_need, ("上次完整成功 %d × %.1f = %d（高于硬阈值 %d，取它）"
+                            % (base, BRIDGE_MIN_RATIO, ratio_need, BRIDGE_MIN_COMPLETE))
+    return BRIDGE_MIN_COMPLETE, ("硬阈值 %d（上次完整成功 %d × %.1f = %d，未超过硬阈值）"
+                                 % (BRIDGE_MIN_COMPLETE, base, BRIDGE_MIN_RATIO, ratio_need))
+
+
+class BoardCodeMap(dict):
+    """`板块名 → 东财 BK 码` 桥映射：**dict 契约逐字节不变**（`.get()`/`len()`/迭代照旧），
+    只把完整性读数**挂成属性**（`bridge_complete` / `bridge_count` / `bridge_total` /
+    `bridge_criterion` / `bridge_failed_pages`）。
+
+    为何不改返回值形状（如返回 `(map, status)`）：`fetch_em_board_code_map` 的既有调用方与
+    测试都**按 dict 用**（`concept_service.update_concept_members`、`tests/test_concept_coverage_alarm.py`
+    的 monkeypatch 都是 `lambda: {...}`）⇒ 改形状即破坏既有契约。挂属性满足「只加字段、不改既有字段」。
+    未走真桥（被替换 / 取数异常早退）时属性取保守缺省：`bridge_complete=False`。
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.bridge_complete: bool = False
+        self.bridge_count: int = len(self)
+        self.bridge_total: int = 0
+        self.bridge_criterion: str = ""
+        self.bridge_failed_pages: list[int] = []
+
+
+class BoardsFetch(NamedTuple):
+    """`_fetch_boards_em` 的取数结果（分页诊断随行，供桥判据自证）。"""
+
+    boards: list[dict]
+    total: int              # 首响应 `data.total`：**仅作分页驱动/诊断**，判据不用它
+    failed_pages: list[int]  # 重试后仍失败的页号（非空 ⇒ 桥必判不完整）
+    pages: int              # 成功页数
+
 
 class EmClistTransportError(ConnectionError):
     """东财 clist **连接层**失败（连接被断 / 超时 / HTTP 错）—— 传输类：该重试、该计入该源熔断。
@@ -37,19 +110,21 @@ class EmClistTransportError(ConnectionError):
     与 `SourceFormatError`（解析/接口改版 —— 重试无意义）相对：本异常的成因是"源不可达"，
     正是 `@retry` ＋ 按源熔断（`app/collectors/base.py`）为之设计的场景。
 
-    🔴 只允许**成员链**（`fetch_concept_members`）抛本异常。板块列表链（`_fetch_boards_em`）
-    **必须**保持"首败即 `break`"：第一页失败就抛会把已成功的同花顺/新浪行情一起压掉
-    （`concept_board` 当日 0 行）—— 见 2026-09-29 派单的反例警告。
+    🔴 **不得**让本异常逃出 `_fetch_boards_em`（板块列表链是 `fetch_concept_boards` 的兜底源：
+    第一页失败若抛出，会把已成功的同花顺/新浪行情一起压掉、`concept_board` 当日 0 行 ——
+    见 2026-09-29 派单的反例警告）。2026-09-29 落刀后板块分页**逐页**用它（`_fetch_boards_page`
+    靠抛异常才走得到 `@retry`），但 `_fetch_boards_em` **逐页兜住**：记录该页并续页，
+    绝不向上抛。所以「抛」与「不逃出」两件事并存，别把这里读成"板块链永不抛"。
     """
 
 
 def _em_get(url: str, strict: bool = False) -> dict | None:
     """东财封装请求（带 UA/Referer），失败返回 None。
 
-    `strict=False`（默认 · 板块列表链）：失败**返回 `None`** ⇒ 调用方首败 `break` 收尾分页
-    （`_fetch_boards_em` 依赖这一收尾方式，**勿改**）。
-    `strict=True`（**成员链专用**）：失败**抛** `EmClistTransportError` ⇒
-    `fetch_concept_members` 的 `@retry(max_tries=3)` 与按源熔断才真正生效。
+    `strict=False`（默认）：失败**返回 `None`** ⇒ 调用方自行收尾。
+    `strict=True`：失败**抛** `EmClistTransportError` ⇒ 调用方的 `@retry(max_tries=3)`
+    与按源熔断才真正生效。两条链都用它：成员链 = `fetch_concept_members`（2026-09-29 修），
+    板块列表链 = `_fetch_boards_page`（2026-09-29 落刀：分页改「重试 ＋ 续页」）。
     （2026-09-29 事故：异常被吞成 `None` ⇒ 首败 `break` 返 `[]` 不抛 ⇒ 重试/熔断**从未生效**。）
     """
     headers = {
@@ -99,36 +174,83 @@ def is_em_bk_code(code) -> bool:
     return s[:2] == "BK" and s[2:].isdigit()
 
 
-def fetch_em_board_code_map() -> dict:
-    """东财板块列表的 `名称 → BK 码`（**跨源桥**）。失败或空 ⇒ 返回 `{}`。
+def _alarm_bridge_incomplete(shape: str, count: int, total: int, failed_pages: list[int],
+                             criterion: str, extra: str = "") -> None:
+    """桥不完整 ⇒ `ERROR` ＋ `_notify_agent`（推送面可见）。
+
+    🔴 2026-09-29 落刀（第二版）**必须接推送**：第一版刻意"只落日志、不推送"，
+    理由是"桥截断不致当日停摆"——但它的**后果**与成分股链停摆等价（板块名解析不到 BK 码 ⇒
+    当日不可采），而推送面完全看不到 ⇒ 09-29 那次截断只能靠人事后翻日志发现。
+    推送标题带**形态关键词**：去重键 = 日期 + 标题 + 内容哈希，形态变了标题也变 ⇒ 不会被压成一条。
+    """
+    # 分母：首响应 total 拿不到（第 1 页就失败）时退回硬阈值并在文案里写明，避免造一个假分母
+    denom = total or BRIDGE_MIN_COMPLETE
+    denom_note = "" if total else "（首响应 total 缺失，分母取硬阈值）"
+    msg = ("桥不完整 %d/%d(自证)：东财 clist 分页未取全 ⇒ 跨源桥窗口被截断，"
+           "超出该窗口的板块名解析不到 BK 码、当日不可采%s；判据=%s；失败页=%s"
+           % (count, denom, denom_note, criterion, failed_pages or "无"))
+    if extra:
+        msg = "%s；%s" % (msg, extra)
+    logger.error("🔴 板块码桥不完整[%s]: %s", shape, msg)
+    try:  # 懒导入：jobs 在函数级反向依赖本模块，模块级导入会成环（同 concept_service）
+        from app.collectors.jobs import _notify_agent
+
+        _notify_agent("板块码桥不完整[%s]" % shape, "%s\n库=%s" % (msg, "stock_tool.db"))
+    except Exception as exc:  # noqa: BLE001  推送失败不能反过来压掉 ERROR 日志
+        logger.warning("板块码桥不完整告警推送失败: %s", exc)
+
+
+def fetch_em_board_code_map() -> BoardCodeMap:
+    """东财板块列表的 `名称 → BK 码`（**跨源桥**）。失败或空 ⇒ 返回空映射（dict 语义不变）。
 
     为什么要桥：成分股接口只认东财 `BK` 码，而板块列表自 2026-09-22 起首选
     `同花顺 → 新浪`（码是 `T+md5`）⇒ 两个码空间不相交。板块名是两侧共同字段，
     用它把合成码解析成 `BK` 码，成分股链才走得通。
 
-    2026-09-29 新增：**桥完整性可见** —— 分页首败即 `break` 时桥只剩涨幅前 100，
-    覆盖能力从 504 缩到 100 却只留一行 INFO。故与首次响应的 `data.total` 比对，
-    不足即 `ERROR`（**只落日志、不新增推送**：跨源桥截断不致当日停摆，
-    且推送面已有成员链停摆告警；`_notify_agent` 通道可用但此处刻意不接）。
+    2026-09-29 落刀（**真正修好**；commit 082f6e0 那版判据结构上不可能报，见 `BRIDGE_MIN_COMPLETE` 注）：
+    ① 分页改「重试 ＋ 续页」（在 `_fetch_boards_em`）：单页失败**不再首败即 break**；
+    ② 完整性判据改**自证**（`bridge_min_required`）：不再拿"被截断的首响应 total"当判据；
+    ③ 判为不完整 ⇒ `ERROR` ＋ `_notify_agent`，出参挂 `bridge_complete` / `bridge_count`。
     """
+    global _bridge_last_good
+    out = BoardCodeMap()
     try:
-        boards, total = _fetch_boards_em()
+        got = _fetch_boards_em()
     except Exception as exc:  # noqa: BLE001  桥不可用不能让成分股链直接崩
+        out.bridge_criterion = "取数异常"
         logger.warning("东财板块列表获取失败（跨源桥不可用）: %s", exc)
-        return {}
-    out = {}
-    for b in boards:
+        _alarm_bridge_incomplete(
+            "取数异常", 0, 0, [], out.bridge_criterion,
+            extra="东财板块列表获取异常 %s: %s" % (type(exc).__name__, exc),
+        )
+        return out
+    for b in got.boards:
         name = str(b.get("concept_name") or "").strip()
         code = b.get("concept_code")
         if name and is_em_bk_code(code):
             out.setdefault(name, str(code))
-    logger.info("东财板块码桥: %d 个名称 → BK 码", len(out))
-    if total and len(boards) < total:
-        logger.error(
-            "桥不完整 %d/%d：东财 clist 分页未取全（某页失败即 break）⇒ 跨源桥窗口被截断，"
-            "超出该窗口的板块名解析不到 BK 码，当日不可采（本日板块数见上游源链）",
-            len(boards), total,
-        )
+    need, criterion = bridge_min_required()
+    count_ok = len(got.boards) >= need          # ① 自证：条数对合格线
+    pages_ok = not got.failed_pages             # ② 自证：无"重试后仍失败"的页（有洞 ⇒ 必不完整）
+    out.bridge_complete = bool(count_ok and pages_ok)
+    out.bridge_count = len(got.boards)
+    out.bridge_total = got.total
+    out.bridge_criterion = criterion
+    out.bridge_failed_pages = list(got.failed_pages)
+    logger.info(
+        "东财板块码桥: %d 个名称 → BK 码（列表 %d 条，合格线 %d，达标=%s；成功 %d 页/失败页 %s；判据=%s）",
+        len(out), len(got.boards), need, count_ok, got.pages, got.failed_pages or "无", criterion,
+    )
+    if out.bridge_complete:
+        _bridge_last_good = max(_bridge_last_good, len(got.boards))  # 只由**完整**成功抬高
+        return out
+    shapes = []
+    if got.failed_pages:
+        shapes.append("分页失败")
+    if not count_ok:
+        shapes.append("条数不足")
+    _alarm_bridge_incomplete("+".join(shapes) or "未知", len(got.boards), got.total,
+                             got.failed_pages, criterion)
     return out
 
 
@@ -176,28 +298,75 @@ def _fetch_boards_sina() -> list[dict]:
     return out
 
 
-def _fetch_boards_em() -> tuple[list[dict], int]:
-    """东财概念板块列表（原实现 · 全量分页）。返回 `(板块列表, 首次响应的 data.total)`。
+@retry(max_tries=3)
+def _fetch_boards_page(url: str) -> dict:
+    """东财概念板块列表 **单页**取数（既有重试口径：3 次指数退避 ＋ 随机抖动 ＋ 按源熔断）。
 
-    ⚠️ **分页首败即 `break`** 是**有意为之**（本函数同时是 `fetch_concept_boards` 的兜底源）：
-    失败时返回已取到的部分，由源链上游决定降级；**不能**改成抛异常 ——
-    否则第一页失败即抛会把已成功的同花顺/新浪行情一起压掉（`concept_board` 当日 0 行）。
+    连接层失败**抛**（`_em_get(strict=True)` ⇒ `EmClistTransportError`）—— 不抛就走不到
+    `@retry`，这正是 2026-09-29 成员链"重试从未生效"的同型病灶，故板块分页按同一口径修。
+    满 3 次仍失败由 `_fetch_boards_em` **记录该页并续页**（不是首败即 `break`）。
 
-    代价 = 桥被截断成涨幅前 100 ⇒ 第二个返回值专供 `fetch_em_board_code_map` 报出
-    「桥不完整 N/total」（2026-09-29：283/333「无法映射」多半就是这个窗口太小）。
+    熔断独立性：`source_key = app.services.concept_adapter._fetch_boards_page`，
+    与成员链（`...fetch_concept_members`）各自计时，一个坏不牵连另一个。
     """
-    boards = []
-    total = 0  # 首次响应（pn=1）的 data.total = 全量条数
+    data = _em_get(url, strict=True)
+    if data is None:   # 防御：strict=True 正常不会返回 None
+        raise EmClistTransportError("空响应")
+    return data
+
+
+def _fetch_boards_em() -> BoardsFetch:
+    """东财概念板块列表（**全量分页 · 重试 ＋ 续页**）。返回 `BoardsFetch`（见该 NamedTuple）。
+
+    2026-09-29 落刀：旧实现"分页首败即 `break`"（有意为之，代价 = 桥被砍成涨幅前 100，
+    历史 em 时代每次能取 504）⇒ 改为：
+      · 单页走 `_fetch_boards_page`（`@retry(max_tries=3)`），**不得**首败即收摊；
+      · 重试后仍失败 ⇒ **记录该页号并续页**（把后面的页也尽力捞回来）；
+      · 续页终点 = 短页（`len(rows) < 100`，含 0 行）**或** `len(boards) >= max(自报 total, 硬阈值)`
+        —— 自报 total **不得单独**当上界（它偏小时会连第 2 页都不请求）；
+      · 连续失败达 `BRIDGE_MAX_PAGE_FAILS` 页 或 到 `BRIDGE_MAX_PAGES` ⇒ 终止分页，
+        由 `fetch_em_board_code_map` 按自证判据报「桥不完整 ＋ complete=False」。
+
+    🔴 仍**绝不向上抛**（本函数同时是 `fetch_concept_boards` 的兜底源）：逐页兜住异常，
+    返回已取到的部分 —— 否则第一页失败会连已成功的同花顺/新浪行情一起压掉。
+    """
+    boards: list[dict] = []
+    total = 0  # 首次响应（pn=1）的 data.total = 全量条数（仅作分页驱动/诊断）
+    failed_pages: list[int] = []
+    pages = 0
+    consec_fail = 0
     pn = 1
-    while True:
+    while pn <= BRIDGE_MAX_PAGES:
         url = (
-            f"{_CLIST_URL}?pn={pn}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f3"
+            f"{_CLIST_URL}?pn={pn}&pz={BRIDGE_PAGE_SIZE}&po=1&np=1&fltt=2&invt=2&fid=f3"
             f"&fs={_CONCEPT_FS}&fields={_BOARD_FIELDS}"
         )
-        data = _em_get(url)
-        if not data:
+        try:
+            data = _fetch_boards_page(url)
+        except Exception as exc:  # noqa: BLE001  重试满 / 熔断：**记录并续页**，不首败即 break
+            failed_pages.append(pn)
+            consec_fail += 1
+            logger.warning(
+                "东财板块列表第 %d 页重试后仍失败（记录并续页）: %s: %s",
+                pn, type(exc).__name__, exc,
+            )
+            if consec_fail >= BRIDGE_MAX_PAGE_FAILS:
+                logger.error("东财板块列表连续 %d 页失败 ⇒ 终止分页（桥将按自证判据判为不完整）",
+                             consec_fail)
+                break
+            pn += 1
+            continue
+        consec_fail = 0
+        pages += 1
+        if not isinstance(data, dict):
             break
-        rows = (data.get("data") or {}).get("diff") or []
+        page = data.get("data")
+        if not isinstance(page, dict):
+            break
+        rows = page.get("diff") or []
+        page_total = int(page.get("total") or 0)
+        if pn == 1 and page_total > 0:
+            total = page_total
         if not rows:
             break
         for r in rows:
@@ -209,15 +378,19 @@ def _fetch_boards_em() -> tuple[list[dict], int]:
                 "up_down": str(r.get("f136", "")).strip(),
                 "total_mv": _f(r.get("f152")),
             })
-        page_total = (data.get("data") or {}).get("total", 0) or 0
-        if pn == 1:
-            total = page_total
-        if len(boards) >= page_total or len(rows) < 100:
+        if len(rows) < BRIDGE_PAGE_SIZE:
+            break   # 短页 = 数据的自然终点（不靠自报 total 定上界）
+        # 🔴 **不单独采信自报 total 当分页上界**：09-29 那类"首响应自报偏小"的截断下，
+        # 只按 total 收摊会连第 2 页都不去请求（旧实现 `100 >= total` 就在 pn=1 收摊，
+        # 全天 0 行 ERROR 的另一条通路）。故上界取 `max(自报 total, 硬阈值)`：
+        # 只有**同时**满足"自报已取满"且"不少于硬阈值"才收摊，否则继续续页。
+        if page_total and len(boards) >= max(page_total, BRIDGE_MIN_COMPLETE):
             break
         pn += 1
         time.sleep(0.5)  # 节流防封
-    logger.info("东财概念板块列表: %d 个（首响应 total=%s）", len(boards), total)
-    return boards, total
+    logger.info("东财概念板块列表: %d 个（首响应 total=%s；成功 %d 页，失败页 %s）",
+                len(boards), total, pages, failed_pages or "无")
+    return BoardsFetch(boards, total, failed_pages, pages)
 
 
 def fetch_concept_boards() -> list[dict]:
@@ -237,7 +410,7 @@ def fetch_concept_boards() -> list[dict]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("板块行情源=%s 失败: %s", label, exc)
     logger.warning("板块行情：源链全失败 ⇒ 回退东财 clist（本环境多不通）")
-    return _fetch_boards_em()[0]
+    return _fetch_boards_em().boards   # 2026-09-29：返回值改 NamedTuple ⇒ 取 .boards（仍是 list）
 
 
 @retry(max_tries=3)
