@@ -31,8 +31,27 @@ _CONCEPT_FS = "m:90+t:3+f:!50"
 _BOARD_FIELDS = "f12,f14,f2,f3,f128,f136,f152"
 
 
-def _em_get(url: str) -> dict | None:
-    """东财封装请求（带 UA/Referer + 重试），失败返回 None。"""
+class EmClistTransportError(ConnectionError):
+    """东财 clist **连接层**失败（连接被断 / 超时 / HTTP 错）—— 传输类：该重试、该计入该源熔断。
+
+    与 `SourceFormatError`（解析/接口改版 —— 重试无意义）相对：本异常的成因是"源不可达"，
+    正是 `@retry` ＋ 按源熔断（`app/collectors/base.py`）为之设计的场景。
+
+    🔴 只允许**成员链**（`fetch_concept_members`）抛本异常。板块列表链（`_fetch_boards_em`）
+    **必须**保持"首败即 `break`"：第一页失败就抛会把已成功的同花顺/新浪行情一起压掉
+    （`concept_board` 当日 0 行）—— 见 2026-09-29 派单的反例警告。
+    """
+
+
+def _em_get(url: str, strict: bool = False) -> dict | None:
+    """东财封装请求（带 UA/Referer），失败返回 None。
+
+    `strict=False`（默认 · 板块列表链）：失败**返回 `None`** ⇒ 调用方首败 `break` 收尾分页
+    （`_fetch_boards_em` 依赖这一收尾方式，**勿改**）。
+    `strict=True`（**成员链专用**）：失败**抛** `EmClistTransportError` ⇒
+    `fetch_concept_members` 的 `@retry(max_tries=3)` 与按源熔断才真正生效。
+    （2026-09-29 事故：异常被吞成 `None` ⇒ 首败 `break` 返 `[]` 不抛 ⇒ 重试/熔断**从未生效**。）
+    """
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
         "Referer": "https://quote.eastmoney.com/",
@@ -43,6 +62,9 @@ def _em_get(url: str) -> dict | None:
         return json.loads(resp.text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("东财 clist 请求失败 %s: %s", url[:80], exc)
+        if strict:
+            # 保留原始异常类型名（如 RemoteDisconnected）⇒ 告警文案能直接写出"源不可达"的证据
+            raise EmClistTransportError("%s: %s" % (type(exc).__name__, exc)) from exc
         return None
 
 
@@ -83,9 +105,14 @@ def fetch_em_board_code_map() -> dict:
     为什么要桥：成分股接口只认东财 `BK` 码，而板块列表自 2026-09-22 起首选
     `同花顺 → 新浪`（码是 `T+md5`）⇒ 两个码空间不相交。板块名是两侧共同字段，
     用它把合成码解析成 `BK` 码，成分股链才走得通。
+
+    2026-09-29 新增：**桥完整性可见** —— 分页首败即 `break` 时桥只剩涨幅前 100，
+    覆盖能力从 504 缩到 100 却只留一行 INFO。故与首次响应的 `data.total` 比对，
+    不足即 `ERROR`（**只落日志、不新增推送**：跨源桥截断不致当日停摆，
+    且推送面已有成员链停摆告警；`_notify_agent` 通道可用但此处刻意不接）。
     """
     try:
-        boards = _fetch_boards_em()
+        boards, total = _fetch_boards_em()
     except Exception as exc:  # noqa: BLE001  桥不可用不能让成分股链直接崩
         logger.warning("东财板块列表获取失败（跨源桥不可用）: %s", exc)
         return {}
@@ -96,6 +123,12 @@ def fetch_em_board_code_map() -> dict:
         if name and is_em_bk_code(code):
             out.setdefault(name, str(code))
     logger.info("东财板块码桥: %d 个名称 → BK 码", len(out))
+    if total and len(boards) < total:
+        logger.error(
+            "桥不完整 %d/%d：东财 clist 分页未取全（某页失败即 break）⇒ 跨源桥窗口被截断，"
+            "超出该窗口的板块名解析不到 BK 码，当日不可采（本日板块数见上游源链）",
+            len(boards), total,
+        )
     return out
 
 
@@ -143,9 +176,18 @@ def _fetch_boards_sina() -> list[dict]:
     return out
 
 
-def _fetch_boards_em() -> list[dict]:
-    """东财概念板块列表（原实现 · 全量分页）。"""
+def _fetch_boards_em() -> tuple[list[dict], int]:
+    """东财概念板块列表（原实现 · 全量分页）。返回 `(板块列表, 首次响应的 data.total)`。
+
+    ⚠️ **分页首败即 `break`** 是**有意为之**（本函数同时是 `fetch_concept_boards` 的兜底源）：
+    失败时返回已取到的部分，由源链上游决定降级；**不能**改成抛异常 ——
+    否则第一页失败即抛会把已成功的同花顺/新浪行情一起压掉（`concept_board` 当日 0 行）。
+
+    代价 = 桥被截断成涨幅前 100 ⇒ 第二个返回值专供 `fetch_em_board_code_map` 报出
+    「桥不完整 N/total」（2026-09-29：283/333「无法映射」多半就是这个窗口太小）。
+    """
     boards = []
+    total = 0  # 首次响应（pn=1）的 data.total = 全量条数
     pn = 1
     while True:
         url = (
@@ -167,13 +209,15 @@ def _fetch_boards_em() -> list[dict]:
                 "up_down": str(r.get("f136", "")).strip(),
                 "total_mv": _f(r.get("f152")),
             })
-        total = (data.get("data") or {}).get("total", 0) or 0
-        if len(boards) >= total or len(rows) < 100:
+        page_total = (data.get("data") or {}).get("total", 0) or 0
+        if pn == 1:
+            total = page_total
+        if len(boards) >= page_total or len(rows) < 100:
             break
         pn += 1
         time.sleep(0.5)  # 节流防封
-    logger.info("东财概念板块列表: %d 个", len(boards))
-    return boards
+    logger.info("东财概念板块列表: %d 个（首响应 total=%s）", len(boards), total)
+    return boards, total
 
 
 def fetch_concept_boards() -> list[dict]:
@@ -193,12 +237,18 @@ def fetch_concept_boards() -> list[dict]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("板块行情源=%s 失败: %s", label, exc)
     logger.warning("板块行情：源链全失败 ⇒ 回退东财 clist（本环境多不通）")
-    return _fetch_boards_em()
+    return _fetch_boards_em()[0]
 
 
 @retry(max_tries=3)
 def fetch_concept_members(bk_code: str) -> list[dict]:
-    """某东财概念板块成分股（代码/名称/涨幅）。分页间 sleep 加大防封。"""
+    """某东财概念板块成分股（代码/名称/涨幅）。分页间 sleep 加大防封。
+
+    2026-09-29 修（**只动成员链**）：`_em_get` 走 `strict=True` —— 连接层失败**抛**
+    `EmClistTransportError`，使本函数的 `@retry(max_tries=3)` 与按源熔断真正生效。
+    改前：`_em_get` 吞异常返 `None` ⇒ 首败 `break` 返 `[]` 不抛 ⇒ 重试/熔断**从未生效**
+    （全天 21 行 RemoteDisconnected、而「数据源调用失败(第 N/3 次)」0 行）。
+    """
     members = []
     pn = 1
     while True:
@@ -206,7 +256,7 @@ def fetch_concept_members(bk_code: str) -> list[dict]:
             f"{_CLIST_URL}?pn={pn}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f3"
             f"&fs=b:{bk_code}+f:!50&fields=f12,f14,f2,f3"
         )
-        data = _em_get(url)
+        data = _em_get(url, strict=True)
         if not data:
             break
         rows = (data.get("data") or {}).get("diff") or []

@@ -213,20 +213,41 @@ def update_concept_boards() -> dict:
         db.close()
 
 
-def _alarm_member_stall(reason: str, n_batch: int, n_boards: int, today: str) -> None:
+def _stall_shape(n_fail: int, n_batch: int, err: str = "") -> tuple[str, str]:
+    """停摆**归因分叉**（纯函数：便于「造输入断言 / 把判据改坏断言必须红」双向对照）。
+
+    - `n_batch > 0 and n_fail >= n_batch` ⇒ **源不可达**（连接层失败：重试满或熔断快速失败）；
+    - 否则 ⇒ **码空间或接口改版**（HTTP 200 但 `rows=0` —— 码空间不相交的症状是**空集而非异常**）。
+
+    ⚠️ 这条分叉是 2026-09-29 立据的：09-29 全天 21 行 `RemoteDisconnected`（源不可达）却被
+    旧文案写成「码空间错 / 接口改版」⇒ **归因指错方向的告警比没有告警更贵**（会把人带去查码空间）。
+    判据本身刻意做成纯函数：改坏（写反）时下游断言必须红。
+    """
+    if n_batch > 0 and n_fail >= n_batch:
+        return ("源不可达",
+                "源不可达（%d/%d 个板块请求失败；首因 %s）" % (n_fail, n_batch, err or "?"))
+    return ("码空间或接口改版",
+            "码空间或接口改版（全 HTTP 200 但 rows=0；%d/%d 个板块请求传输失败）"
+            % (n_fail, n_batch))
+
+
+def _alarm_member_stall(shape: str, reason: str, n_batch: int, n_boards: int, today: str) -> None:
     """成分股链停摆 ⇒ `ERROR` ＋ 推送（判据本体，调用点见 `update_concept_members` 尾）。
 
-    两种停摆形态共用一条告警：**有可采板块但 0 成员** · **全部板块码映射不到 BK 码**。
+    `shape` = **形态关键词**（`源不可达` / `码空间或接口改版` / `板块列表源链全挂` / `码桥不可用`），
+    必须同时出现在**推送标题**里：去重键 = `push_message` 的 `f"{日期}:{title}"`（同日同标题，
+    2026-09-29 恢复该语义），形态变了而标题不变 ⇒ 会被压成一条
+    （09-28 16:00–22:00 的 12 次失败被压成 1 条）。
     """
     logger.error(
-        "🔴 概念成分股链停摆: %s · 本批可采 %d 个 / 全量 %d 个 · 归属日 %s",
-        reason, n_batch, n_boards, today,
+        "🔴 概念成分股链停摆[%s]: %s · 本批可采 %d 个 / 全量 %d 个 · 归属日 %s",
+        shape, reason, n_batch, n_boards, today,
     )
     try:  # 懒导入：jobs 在函数级反向依赖本模块，模块级导入会成环（同 warn_if_undercovered）
         from app.collectors.jobs import _notify_agent
 
         _notify_agent(
-            "概念成分股链停摆",
+            "概念成分股链停摆[%s]" % shape,
             "%s\n本批可采 %d 个 / 全量 %d 个 · 归属日 %s · 库=%s"
             % (reason, n_batch, n_boards, today, "stock_tool.db"),
         )
@@ -285,12 +306,25 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
         # 本批采集：未覆盖的前 max_boards 个
         batch = pending[:max_boards]
         total_members = 0
+        n_fail = 0          # 传输类失败（重试满 / 熔断快速失败）的板块数 —— 归因分叉用
+        first_err = ""      # **首个**失败 = 根因；不取最后一个：熔断后的快速失败会覆盖根因
         for b, code, bk in batch:
             # **拉取用 BK 码**（成分股接口只认它）、**入库用板块自身码**：
             # `/concept/boards` 把 T 码发给前端、`/concept/members` 又拿这个码来查，
             # 若这里存 BK 码则两表**无法 join**（接口永远 0 行 —— 修完仍看不到，
             # 属 `v1.8.71①`「同一事实三处口径」同族）。既有 em 时代行保持 BK 形状不变。
-            members = fetch_concept_members(bk)
+            #
+            # 2026-09-29：成员链现在**会抛**传输异常（重试/熔断生效）⇒ 这里必须兜住它，
+            # 否则一个板块失败就把整批告警面（及后续板块）一起打断。
+            try:
+                members = fetch_concept_members(bk)
+            except Exception as exc:  # noqa: BLE001  传输类/熔断：本板块放弃，继续下一块并计失败
+                n_fail += 1
+                if not first_err:   # 只记首个：熔断后的快速失败文本（CircuitOpenError）不是根因
+                    first_err = "%s: %s" % (type(exc).__name__, exc)
+                logger.error("概念板块 %s(拉取码 %s) 成分股请求最终失败(%d/%d): %s",
+                             b.get("concept_name"), bk, n_fail, len(batch), exc)
+                members = []
             inserted = 0
             for m in members:
                 symbol = m.get("symbol")
@@ -320,13 +354,23 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
         # 为何不等 N 批（N 取 1 的理由）：这句话的两种成因 —— 码空间错 / 接口改版 —— **都不会自愈**，
         # 等 N 批只是把静默期再拉长（本事故已静默 3 个交易日）；且「本批非空」已排除了
         # 「全部已采完」这一合法空集 ⇒ 此处 0 命中必是故障，不存在假红。
+        # 2026-09-29：**归因分叉**（`_stall_shape`）—— 判据非假阳，但文案必须指对方向。
         if batch and total_members == 0:
-            _alarm_member_stall("有可采板块但入库 0 成员（码空间错 / 接口改版）",
-                                len(batch), len(boards), today)
-        elif boards and len(unresolvable) == len(boards):
+            shape, reason = _stall_shape(n_fail, len(batch), first_err)
+            _alarm_member_stall(shape, reason, len(batch), len(boards), today)
+        elif not boards:
+            # 形态丙（2026-09-29 补 · 治 09-28 15:30 的静默）：**板块列表源链全挂 ⇒ 0 个板块**时
+            # 甲判据（`batch` 空）与乙判据（`len(unresolvable) == len(boards)` ⇒ 0 == 0 不成立）
+            # **都不成立** ⇒ 整链停摆却零告警。实测 09-28 15:30 全网断连、`total=0`、无任何告警。
+            _alarm_member_stall(
+                "板块列表源链全挂",
+                "板块列表源链全挂（0 个板块：同花顺/新浪/东财三源全空）",
+                0, 0, today,
+            )
+        elif len(unresolvable) == len(boards):
             # 形态乙：源桥不可用（东财列表拉不到）⇒ 全量板块一个都映射不到 BK 码。
             # 这是本次静默停摆（09-23/24/25）的真实形态，**必须能红**，否则又会静默。
-            _alarm_member_stall("全部板块码无法映射到东财 BK 码（源桥不可用）",
+            _alarm_member_stall("码桥不可用", "全部板块码无法映射到东财 BK 码（源桥不可用）",
                                 0, len(boards), today)
         if unresolvable and len(unresolvable) < len(boards):
             # 部分不可解析才走 WARNING（全量不可解析已在上面的分支 ERROR ＋ 推送，不重复报）
