@@ -31,6 +31,25 @@ from app.core.logging import get_logger
 logger = get_logger("akshare", "data")
 
 
+def normalize_date_arg(d: str) -> str:
+    """把日期入参归一到 `YYYY-MM-DD`。
+
+    🔴 事故背景（2026-09-29 定位）：`get_kline_daily` 的 `start_date` 由调用方传
+    `YYYY-MM-DD`（如 `fetch_service.py` 的 `start`），而 `end_date` 缺省时曾用
+    `%Y%m%d` 生成 ⇒ 腾讯备用源 URL 变成 `...,day,2026-09-12,20260929,640,qfq`
+    （混合格式）⇒ **腾讯恒返 0 行**。实测三形态：dash_dash=19（正常）/
+    dash_plain=0 / plain_plain=0 ⇒ 全市场日 K 实际只剩新浪单源、无冗余；
+    CDR（如 689009.SH 九号公司）主源抛 JSONDecodeError 后切备用源必得 0 行。
+    腾讯实测**带横杠可用** ⇒ 统一到 `YYYY-MM-DD`，且 `end_date is None`
+    时也不再引入混用。**不改主源（新浪）既有调用形态**（其内部自行
+    `.replace("-","")`，两种格式都兼容）。
+    """
+    s = str(d).strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+    return s
+
+
 def to_sina_symbol(symbol: str) -> str:
     """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（新浪接口要求市场前缀）。"""
     symbol = symbol.zfill(6)
@@ -165,7 +184,12 @@ class AkshareAdapter(BaseAdapter):
         默认 False 保持原行为（盘中半根 K 不入库，宁缺毋滥），由盘后/心跳路径显式传入。
         """
         if end_date is None:
-            end_date = dt.date.today().strftime("%Y%m%d")
+            end_date = dt.date.today().strftime("%Y-%m-%d")
+        # 🔴 入口自归一化（2026-09-29 修）：start/end 统一为 `YYYY-MM-DD`，
+        # 防腾讯备用源拿到混合格式 URL 恒返 0 行（详见 normalize_date_arg docstring）。
+        # 仅归一传给源适配器的形态，不改主源（新浪）既有调用形态与其余适配器。
+        start_date = normalize_date_arg(start_date)
+        end_date = normalize_date_arg(end_date)
         # 主源：新浪
         try:
             recs = self._get_kline_daily_sina(symbol, start_date, end_date, adjust)
