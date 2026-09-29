@@ -219,8 +219,9 @@ def test_is_em_bk_code_shape():
 def test_members_resolved_by_name_bridge(monkeypatch):
     """T 码板块经「名称 → BK 码」桥解析后**能入库**，且**两表可 join** —— 修法核心断言。
 
-    两个码各司其职：**拉取用 BK 码**（接口只认它）、**入库用板块自身码**（`/concept/boards`
-    发给前端的那个码）。首版实现只做了前者 ⇒ 库里有权重行、接口仍 0 行。
+    入库码＝**东财 BK 码**（2026-09-29 写入端只落 `bk`）：`/concept/boards` 与 `/concept/members`
+    必须同码空间才能 join。同花顺源合成码（`T`+md5）**只**用于列表标识、**不入库**；`concept_board`
+    尚有 652 行历史 T 码桥解不出，那些板块在 `/concept/members` 仍为 0 行，属**已知残留**。
     """
     import app.services.concept_service as cs
     from app.core.database import SessionLocal
@@ -244,8 +245,9 @@ def test_members_resolved_by_name_bridge(monkeypatch):
         stored = db.execute(
             select(ConceptMember.concept_code).where(ConceptMember.trade_date == D_MEMBER)
         ).scalars().all()
-        assert list(stored) == ["T810bb79e"], \
-            "入库码必须是板块自身码（= /concept/boards 发出去的码），否则 /concept/members 永远 0 行"
+        # 2026-09-29 DSH 裁定：入库码＝东财 BK 码（写入端已改；原断言记录的是旧口径）
+        assert list(stored) == ["BK1029"], \
+            "入库码必须是东财 BK 码（与 /concept/boards 同码空间），否则 join 不上、/concept/members 永远 0 行"
         assert seen_fetch == ["BK1029"], "拉取必须走 BK 码（成分股接口只认它）"
     finally:
         _cleanup_members(db)

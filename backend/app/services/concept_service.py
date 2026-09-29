@@ -8,6 +8,7 @@
 幂等：按 (concept_code, trade_date)/(concept_code, symbol, trade_date) upsert。
 """
 import datetime as dt
+import re
 
 from sqlalchemy import func, select
 
@@ -255,6 +256,49 @@ def _alarm_member_stall(shape: str, reason: str, n_batch: int, n_boards: int, to
         logger.warning("概念成分股停摆告警推送失败: %s", exc)
 
 
+# ── 码空间守卫（2026-09-29 立据 · 写入端只落东财 BK 码）─────────────────────────
+# 立据：`concept_member.concept_code` 的列注释（`models/concept.py:50`）与 `concept_board`
+# 都是「东财 BK 码」，两表要 `/concept/boards → /concept/members` join 得上；而 09-28 15:00
+# 起这一列被写成**板块列表自身码**（ths/sina 的 `T+md5(名)[:8]`）⇒ 两表错位、跨日消费静默
+# 0 行（1292 行 / 23 码）。写入端已回改成 `bk`；本守卫再把「落库的键必须是 `^BK\d+$`」
+# 变成**每次采集都自证的断言** —— 09-28 能悄悄累积 1292 行，就是因为全链没有一步检查形状。
+BK_CODE_SHAPE = r"^BK\d+$"          # `concept_member.concept_code` 的唯一合法形状
+_BK_CODE_RE = re.compile(BK_CODE_SHAPE)
+
+
+def is_bk_shape(concept_code) -> bool:
+    """写入码形状判据：必须匹配 `^BK\\d+$`（列注释口径）。
+
+    与 `concept_adapter.is_em_bk_code` 的分工：后者是**源头判据**（"这个列表码已经是东财码吗"，
+    决定要不要过桥），本函数是**写入前的自证**（"此刻要落库的键真是 BK 吗"）—— 两者独立，
+    改坏一处不会互相掩护。刻意做成纯函数：便于「造输入断言必红 / 把判据改坏断言必须不红」双相对照。
+    """
+    return bool(_BK_CODE_RE.match(str(concept_code or "")))
+
+
+def bk_shape_census(codes) -> dict:
+    """把一批码归类成 shapes 直方图（守卫 ERROR 要「写明 shapes/样本」，不是一句"有非法码"）。
+
+    标签刻意**指出来源**（`T+md5` = ths/sina 合成码）：看见标签就知道该去查哪条链 ——
+    这正是 09-28 那晚的反面教训（当时告警面一个字都没有，只能靠人事后翻日志）。
+    """
+    out: dict[str, list[str]] = {}
+    for c in codes:
+        s = str(c or "")
+        if not s:
+            label = "空码"
+        elif is_bk_shape(s):
+            label = "BK+数字(合法)"
+        elif s.startswith("T") and len(s) == 9:
+            label = "T+md5(ths/sina 合成码)"
+        elif s.startswith("BK"):
+            label = "BK 前缀但非 BK+数字"
+        else:
+            label = "其它形状"
+        out.setdefault(label, []).append(s)
+    return out
+
+
 def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
     """增量采集**未覆盖**概念板块的成分股并入库（分批推进，防封）。
 
@@ -284,7 +328,7 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
     bridge_count = int(getattr(em_map, "bridge_count", len(em_map)))
     db = SessionLocal()
     try:
-        resolved = []  # [(板块, 入库码, 拉取用 BK 码)]
+        resolved = []  # [(板块, 板块列表自身码, 拉取用 BK 码 = 写入用码)]
         for b in boards:
             code = str(b.get("concept_code") or "")
             if not code:
@@ -292,7 +336,7 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
             bk = code if is_em_bk_code(code) else em_map.get(str(b.get("concept_name") or "").strip(), "")
             resolved.append((b, code, bk))
         unresolvable = [b for b, _c, bk in resolved if not bk]
-        # 当日已采集成分股的板块集合
+        # 当日已采集成分股的板块集合（写入端只落 BK ⇒ 正常是 BK 空间；兼容 09-28 那批 T 行）
         covered_codes = set(
             db.execute(
                 select(ConceptMember.concept_code)
@@ -300,23 +344,41 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
                 .distinct()
             ).scalars().all()
         )
-        # 待采集 = 可拉到成分股、且当日未采过的板块（按**入库码**去重）
+        # 待采集 = 可拉到成分股、且当日未采过的板块（按**写入码 = `bk`** 去重）
+        # `code` 那一半只作**旧码空间兼容**：09-28/09-29 已落下的 T 行若不认，同一批股票会在
+        # T 与 BK 两个空间各落一行（同日重复覆盖、且覆盖计数虚高）。
         seen: set[str] = set()
         pending = []
         for b, code, bk in resolved:
-            if bk and code not in covered_codes and code not in seen:
-                seen.add(code)
+            if bk and bk not in covered_codes and code not in covered_codes and bk not in seen:
+                seen.add(bk)
                 pending.append((b, code, bk))
+        # ── 码空间守卫（**写入前** · 见文件上部 `is_bk_shape`）──────────────────
+        # 不符 ⇒ ① `ERROR` 写明 shapes ＋ 样本；② 把这些板块**从本批剔除**（不写入）。
+        # 处置口径选择的理由：本模块既有容错是**逐板块**的（单板块传输失败 `n_fail += 1`
+        # 后 `continue`，见下），整批中止反而会连带丢掉同批已成功取到的其余板块；且被剔除的
+        # 板块**不占本批名额**（否则 20 个名额每轮都被同一个坏码吃掉）。
+        bad_codes = sorted({bk for _b, _c, bk in pending if not is_bk_shape(bk)})
+        if bad_codes:
+            logger.error(
+                "🔴 码空间守卫失败：%d 个板块的**写入码**不是东财 BK 形状 `%s`（shapes=%s；样本=%s）"
+                "⇒ 本批跳过这些板块，不写 concept_member（宁缺毋滥：混形状入库会让"
+                "`/concept/boards → /concept/members` 与板块口径进化静默错位）",
+                len(bad_codes), BK_CODE_SHAPE, bk_shape_census(bad_codes), bad_codes[:5],
+            )
+            pending = [(b, c, bk) for b, c, bk in pending if is_bk_shape(bk)]
         # 本批采集：未覆盖的前 max_boards 个
         batch = pending[:max_boards]
         total_members = 0
         n_fail = 0          # 传输类失败（重试满 / 熔断快速失败）的板块数 —— 归因分叉用
         first_err = ""      # **首个**失败 = 根因；不取最后一个：熔断后的快速失败会覆盖根因
         for b, code, bk in batch:
-            # **拉取用 BK 码**（成分股接口只认它）、**入库用板块自身码**：
-            # `/concept/boards` 把 T 码发给前端、`/concept/members` 又拿这个码来查，
-            # 若这里存 BK 码则两表**无法 join**（接口永远 0 行 —— 修完仍看不到，
-            # 属 `v1.8.71①`「同一事实三处口径」同族）。既有 em 时代行保持 BK 形状不变。
+            # **写入码 = 拉取码 = `bk`（东财 BK 码）**：`concept_member.concept_code` 的列注释
+            # （`models/concept.py:50`）与 `concept_board` 是**同一码空间** —— 两表要
+            # `/concept/boards → /concept/members` join 得上，写入端就**只许落 BK**。
+            # 🔴 2026-09-28 15:00 起这一行写的是 `code`（同花顺源下的 `T+md5` 合成码）⇒
+            #    两表错位、跨日 join 与板块口径进化静默 0 行（2026-09-29 回改，见派单 §问题①）。
+            # 注意：`code` 仍留在日志里只作**追溯**（同一板块在 ths 源下的合成码），不再是入库键。
             #
             # 2026-09-29：成员链现在**会抛**传输异常（重试/熔断生效）⇒ 这里必须兜住它，
             # 否则一个板块失败就把整批告警面（及后续板块）一起打断。
@@ -334,10 +396,10 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
                 symbol = m.get("symbol")
                 if not symbol or not symbol.isdigit():
                     continue
-                if _exists(db, ConceptMember, concept_code=code, symbol=symbol, trade_date=today):
+                if _exists(db, ConceptMember, concept_code=bk, symbol=symbol, trade_date=today):
                     continue
                 db.add(ConceptMember(
-                    concept_code=code,
+                    concept_code=bk,
                     concept_name=b.get("concept_name", ""),
                     symbol=symbol,
                     name=m.get("name", ""),
@@ -350,7 +412,7 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
             db.commit()
             # 板块间节流（防封）：每采一块 sleep 一点
             time.sleep(0.8)
-            logger.info("概念板块 %s(入库码 %s / 拉取码 %s) 成分股入库 %d",
+            logger.info("概念板块 %s(列表码 %s → 写入码 %s) 成分股入库 %d",
                         b.get("concept_name"), code, bk, inserted)
         logger.info("概念成分股增量入库: 本批 %d 板块/%d 成员, 已覆盖 %d/%d, 剩余 %d",
                     len(batch), total_members, len(covered_codes), len(boards), len(pending))
