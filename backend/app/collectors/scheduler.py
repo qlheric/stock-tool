@@ -254,6 +254,34 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 交易日 21:30 / 22:00：concept_board **写入窗口兜底补跑**（最多 2 次，幂等）。
+    # 立据（2026-09-29）：`concept_board` 唯一写盘路径 = `update_concept_boards()`
+    #   ← `run_concept_refresh()` ← `job_daily_check`（21:00）——**没有第二个窗口**
+    #   （`job_concept_refresh` 未注册进 scheduler），21:00 那一次失败 ⇒ 当天整天 0 行
+    #   （09-21 有先例）。判据见 `concept_service.run_board_catchup`：当日行数
+    #   `< COVERAGE_ABS_FLOOR_BOARD`（现 300）才跑；达标即跳过（阴性对照）。
+    # 幂等：写盘是 (concept_code, trade_date) 上的 upsert ⇒ 同日重复写不产生重复行。
+    scheduler.add_job(
+        jobs.job_concept_board_catchup_2130,
+        CronTrigger(hour=21, minute=30, timezone=TZ),
+        id="concept_board_catchup_2130",
+        name="概念板块写入窗口补跑(21:30)",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
+    scheduler.add_job(
+        jobs.job_concept_board_catchup_2200,
+        CronTrigger(hour=22, minute=0, timezone=TZ),
+        id="concept_board_catchup_2200",
+        name="概念板块写入窗口补跑(22:00)",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 交易日 16:35：P2 排雷数据采集（涨停池/同花顺热点/解禁/质押）
     # ⚠️ 2026-09-22 修：涨停四池改**显式传当日**（交易日历口径）。
     # 病因：原缺省日期取自 K 线最新日，而当日 K 线 20:00 才落库 ⇒ 16:35 永远采到**前一交易日**
@@ -294,6 +322,21 @@ def build_scheduler() -> BackgroundScheduler:
         CronTrigger(day_of_week="mon-fri", hour=20, minute=20, timezone=TZ),
         id="replay_label_backfill",
         name="回放标签回填",
+        replace_existing=True,
+        misfire_grace_time=3600,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 交易日 20:40：决策日志已实现收益回填（派单 `20260928-1450` · MVP 第 2 件）
+    # 时点理由：晚于 20:00 日 K 落库（`AGENTS.md v1.8.72①`），避开 20:20 标签回填 /
+    #   20:35 进化的同库写锁，早于 20:45 复盘推送 ⇒ 当晚复盘即读得到当天回填。
+    # 纯本地（不耗 AI 额度）；基准指数在线取，失败不抛、只留痕。
+    scheduler.add_job(
+        jobs.job_decision_backfill,
+        CronTrigger(day_of_week="mon-fri", hour=20, minute=40, timezone=TZ),
+        id="decision_backfill",
+        name="决策日志回填",
         replace_existing=True,
         misfire_grace_time=3600,
         coalesce=True,

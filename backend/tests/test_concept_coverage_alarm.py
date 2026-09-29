@@ -186,8 +186,14 @@ def test_abs_floor_broken_must_not_alarm():
 
 
 def test_floor_constants_are_locked():
-    """阈值本身也锁：按源定阈（板块历史 386–504 取 200 · 日线稳定 375 取 300）。"""
-    assert COVERAGE_ABS_FLOOR_BOARD == 200
+    """阈值本身也锁：按源定阈（板块历史 386–504 取 **300** · 日线稳定 375 取 300）。
+
+    ⚠ 2026-09-29 修订：板块下限由 **200 → 300**（原「≈ 半量」对 386 起的源过松 ——
+    200–299 的半量缺口日既不该静默、也是写入窗口补跑该抓的；且与日线同为 300，
+    消除两表阈值分叉）。立据见 `concept_service.COVERAGE_ABS_FLOOR_BOARD` 处注释。
+    **这条测试同步改值**：常量被再改动仍必须红。
+    """
+    assert COVERAGE_ABS_FLOOR_BOARD == 300
     assert COVERAGE_ABS_FLOOR_DAILY == 300
 
 

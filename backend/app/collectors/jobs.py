@@ -1844,6 +1844,31 @@ def _run_concept_refresh() -> None:
         logger.warning("概念板块刷新失败: %s", exc)
 
 
+def _run_board_catchup(tag: str) -> None:
+    """`concept_board` 写入窗口兜底（21:30 / 22:00 两窗共用）。
+
+    🔴 失败**不许降级成 WARNING**：本函数存在的理由就是「21:00 那一次失败后当天再无第二次写盘」，
+    补跑自己再静默失败 = 回到原病灶。故异常走 `logger.exception`（ERROR 级＋栈）。
+    """
+    try:
+        from app.services.concept_service import run_board_catchup
+
+        result = run_board_catchup()
+        logger.info("概念板块写入窗口补跑[%s]: %s", tag, result)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("🔴 概念板块写入窗口补跑[%s]失败（当日可能仍为 0 行）: %s", tag, exc)
+
+
+def job_concept_board_catchup_2130() -> None:
+    """每日 21:30：`concept_board` 写入窗口**第一次**兜底（21:00 写不完整 ⇒ 重跑一次）。"""
+    _safe("概念板块写入窗口补跑(21:30)", lambda: _run_board_catchup("21:30"))
+
+
+def job_concept_board_catchup_2200() -> None:
+    """每日 22:00：`concept_board` 写入窗口**末次**兜底（21:30 那次仍不足时再兜一次）。"""
+    _safe("概念板块写入窗口补跑(22:00)", lambda: _run_board_catchup("22:00"))
+
+
 def job_replay_label_backfill() -> None:
     """每日 20:20：回填回放样本的 1/3/5 日标签（E3 标签段，2026-09-26 接链）。
 
