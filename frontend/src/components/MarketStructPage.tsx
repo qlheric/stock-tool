@@ -211,6 +211,42 @@ function ConceptsTab() {
   const [data, setData] = useState<ConceptsData | null>(null)
   const [error, setError] = useState('')
 
+  // 「无东财成分口径」清单：concept_board 部分板块残留同花顺 T 码（桥解不出），
+  // /concept/members 对这些板块恒为 0 行（DSH 2026-09-29 裁定：码空间=东财 BK，残留登记不硬凑）。
+  // 数据文件 public/concept-no-em-caliber.json（241 名=C2+C3；C1 待 DSH 审核，届时替换文件即可）。
+  const [noEm, setNoEm] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    let alive = true
+    fetch('/concept-no-em-caliber.json')
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))))
+      .then((arr: unknown) => {
+        if (!alive || !Array.isArray(arr)) return
+        const s = new Set<string>()
+        arr.forEach((n) => {
+          if (typeof n !== 'string' || !n.trim()) return
+          s.add(n.trim())
+        })
+        setNoEm(s)
+      })
+      .catch(() => {}) // 静默：清单缺失只少标注，不影响主功能；不渲染错误态
+    return () => {
+      alive = false
+    }
+  }, [])
+  const noEmHit = (name: string): boolean => {
+    if (!noEm || !name) return false
+    if (noEm.has(name)) return true
+    if (name.endsWith('概念') && name.length > 2 && noEm.has(name.slice(0, -2))) return true
+    if (!name.endsWith('概念') && noEm.has(name + '概念')) return true
+    return false
+  }
+  const NoEmBadge = ({ name }: { name: string }) =>
+    noEmHit(name) ? (
+      <span className="risk-note" style={{ marginLeft: 6 }} title="该板块在同花顺侧行情/涨跌仍有效；成分股映射需东财 BK 码，当前无对应（口径缺口，非故障）">
+        无东财成分口径
+      </span>
+    ) : null
+
   const load = useCallback(async () => {
     try {
       setData(await api.marketConcepts())
@@ -248,7 +284,10 @@ function ConceptsTab() {
                 {data.heat_top.map((h, i) => (
                   <div className="srow gcol-40-1fr-70-70-70" key={h.concept_code}>
                     <span className="muted">{i + 1}</span>
-                    <span className="sname">{h.concept_name}</span>
+                    <span className="sname">
+                      {h.concept_name}
+                      <NoEmBadge name={h.concept_name} />
+                    </span>
                     <span className={cls(h.pct_chg)}>{h.pct_chg > 0 ? '+' : ''}{fmt(h.pct_chg)}%</span>
                     <span className={cls(h.pct_5d)}>{h.pct_5d != null && h.pct_5d > 0 ? '+' : ''}{fmt(h.pct_5d)}%</span>
                     <span className={cls(h.pct_20d)}>{h.pct_20d != null && h.pct_20d > 0 ? '+' : ''}{fmt(h.pct_20d)}%</span>
@@ -262,7 +301,10 @@ function ConceptsTab() {
                   {data.heat_bottom.map((h) => (
                     <div className="srow gcol-40-1fr-70" key={`b${h.concept_code}`}>
                       <span className="muted">↓</span>
-                      <span className="sname">{h.concept_name}</span>
+                      <span className="sname">
+                        {h.concept_name}
+                        <NoEmBadge name={h.concept_name} />
+                      </span>
                       <span className={cls(h.pct_chg)}>{h.pct_chg > 0 ? '+' : ''}{fmt(h.pct_chg)}%</span>
                     </div>
                   ))}
@@ -276,7 +318,10 @@ function ConceptsTab() {
                 {data.events.slice(0, 15).map((e, i) => (
                   <div className="srow gcol-1fr items-start" key={`e${i}`}>
                     <span>
-                      <span className="sname">{e.concept_name}</span>
+                      <span className="sname">
+                        {e.concept_name}
+                        <NoEmBadge name={e.concept_name} />
+                      </span>
                       {e.leader && e.leader !== '--' && <span className="muted"> · 龙头 {e.leader}</span>}
                       {e.member_count != null && <span className="muted"> · {e.member_count} 成分</span>}
                       <span className="muted"> · {e.event_date}</span>
