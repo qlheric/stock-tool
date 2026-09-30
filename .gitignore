@@ -52,4 +52,4 @@ frontend/e2e/backstop/current/
 tmp_*/
 # 只锚在 scripts/ 根（不递归）⇒ scripts/archive/tmp_*.py 属归档历史，仍可提交
 scripts/tmp_*
-
+_dsh_tmp/
