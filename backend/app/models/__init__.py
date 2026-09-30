@@ -43,6 +43,7 @@ from app.models.financial_factor import FinancialFactor
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
 from app.models.selection_run import SelectionRun
+from app.models.decision_log import DecisionLog
 
 __all__ = [
     "StockBasic",
@@ -111,4 +112,5 @@ __all__ = [
     "ShadowPick",
     "RegimeGateShadow",
     "SelectionRun",
+    "DecisionLog",
 ]
