@@ -77,6 +77,16 @@ def expected_window_state(gap_start, gap_end, gap_min):
             we = dt.datetime.fromisoformat(str(w["end"]))
         except (KeyError, ValueError):
             continue
+        # 🔴 2026-09-28 修复（DSH 亲验）：台账写**带 tz 偏移**的时间戳（如 `2026-09-28T18:08:07+08:00`）
+        # 时 `fromisoformat` 产 **aware** 对象，而 `gap_start`/`gap_end` 来自 state 文件 mtime、
+        # 是 **naive** 本地时间 ⇒ 下一行比较抛 `TypeError: can't compare offset-naive and
+        # offset-aware datetimes`。该分支**只在「存在已声明窗」时才走到** ⇒ 哨兵恰恰在它
+        # **唯一存在理由**的那条路（离线恢复上报）上静默崩溃（实测 2026-09-28 19:08 起每 10 分钟
+        # `exit 1`、无日志行、无推送；`--test` 同样崩）。此处统一归一到 **naive 本地时间**。
+        if ws.tzinfo is not None:
+            ws = ws.astimezone().replace(tzinfo=None)
+        if we.tzinfo is not None:
+            we = we.astimezone().replace(tzinfo=None)
         if ws <= gap_start and gap_end <= we + dt.timedelta(minutes=5):
             out.update({"expected": True,
                         "window": "%s ~ %s" % (w["start"], w["end"]),
@@ -178,7 +188,16 @@ def main():
 
     if gap_min > GAP_MIN:
         st = gap_start.strftime("%Y-%m-%d %H:%M:%S")
-        exp = expected_window_state(gap_start, dt.datetime.now(), gap_min)
+        # 🔴 2026-09-28 fail-open 防御（本单 §三.2）：GAP 分支在 `L181` 崩溃时，崩溃点位于
+        # 状态行/`state` 落盘/推送**之前** ⇒ `.net_state` 永不更新 ⇒ 下一 tick 的 gap 只增不减
+        # ⇒ **每 10 分钟必崩、不自愈**（实测 09-28 19:08:42→20:20:20 连 8 条 `exit 1`）。
+        # 口径与本脚本 `L57` 一致：**归因不可用 ⇒ fail-open 到报警侧**，只记一行、不阻断
+        # `net/prev` 状态比较、`state` 落盘与告警推送。
+        try:
+            exp = expected_window_state(gap_start, dt.datetime.now(), gap_min)
+        except Exception as exc:  # noqa: BLE001
+            exp = {"expected": False, "window": "-", "note": "-", "cap": 180,
+                   "cause": "归因不可用（%s）" % type(exc).__name__}
         # 归因措辞修正（2026-09-26）：旧文案一律写「机器/网络离线」，会把**宿主 ticker 停机**
         # 误记成断网（样本：09-26 09:09→11:19 机器醒着、网 UP、员工同窗仍在落盘）。
         # 判据：恢复后 NET/SERVICE 都正常 ⇒ 不能据此断言断网。
