@@ -466,6 +466,61 @@ def _official_pool_stats(db, trade_date: str) -> dict:
     }
 
 
+def _stored_activity(db, trade_date):
+    """A 方案（2026-10-01 立项 · 派单 `20261001-1425` §一）：历史日复算优先读库内已存输入。
+
+    乐咕三列不可回溯（见 `_get_activity` 头注）⇒ 历史日复算走实时路径会退化成"缺列留空"，
+    随调用时刻漂移（实测同一日 `62.0` → `69.0`）。本函数令历史日**优先读 `emotion_daily`
+    当日已存行**（＝写库当时的口径记录，"库内固化输入"），读不到 / 命中脏值豁免才回落现状路径。
+
+    返回 `(activity_dict, source)`：
+      · `({}, "")`             —— 闸门不适用（无参 / 今日）或库内该行无可用乐咕输入
+      · `({}, "db-rejected")`  —— 命中脏值豁免判据（E1/E2/E4）⇒ **拒用库值**，回落重算路径
+      · `({...}, "db")`        —— 命中且通过豁免：乐咕形状五元组
+
+    **闸门**（派单 §2.2 · 无参路径零影响）：仅 `trade_date` 非空且 ≠ 今天时读库。
+    **只读**：本函数不写库；`activity_source` 仅接口返回（`EmotionDaily` 无该列，白名单自动忽略）。
+    """
+    if not trade_date:
+        return {}, ""
+    day = str(trade_date)[:10]
+    if day == dt.date.today().isoformat():
+        return {}, ""
+    # E4（立项 §五 指定）：09-07~09-11 五行污染段 ⇒ 一律拒用库值（逐字段重算待 DSH 另批）
+    if "2026-09-07" <= day <= "2026-09-11":
+        return {}, "db-rejected"
+    _cols = (
+        EmotionDaily.limit_up_count, EmotionDaily.limit_down_count,
+        EmotionDaily.up_count, EmotionDaily.down_count, EmotionDaily.activity,
+    )
+    row = db.execute(
+        select(*_cols).where(EmotionDaily.trade_date == trade_date)
+    ).first()
+    if row is None:
+        return {}, ""
+    limit_up, limit_down, up, down, act = row
+    # 三列缺任一 ⇒ 无可用输入（宁缺毋滥，不拿 0 冒充）
+    if up is None or down is None:
+        return {}, ""
+    # E1：全市场涨跌家数不可能同时为 0（A 类假快照，实测 8 行）
+    if up == 0 and down == 0:
+        return {}, "db-rejected"
+    # E2：与**相邻**交易日五元组逐位相同 = 实时快照被回填（乐咕跨日不可能相同，B 类 17 行）
+    #     必须同时比 prev 与 next —— 只比 prev 会让一串相同值里的**首个**日漏网
+    #     （实测 08-03 与 08-04…08-13 五元组全同，只比 prev 时 08-03 被当成"有效库值"固化）
+    _neigh = (
+        db.execute(select(*_cols).where(EmotionDaily.trade_date < trade_date)
+                   .order_by(EmotionDaily.trade_date.desc()).limit(1)).first(),
+        db.execute(select(*_cols).where(EmotionDaily.trade_date > trade_date)
+                   .order_by(EmotionDaily.trade_date.asc()).limit(1)).first(),
+    )
+    for _p in _neigh:
+        if _p is not None and tuple(_p) == (limit_up, limit_down, up, down, act):
+            return {}, "db-rejected"
+    payload = {"涨停": limit_up, "跌停": limit_down, "上涨": up, "下跌": down, "活跃度": act}
+    return {k: v for k, v in payload.items() if v is not None}, "db"
+
+
 def _get_activity(trade_date: str | None = None) -> dict:
     """乐咕市场活跃度（涨跌家数/涨停/跌停/活跃度）。
 
@@ -530,7 +585,12 @@ def calc_emotion(trade_date: str | None = None) -> dict:
         official = _official_pool_stats(db, trade_date)
         # 活跃度（乐咕）：按**传入参数**判定取数意图（见函数头注释）——
         # 未传参 ⇒ 视作实时 ⇒ 取乐咕；显式历史日 ⇒ _get_activity 返回空（乐咕不可回溯）
-        activity = _get_activity(_activity_date)
+        # A 方案（派单 `20261001-1425` §一.2）：历史日**优先读库内固化输入**（可复现）；
+        #   读不到才回落乐咕实时路径。无参/今日路径被 `_stored_activity` 闸门短路 ⇒ 零影响。
+        activity, activity_source = _stored_activity(db, _activity_date)
+        if not activity:
+            activity = _get_activity(_activity_date)
+            activity_source = "live" if activity else (activity_source or "none")
 
         # 安全整数转换：乐咕 value 是 float（如 3437.0），int("3437.0") 会 ValueError → float 中转
         def _safe_int(v, default: int) -> int:
@@ -664,6 +724,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             "emotion_phase": phase,
             "label": label,
             "activity": round(activity_pct, 1) if isinstance(activity_pct, (int, float)) else None,
+            # A 方案（仅接口返回；`EmotionDaily` 无此列 ⇒ `save_emotion` 白名单自动忽略，不写库）
+            "activity_source": activity_source,
             "up_count": up_count,
             "down_count": down_count,
             # 官方涨停四池增量键（仅接口返回，不落库）
