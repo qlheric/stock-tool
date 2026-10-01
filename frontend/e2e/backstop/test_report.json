@@ -1,20 +1,241 @@
 {
-  "tradeDay": false,
-  "tradeDayDetail": "is_trade_day=False（trade_date=2026-09-18）",
+  "tradeDay": true,
+  "tradeDayDetail": "is_trade_day=True（trade_date=2026-09-28）",
   "stats": {
-    "pass": 1,
-    "fail": 0,
+    "pass": 13,
+    "fail": 20,
     "skip": 0
   },
   "rows": [
     {
-      "scenario": "page-1440-alerts",
+      "scenario": "page-1440-screener",
       "mismatchPct": 0.0,
       "threshold": 0.1,
       "sameDims": true,
       "pass": true,
       "skipped": null
+    },
+    {
+      "scenario": "page-1440-alerts",
+      "mismatchPct": 100.0,
+      "threshold": 0.1,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-backtest",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-report",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-watch",
+      "mismatchPct": 0.1832,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-sim",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-morning",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-tail",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-dragon",
+      "mismatchPct": 6.5753,
+      "threshold": 1.0,
+      "sameDims": true,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-rebound",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-etf",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-risk",
+      "mismatchPct": 0.1545,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-struct",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-trap",
+      "mismatchPct": 0.0043,
+      "threshold": 1.0,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-knowledge",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-journal",
+      "mismatchPct": 0.0171,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "page-1440-stockcard",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "e3-all-pass",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "e3-near",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "e3-fail",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "e3-insufficient",
+      "mismatchPct": 0.0,
+      "threshold": 0.1,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "viewport-320-report",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "viewport-768-report",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "viewport-1440-report",
+      "mismatchPct": 100.0,
+      "threshold": 1.0,
+      "sameDims": false,
+      "pass": false,
+      "skipped": null
+    },
+    {
+      "scenario": "e6-struct-long-name",
+      "mismatchPct": 0.0,
+      "threshold": 1.0,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
+    },
+    {
+      "scenario": "e6-report-table-5000-rows",
+      "mismatchPct": 0.0,
+      "threshold": 1.0,
+      "sameDims": true,
+      "pass": true,
+      "skipped": null
     }
   ],
-  "failures": []
+  "failures": [
+    "page-1440-home: 冻结态不符（基线 unfrozen ≠ 当前 e6-frozen.db@b01d558ac646）⇒ 回归结果无意义",
+    "page-1440-alerts: mismatch 100.000% > 阈值 0.1%",
+    "page-1440-report: mismatch 100.000% > 阈值 1.0%",
+    "page-1440-watch: mismatch 0.183% > 阈值 0.1%",
+    "page-1440-morning: mismatch 100.000% > 阈值 1.0%",
+    "page-1440-tail: mismatch 100.000% > 阈值 1.0%",
+    "page-1440-dragon: mismatch 6.575% > 阈值 1.0%",
+    "page-1440-rebound: mismatch 100.000% > 阈值 1.0%",
+    "page-1440-etf: mismatch 100.000% > 阈值 1.0%",
+    "page-1440-risk: mismatch 0.155% > 阈值 0.1%",
+    "page-1440-struct: mismatch 100.000% > 阈值 1.0%",
+    "viewport-320-home: 冻结态不符（基线 unfrozen ≠ 当前 e6-frozen.db@b01d558ac646）⇒ 回归结果无意义",
+    "viewport-320-report: mismatch 100.000% > 阈值 1.0%",
+    "viewport-768-home: 冻结态不符（基线 unfrozen ≠ 当前 e6-frozen.db@b01d558ac646）⇒ 回归结果无意义",
+    "viewport-768-report: mismatch 100.000% > 阈值 1.0%",
+    "viewport-1440-home: 冻结态不符（基线 unfrozen ≠ 当前 e6-frozen.db@b01d558ac646）⇒ 回归结果无意义",
+    "viewport-1440-report: mismatch 100.000% > 阈值 1.0%",
+    "e6-home-dashboard: Page.wait_for_selector: Timeout 45000ms exceeded.\nCall log:\n  - waiting for locator(\".home-grid\") to be visible\n",
+    "e6-screener-list-loaded: Page.wait_for_selector: Timeout 180000ms exceeded.\nCall log:\n  - waiting for locator(\".screen-result-list\") to be visible\n",
+    "e6-home-mobile-320: Page.wait_for_selector: Timeout 45000ms exceeded.\nCall log:\n  - waiting for locator(\".home-grid\") to be visible\n"
+  ]
 }
