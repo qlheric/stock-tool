@@ -575,7 +575,10 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             elif avg >= 1:
                 score += 30
             elif avg >= 0:
-                score += 20
+                # R1（2026-10-01 立项 · 派单 `20261001-0905` §三）：
+                # `prev_avg@0.00` 跨点 3 日赚钱效应差额 −0.23pp、四方向全劣、CI 上界 +0.68pp
+                # ⇒ 本档步长 +12 → +4。**旧值留底**：改前本行 = `score += 20`
+                score += 12
             elif avg >= -2:
                 score += 8
             else:
