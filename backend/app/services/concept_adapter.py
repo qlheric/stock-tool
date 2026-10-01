@@ -11,14 +11,17 @@
 
 沿用项目 15s 超时全局 patch（app/collectors/_timeout_patch.py）+ 节流防封。
 """
+import datetime as dt
 import hashlib
 import json
+import os
 import time
 from typing import NamedTuple
 
 import requests
 
 from app.collectors.base import retry
+from app.core.config import DATA_DIR
 from app.core.logging import get_logger
 
 logger = get_logger("concept_adapter", "data")
@@ -50,6 +53,15 @@ BRIDGE_MAX_PAGES = 12         # 分页安全上限（504 条需 6 页；防 tota
 # 🔴 只由**完整**成功更新，且只增不减：截断值一旦成为基线，就会重演 09-24 那个老坑
 #    （175 成了基线 ⇒ 判据永不再响 —— 基线越低，越不可能报警）。
 _bridge_last_good = 0
+
+# ── 桥缓存兜底（2026-10-01 派单 `20261001-0755`）─────────────────────────────
+# 为何要落盘：桥的取数源（push2delay.eastmoney.com clist）**间歇 502** ——
+# 09-28～09-30 多次「07:40 还 504/504、07:44 就 0」，桥一空 ⇒ 387 个同花顺板块
+# 全解不出 BK 码 ⇒ 按「绝不落 T 码」纪律当日 0 行。把**上次完整映射**落盘，
+# 本次桥抖时拿它兜底，把「整天 0 行」压回可用；抖过后桥自己会再抬高基线。
+EM_BOARD_MAP_TTL_HOURS = float(os.environ.get("EM_BOARD_MAP_TTL_HOURS") or 72)
+# 缓存落点：`data/cache/em_board_code_map.json`（`STOCKTOOL_DATA_DIR` 隔离时随之走）
+_BOARD_MAP_CACHE = DATA_DIR / "cache" / "em_board_code_map.json"
 
 
 def bridge_baseline() -> int:
@@ -93,6 +105,102 @@ class BoardCodeMap(dict):
         self.bridge_total: int = 0
         self.bridge_criterion: str = ""
         self.bridge_failed_pages: list[int] = []
+        # 缓存兜底读数（**只挂属性、不改 dict 形状**，同上面那条契约）。
+        # 🔴 为何与 `bridge_complete` 分开：后者是「**本次**桥是否完整」的事实，
+        #    兜底时**必须**保持 False —— 混成一个字段，消费面就分不清
+        #    「这次真取全」和「拿旧快照凑的」，日后重演「静默错数」。
+        self.bridge_cache_used: bool = False
+        self.bridge_cache_saved_at: str = ""
+        self.bridge_cache_count: int = 0
+
+
+def _board_map_md5(mapping: dict) -> str:
+    """映射的校验和：**排序键 ＋ 紧凑分隔符**再 md5 ⇒ 同一份映射无论何时落盘/读回都同值
+    （不排序的话，dict 迭代序一变，校验就假红）。"""
+    canon = json.dumps(mapping, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.md5(canon.encode("utf-8")).hexdigest()
+
+
+def _persist_board_code_map(mapping: dict) -> None:
+    """把**完整**桥映射落盘（`{savedAt, count, md5, map}`）。
+
+    🔴 失败只 `WARNING`：落盘是**旁路**，磁盘满/只读都不能反过来影响本次取数返回值
+    （派单 §三.1 明写）。故这里整段兜住异常、不抛出。
+    """
+    try:
+        _BOARD_MAP_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "savedAt": dt.datetime.now().isoformat(timespec="seconds"),
+            "count": len(mapping),
+            "md5": _board_map_md5(mapping),
+            "map": dict(mapping),
+        }
+        _BOARD_MAP_CACHE.write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+        )
+        logger.info("东财板块码桥缓存已落盘: %s（%d 条）", _BOARD_MAP_CACHE, len(mapping))
+    except Exception as exc:  # noqa: BLE001  旁路失败不得影响取数
+        logger.warning("板块码桥缓存落盘失败（不影响本次取数）: %s", exc)
+
+
+def _load_board_code_map() -> dict | None:
+    """读盘上最近一次完整映射。**文件缺失 / 结构不合法 / md5 对不上 / 超 TTL** ⇒ `None`（放弃兜底）。
+
+    上限为何必须有（派单 §三.2）：缓存是**旧快照**；无上限兜底 = 拿过期映射写出
+    「看着有、其实板块早改名/下架」的 BK 行 —— 比 0 行**更坏**（静默错数）。
+    故过 `EM_BOARD_MAP_TTL_HOURS`（默认 72h，可用环境变量覆盖）即弃，回落当日 0 行。
+    """
+    try:
+        raw = json.loads(_BOARD_MAP_CACHE.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001  缺失/坏 JSON 一律不兜底
+        logger.warning("板块码桥缓存不可用（读取失败 ⇒ 放弃兜底，当日按 0 行处理）: %s", exc)
+        return None
+    if not isinstance(raw, dict):
+        logger.warning("板块码桥缓存不可用（结构非对象 ⇒ 放弃兜底）")
+        return None
+    mp = raw.get("map")
+    if not isinstance(mp, dict) or not mp:
+        logger.warning("板块码桥缓存不可用（map 缺失/空 ⇒ 放弃兜底）")
+        return None
+    if raw.get("md5") != _board_map_md5(mp):
+        logger.warning("板块码桥缓存不可用（md5 校验失败 ⇒ 放弃兜底）")
+        return None
+    try:
+        saved = dt.datetime.fromisoformat(str(raw.get("savedAt") or ""))
+    except ValueError:
+        logger.warning("板块码桥缓存不可用（savedAt 不合法 ⇒ 放弃兜底）")
+        return None
+    age_h = (dt.datetime.now() - saved).total_seconds() / 3600.0
+    if age_h > EM_BOARD_MAP_TTL_HOURS:
+        logger.warning("板块码桥缓存过期（%.1fh > %.0fh ⇒ 放弃兜底，当日按 0 行处理）",
+                       age_h, EM_BOARD_MAP_TTL_HOURS)
+        return None
+    # 形状守卫：缓存里非 `BK\d+` 的项一律丢掉（缓存由完整桥写入、本应都是 BK，
+    # 防御的是**被手工改坏的文件** —— 底线仍是「绝不落 T 码」）。
+    clean = {str(k): str(v) for k, v in mp.items() if is_em_bk_code(v)}
+    if not clean:
+        logger.warning("板块码桥缓存不可用（无合法 BK 项 ⇒ 放弃兜底）")
+        return None
+    return {"map": clean, "savedAt": saved.isoformat(timespec="seconds"), "count": len(clean)}
+
+
+def _use_cache_fallback(out: BoardCodeMap) -> str:
+    """本次桥不完整/为空 ⇒ 用盘上缓存兜底；返回**告警用**说明（没兜成 ⇒ 空串）。
+
+    🔴 语义不得混：`bridge_complete` 仍表示「**本次**桥是否完整」（保持 False），
+    缓存事实只挂到 `bridge_cache_*` 三个新属性上 ⇒ 消费面能分清「这次真取全」与「拿旧快照凑的」。
+    已有本次解析结果以**本次为准**（`setdefault` 只补缺）—— 缓存不该覆盖真桥给的码。
+    """
+    cached = _load_board_code_map()
+    if not cached:
+        return ""
+    for name, bk in cached["map"].items():
+        out.setdefault(name, bk)
+    out.bridge_cache_used = True
+    out.bridge_cache_saved_at = cached["savedAt"]
+    out.bridge_cache_count = cached["count"]
+    saved_show = cached["savedAt"].replace("T", " ")[:16]
+    return "用缓存(%s，%d 条)兜底，已补足桥映射至 %d 条" % (saved_show, cached["count"], len(out))
 
 
 class BoardsFetch(NamedTuple):
@@ -211,6 +319,12 @@ def fetch_em_board_code_map() -> BoardCodeMap:
     ① 分页改「重试 ＋ 续页」（在 `_fetch_boards_em`）：单页失败**不再首败即 break**；
     ② 完整性判据改**自证**（`bridge_min_required`）：不再拿"被截断的首响应 total"当判据；
     ③ 判为不完整 ⇒ `ERROR` ＋ `_notify_agent`，出参挂 `bridge_complete` / `bridge_count`。
+
+    2026-10-01 落刀（**缓存兜底**；派单 `20261001-0755`）：
+    ④ 达标 ⇒ 把完整映射落盘（`_persist_board_code_map`，失败只 WARNING、不影响返回值）；
+    ⑤ 本次不完整/为空 ⇒ 读盘上最近一次完整映射兜底（**上限 72h**，超时/坏文件/md5 不符即弃）。
+       🔴 `bridge_complete` 仍表示「**本次**桥是否完整」——兜底时**保持 False**，缓存事实另挂
+       `bridge_cache_used` / `bridge_cache_saved_at` / `bridge_cache_count`，告警文案带出缓存信息。
     """
     global _bridge_last_good
     out = BoardCodeMap()
@@ -219,9 +333,11 @@ def fetch_em_board_code_map() -> BoardCodeMap:
     except Exception as exc:  # noqa: BLE001  桥不可用不能让成分股链直接崩
         out.bridge_criterion = "取数异常"
         logger.warning("东财板块列表获取失败（跨源桥不可用）: %s", exc)
+        extra = "东财板块列表获取异常 %s: %s" % (type(exc).__name__, exc)
+        note = _use_cache_fallback(out)   # 桥整个不可用（= 空桥）也走兜底，同「不完整」口径
         _alarm_bridge_incomplete(
             "取数异常", 0, 0, [], out.bridge_criterion,
-            extra="东财板块列表获取异常 %s: %s" % (type(exc).__name__, exc),
+            extra="%s；%s" % (extra, note) if note else extra,
         )
         return out
     for b in got.boards:
@@ -243,14 +359,17 @@ def fetch_em_board_code_map() -> BoardCodeMap:
     )
     if out.bridge_complete:
         _bridge_last_good = max(_bridge_last_good, len(got.boards))  # 只由**完整**成功抬高
+        _persist_board_code_map(out)   # 只有**完整**映射才落盘（截断快照落进去 = 下次兜底兜出错数）
         return out
     shapes = []
     if got.failed_pages:
         shapes.append("分页失败")
     if not count_ok:
         shapes.append("条数不足")
+    note = _use_cache_fallback(out)
     _alarm_bridge_incomplete("+".join(shapes) or "未知", len(got.boards), got.total,
-                             got.failed_pages, criterion)
+                             got.failed_pages, criterion,
+                             extra=note or "本进程无可用缓存兜底（当日按 0 行处理）")
     return out
 
 
