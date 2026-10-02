@@ -21,7 +21,10 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _d(value) -> str:
-    """安全转日期字符串：None / NaT / 'nan' / 占位符 ⇒ ''（空串）。
+    """安全转字符串：None / NaT / 'nan' / 占位符 ⇒ ''（空串）。
+
+    名字沿革自"日期"，2026-10-03 起同时用作**参与去重键的文本列**的占位符清洗
+    （institution，见 get_pledge_details）；两类字段对占位符的处理完全一致。
 
     2026-10-03 A4：原实现 `str(v).strip()` 会把 pandas 的 `NaT` 写成**字面量 'NaT'**，
     而 start_date 是幂等去重键的一部分（ingest_pledge.py:33-37）⇒ 真数据被"已存在"跳过、
@@ -127,7 +130,10 @@ class PledgeAdapter(BaseAdapter):
                 "pledge_shares": _f(v[4]) if len(v) > 4 else None,  # 质押股份数量
                 "holder_ratio": _f(v[5]) if len(v) > 5 else None,  # 占所持股份比例 %
                 "total_ratio": _f(v[6]) if len(v) > 6 else None,  # 占总股本比例 %
-                "institution": str(v[7]).strip() if len(v) > 7 else "",  # 质押机构
+                # 2026-10-03：institution 参与幂等去重键（ingest_pledge.py:33-37），
+                #   与日期字段同用 `_d()` 清洗占位符字面量（pandas NaN -> 'nan'）。
+                #   否则 DB 存量 'nan' 513 行与上游 'nan' 互相"看不见" ⇒ 重复插入（A4 同族）。
+                "institution": _d(v[7]) if len(v) > 7 else "",  # 质押机构
                 "latest_price": _f(v[8]) if len(v) > 8 else None,  # 最新价
                 "pledge_close": _f(v[9]) if len(v) > 9 else None,  # 质押日收盘价
                 "est_close_line": _f(v[10]) if len(v) > 10 else None,  # 预估平仓线

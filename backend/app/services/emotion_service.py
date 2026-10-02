@@ -627,7 +627,12 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             down_count = None
             activity_pct = None
         if isinstance(activity_pct, str):
-            activity_pct = float(activity_pct.replace("%", "") or 0)
+            # 2026-10-03：**空串也算"缺"**（宁缺毋滥），与上四列同口径。
+            #   原 `float(x.replace("%","") or 0)` 把空串写成 0.0 ⇒ 落库即
+            #   "0% 活跃度 = 极端冰点"的假读数（乐咕实时源取数不全时 value 可能为空串）。
+            #   `or 0` 只对空串兜底，对非数字串仍会 ValueError（行为不变）。
+            _s = activity_pct.replace("%", "").strip()
+            activity_pct = float(_s) if _s else None
 
         # 情绪综合分（0-100）
         score = 0.0

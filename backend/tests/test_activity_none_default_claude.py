@@ -57,3 +57,35 @@ def test_activity_value_present_is_kept(monkeypatch):
     r = es.calc_emotion(_a_trade_date())
     assert "error" not in r, f"复算失败: {r.get('error')}"
     assert r["activity"] == 44.6, f"活跃度原值应为 44.6，实得 {r['activity']!r}"
+
+
+# ---- 2026-10-03 追加：`活跃度` 为**空串**（乐咕实时源取数不全）同样不得冒充 0.0 ----
+# 空串的真实来源是 live 路径 `_get_activity` 返回的 `row["value"]`（库内 activity 是
+# Float 列，存不下空串），故本组用例强制走 live 路径而不是 monkeypatch `_stored_activity`。
+_LIVE_EMPTY = {"涨停": 48, "跌停": 14, "上涨": 1457, "下跌": 3967, "活跃度": ""}
+_LIVE_PCT = {**_LIVE_EMPTY, "活跃度": "44.6%"}
+
+
+def _force_live(monkeypatch, payload: dict) -> None:
+    """无库内固化值 ⇒ 落到 `_get_activity`（空串由此进入 `activity_pct`）。"""
+    monkeypatch.setattr(es, "_stored_activity", lambda _db, _d: ({}, ""))
+    monkeypatch.setattr(es, "_get_activity", lambda _d=None: dict(payload))
+
+
+def test_activity_empty_string_yields_none(monkeypatch):
+    """`活跃度` 为空串 ⇒ 输出 None，不许 `float('' or 0)` 写成 0.0。"""
+    _force_live(monkeypatch, _LIVE_EMPTY)
+    r = es.calc_emotion(_a_trade_date())
+    assert "error" not in r, f"复算失败: {r.get('error')}"
+    assert r["activity"] is None, (
+        f"活跃度为空串时应为 None（宁缺毋滥），实得 {r['activity']!r}"
+        "  —— 0.0 会被下游读成『0% 活跃度 = 极端冰点』的假读数"
+    )
+
+
+def test_activity_string_percent_is_parsed(monkeypatch):
+    """阳性对照：`活跃度` 为 '44.6%' ⇒ 仍须解析成 44.6（防一律返回 None 的假绿）。"""
+    _force_live(monkeypatch, _LIVE_PCT)
+    r = es.calc_emotion(_a_trade_date())
+    assert "error" not in r, f"复算失败: {r.get('error')}"
+    assert r["activity"] == 44.6, f"活跃度 '44.6%' 应解析为 44.6，实得 {r['activity']!r}"
