@@ -359,6 +359,7 @@ export interface ReportStrategyStat {
   id: string
   name: string
   traded: boolean
+  error?: string // F2 fix: 后端 report_service 在全部样本回测失败时下发 error（非"无交易"），前端据此分辨
   samples?: number
   avg_win_rate?: number
   avg_return?: number
@@ -1422,8 +1423,11 @@ export interface LhbStatBucket {
   samples: number
   win_1d: number
   avg_1d: number
-  win_5d: number
-  avg_5d: number
+  // F3 fix: 5日字段可空——后端无 ret_5d 数据时当前返回 0.0 且无 n_5d，
+  // 前端无路分辨"未回填 vs 真0"；类型先诚实可空化，后端改为 null 后前端即显示 --。
+  // 注：当下后端仍下发 0.0，前端启发式猜"0=未回填"会造成反向误报（真0被隐藏），故不做启发式。
+  win_5d: number | null
+  avg_5d: number | null
 }
 
 export interface LhbStatsData {

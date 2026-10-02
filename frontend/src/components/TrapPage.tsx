@@ -53,7 +53,7 @@ function FinanceTab({ onPick }: { onPick: (code: string) => void }) {
         <div className="panel">
           <div className="panel-title-row">
             <h3 className="panel-title">财务暴雷扫描（中风险及以上）</h3>
-            <span className="muted text-base">全市场扫描 {data.total_scanned} 只 · 命中 {data.risky.length} 只</span>
+            <span className="muted text-base">全市场扫描 {data.total_scanned} 只 · 已展示 {data.risky.length} 只（风险分 Top，全量命中清单见完整扫描）</span>
           </div>
           <p className="risk-note mt-0">
             信号：营收/毛利/净利连续下滑、ROE 恶化、负债率&gt;70%、经营现金流由正转负、应收/存货异常。仅基于已采集财务指标，仅供参考。
@@ -190,7 +190,12 @@ function PledgeTab({ onPick }: { onPick: (code: string) => void }) {
       ) : (
         <>
           <div className="panel panel-spaced">
-            <h3 className="panel-title">市场质押概况</h3>
+            <h3 className="panel-title">
+              市场质押概况
+              {latest && typeof latest.trade_date === 'string' && latest.trade_date
+                ? <span className="muted text-sm"> · 数据时点 {latest.trade_date}</span>
+                : <span className="muted text-sm"> · 数据时点未知</span>}
+            </h3>
             <div className="bt-stats">
               <div className="bt-stat">
                 <span className="bt-label">A股质押总比例</span>
@@ -212,7 +217,12 @@ function PledgeTab({ onPick }: { onPick: (code: string) => void }) {
             <p className="risk-note mb-0">大股东高质押（≥30%）在股价下跌时易触发平仓线形成踩踏；质押比例数据来源：东财。</p>
           </div>
           <div className="panel">
-            <h3 className="panel-title">高质押个股榜</h3>
+            <h3 className="panel-title">
+              高质押个股榜
+              {latest && typeof latest.trade_date === 'string' && latest.trade_date
+                ? <span className="muted text-sm"> · 快照时点 {latest.trade_date}（个股质押快照可能滞后，非实时）</span>
+                : <span className="muted text-sm"> · 快照时点未知</span>}
+            </h3>
             <div className="screener-table">
               <div className="srow thead gcol-100-90-70-1fr-70">
                 <span>股票</span>

@@ -123,11 +123,16 @@ export default function RealPositionPanel({
     onRefresh()
   }
 
-  const totalMv = positions.reduce((acc, p) => {
-    const close = rt[p.symbol]?.close ?? p.close
-    return acc + (close ?? 0) * p.qty
-  }, 0)
-  const totalCost = positions.reduce((acc, p) => acc + p.cost_total, 0)
+  // F1 fix: 无报价持仓(close==null)两方向都跳过，避免把故障显示成"亏掉全部成本"
+  const rows = positions.map((p) => {
+    const live = rt[p.symbol]
+    const close = live?.close ?? p.close
+    return { p, close }
+  })
+  const quoted = rows.filter((r) => r.close != null)
+  const noQuoteCount = rows.length - quoted.length
+  const totalMv = quoted.reduce((acc, r) => acc + (r.close as number) * r.p.qty, 0)
+  const totalCost = quoted.reduce((acc, r) => acc + r.p.cost_total, 0)
   const totalPnl = totalMv - totalCost
   const totalPct = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0
 
@@ -139,6 +144,7 @@ export default function RealPositionPanel({
           {positions.length > 0 && (
             <span className={`bt-value ${cls(totalPnl)} text-md`}>
               市值 {fmt(totalMv, 0)} · 浮盈 <span className={cls(totalPnl)}>{totalPnl >= 0 ? '+' : ''}{fmt(totalPnl, 0)}（{totalPct >= 0 ? '+' : ''}{fmt(totalPct)}%）</span>
+              {noQuoteCount > 0 && <span className="muted text-sm"> · {noQuoteCount} 只无报价</span>}
             </span>
           )}
           <button className="mini-btn" onClick={() => setShowTrades((s) => !s)}>{showTrades ? '收起流水' : '买卖流水'}</button>

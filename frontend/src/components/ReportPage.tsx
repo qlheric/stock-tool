@@ -576,6 +576,8 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                     回撤 {fmt(s.avg_max_drawdown)}% · {s.period_days} 天抽样
                   </span>
                 </>
+              ) : s.error ? (
+                <span className="down text-base">⚠ {s.error}</span>
               ) : (
                 <span className="muted text-base">样本无交易</span>
               )}

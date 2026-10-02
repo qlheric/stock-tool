@@ -120,7 +120,7 @@ export default function AlertPage({ onBack }: { onBack: () => void }) {
         <button className="back-btn" onClick={onBack}>← 大盘</button>
         <div className="stock-title">
           <span className="stock-name">预警中心</span>
-          <span className="stock-code">价格 / 指标 / 资金条件 · 盘中自动扫描</span>
+          <span className="stock-code">价格 / 指标 / 资金条件 · 价格类基于最新收盘价（非实时，日K刷新后生效）· 指标/资金盘中扫描</span>
         </div>
         <div className="ml-auto flex gap-2">
           <button className="run-btn pad-8-18 text-base" onClick={scanNow}>立即扫描</button>
