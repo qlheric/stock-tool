@@ -5,10 +5,11 @@
    （早盘宝/尾盘宝锁定结果、选股器策略、建仓候选）+ 环境快照（牛熊震荡/情绪/闸门）
 2. backfill_evolution()：对已过期的记录回填 1/3/5 日实际表现（K 线）
 3. refine_skills()：按"环境 × 策略"分组统计胜率/达标率 → 提炼/更新进化技能
-   - 强化：样本≥10 且 3日胜率≥55% 且 达标率≥40%
-   - 稳定：样本≥10 且 3日胜率≥45%
+   - 强化：样本≥10 且 3日胜率≥55% 且 达标率≥40%  ← 55/40 **真源 = trading_style.EVOLUTION_TARGETS**
+   - 稳定：样本≥10 且 3日胜率≥45%                 ← 45 同上（near_win_rate）
    - 观察：样本不足
-   - 淘汰：样本≥10 且 3日胜率<40%
+   - 淘汰：样本≥10 且 3日胜率<40%                 ← 此处 40 是**胜率**淘汰线，与上面 EVOLUTION_TARGETS
+                                                    的 hit_rate（3日**达标率**）**不同义**，勿混用
 4. skill_weights()：把技能状态映射为选股加成（供建仓候选加权，可选接入）
 """
 import datetime as dt
@@ -32,6 +33,35 @@ HIT_3D_THRESHOLD = 3.0
 MIN_SAMPLES = 10
 # 淘汰判定最小样本：单日样本（如某策略当日全亏）不足以判定"策略差"，需 ≥2 天样本
 ELIMINATE_MIN_SAMPLES = 20
+# 淘汰判定胜率线（%）：**这是"胜率"线**，与 `trading_style.EVOLUTION_TARGETS["hit_rate"]`（3日**达标率**线）
+# 数值同为 40 但**不同义** —— 严禁把后者搬到这里（口径分叉台账 D3 的 40 陷阱）。
+ELIMINATE_WIN_RATE = 40.0
+
+
+def _skill_status_weight(win_rate_3d: float, hit_rate: float, n: int) -> tuple[str, float]:
+    """进化技能判档：按 3 日胜率 / 3 日达标率 / 样本数 给 (状态, 权重)。
+
+    阈值**真源 = `trading_style.EVOLUTION_TARGETS`**（整体口径）—— 与仪表盘
+    `master_strategy_service._goal_progress` 的达标进度条**同源**；本函数不再硬编码
+    55/40/45，否则「进度条描述的线」与「权重判定执行的线」会各自漂移（2026-10-02 D3）。
+    函数内取模块属性 ⇒ 测试可打桩、口径只有一处定义。
+
+    调用方职责：`refine_skills._write_skill` 负责"独立战法/独立功能层"的分支与后续的
+    E(R) 负期望强制降档；本函数只管纯判档。
+    """
+    from app.services import trading_style as _ts
+
+    cfg = _ts.EVOLUTION_TARGETS
+    if n < MIN_SAMPLES:
+        return "观察", 0.8
+    if win_rate_3d >= cfg["win_rate"] and hit_rate >= cfg["hit_rate"]:
+        return "强化", 1.3
+    if win_rate_3d >= cfg["near_win_rate"]:
+        return "稳定", 1.0
+    if win_rate_3d < ELIMINATE_WIN_RATE and n >= ELIMINATE_MIN_SAMPLES:
+        return "淘汰", 0.3
+    return "观察", 0.8
+
 
 # ===== 估值口径污染隔离闸（DSH 2026-09-16 16:50 派单① 裁定 · 甲案：冻结）=====
 # 背景：`screener_value_pick`（估值选股）在干净起点之前产生的样本受口径污染。
@@ -934,17 +964,9 @@ def refine_skills() -> dict:
             if stype in INDEPENDENT_TACTICS or (stype in INDEPENDENT_FUNCTIONS and skill_key == "all"):
                 # 独立战法 / 独立功能整体层：状态"独立"、权重中性 1.0（仅参考记录，不进终极进化判定）
                 status, weight = "独立", 1.0
-            elif n >= MIN_SAMPLES:
-                if win_rate_3d >= 55 and hit_rate >= 40:
-                    status, weight = "强化", 1.3
-                elif win_rate_3d >= 45:
-                    status, weight = "稳定", 1.0
-                elif win_rate_3d < 40 and n >= ELIMINATE_MIN_SAMPLES:
-                    status, weight = "淘汰", 0.3
-                else:
-                    status, weight = "观察", 0.8
             else:
-                status, weight = "观察", 0.8
+                # 判档阈值真源 = trading_style.EVOLUTION_TARGETS（见 _skill_status_weight 头注）
+                status, weight = _skill_status_weight(win_rate_3d, hit_rate, n)
             # E(R) 期望值评估（D8⑤，2026-08-30）：负期望强制降为观察——胜率会骗人、期望R不会。
             # 只降不升（保守）：E(R)≥0.15 的强化判定等数据积累后按回测固化（宁缺毋滥）。
             er_note = ""
