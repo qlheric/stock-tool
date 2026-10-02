@@ -607,7 +607,11 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             limit_down_count = _safe_int(activity.get("跌停"), None)
             up_count = _safe_int(activity.get("上涨"), None)
             down_count = _safe_int(activity.get("下跌"), None)
-            activity_pct = activity.get("活跃度", 0)
+            # 2026-10-03 DSH：缺键默认值由 0 改 None（宁缺毋滥，与上三列同口径）。
+            #   库内固化输入（`_stored_activity`）会**滤掉值为 None 的键** ⇒ activity 列为 NULL 的行
+            #   返回的 dict 里没有 "活跃度" ⇒ 原 `.get("活跃度", 0)` 把"缺失"写成 0.0，
+            #   即"0% 活跃度 = 极端冰点"的假读数（实测 8 个对齐日复算全变 0.0）。
+            activity_pct = activity.get("活跃度")
         else:
             # 乐咕不可得（历史日不可回溯 / 当日取数失败）：
             #   涨停家数用 K 线口径兜底（pool["count"]，本就来自 K 线，可复算）；
