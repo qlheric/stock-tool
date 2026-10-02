@@ -693,7 +693,25 @@ def get_master_dashboard() -> dict:
 
 
 def _goal_progress(db) -> dict:
-    """胜率达标进度：整体 3 日胜率/达标率 vs 达标线（胜率≥55% + 达标率≥40%）。"""
+    """整体达标进度：全池 3 日胜率 / 达标率 vs **整体口径**达标线。
+
+    ⚠️ **口径声明**（2026-10-02 口径分叉台账 D3）——本函数**不是**三线判据 v2：
+      本条 = 整体口径（全池、一律 3 日、只看胜率+达标率），
+      三线 = 分线口径（LINE_TARGETS：各线自有窗口 + 盈亏比>1.5 + E(R)>0）。
+      两者数值不可直接比较，返回体带 `caliber` / `caliber_note` 供前端与推送**按口径渲染**，
+      **不要**按三线阈值来解读这里的 target_*。
+    阈值真源 = `trading_style.EVOLUTION_TARGETS`（本函数不再硬编码）；
+    该常量同时是进化强化权重判定线（evolution_service._write_skill），改一处两边同源。
+    """
+    from app.services import trading_style as _ts
+
+    cfg = _ts.EVOLUTION_TARGETS                     # 真源：函数内取模块属性（可被测试打桩）
+    target_w, target_h = cfg["win_rate"], cfg["hit_rate"]
+    base = {
+        "target_win": target_w, "target_hit": target_h,
+        "caliber": cfg["caliber"], "caliber_note": cfg["caliber_note"],
+    }
+
     from app.models.evolution import StrategyEvolution
 
     try:
@@ -701,31 +719,29 @@ def _goal_progress(db) -> dict:
             select(StrategyEvolution).where(StrategyEvolution.pct_3d.isnot(None))
         ).scalars().all()
         if not rows:
-            return {"samples": 0, "win_rate_3d": None, "hit_rate_3d": None,
-                    "target_win": 55.0, "target_hit": 40.0, "gap_win": None, "gap_hit": None, "status": "积累中"}
+            return {**base, "samples": 0, "win_rate_3d": None, "hit_rate_3d": None,
+                    "gap_win": None, "gap_hit": None, "status": "积累中"}
         n = len(rows)
         wins = sum(1 for r in rows if (r.pct_3d or 0) > 0)
         hits = sum(1 for r in rows if (r.pct_3d or 0) >= HIT_3D_THRESHOLD)
         wr = round(wins / n * 100, 1)
         hr = round(hits / n * 100, 1)
-        # 达标线：胜率 55% / 达标率 40%
-        target_w, target_h = 55.0, 40.0
         gap_w = round(target_w - wr, 1)
         gap_h = round(target_h - hr, 1)
         if wr >= target_w and hr >= target_h:
             status = "达标"
-        elif wr >= 45 and hr >= 25:
+        elif wr >= cfg["near_win_rate"] and hr >= cfg["near_hit_rate"]:
             status = "接近达标"
         else:
             status = "待提升"
         return {
+            **base,
             "samples": n, "win_rate_3d": wr, "hit_rate_3d": hr,
-            "target_win": target_w, "target_hit": target_h,
             "gap_win": gap_w, "gap_hit": gap_h, "status": status,
         }
     except Exception:  # noqa: BLE001
-        return {"samples": 0, "win_rate_3d": None, "hit_rate_3d": None,
-                "target_win": 55.0, "target_hit": 40.0, "gap_win": None, "gap_hit": None, "status": "积累中"}
+        return {**base, "samples": 0, "win_rate_3d": None, "hit_rate_3d": None,
+                "gap_win": None, "gap_hit": None, "status": "积累中"}
 
 
 def get_strategy_weight(environment: str = "全部", strategy_type: str = "", board: str = "全部") -> float:

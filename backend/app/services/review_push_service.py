@@ -266,7 +266,12 @@ def _tomorrow_plan_text() -> str:
 
 
 def _goal_progress_text() -> str:
-    """达标进度：年度收益目标（80% 达标 / 60% 及格 / ≥50% 起步）+ 策略胜率达标（进化闭环 55%/40%）。"""
+    """达标进度：年度收益目标（80% 达标 / 60% 及格 / >=50% 起步）+ 策略胜率达标（整体口径）。
+
+    阈值**不在此硬编码**：胜率/达标率达标线一律取自 `goal_progress` 返回体
+    （其真源 = `trading_style.EVOLUTION_TARGETS`），并原样渲染 `caliber_note` 口径标注，
+    避免复盘推送与仪表盘/三线判据 v2 各说各话（2026-10-02 口径分叉台账 D3）。
+    """
     lines = []
     # 1) 年度收益（模拟盘：资金基准 + 当年已实现 + 浮动盈亏）
     try:
@@ -288,7 +293,7 @@ def _goal_progress_text() -> str:
             )
     except Exception as exc:  # noqa: BLE001
         logger.warning("复盘达标-年度收益失败: %s", exc)
-    # 2) 策略胜率达标（进化闭环：胜率≥55% + 达标率≥40%）
+    # 2) 策略胜率达标（整体口径：达标线取自 goal_progress，真源 = trading_style.EVOLUTION_TARGETS）
     try:
         from app.services.master_strategy_service import get_master_dashboard
 
@@ -302,10 +307,16 @@ def _goal_progress_text() -> str:
             gw = gp.get("gap_win")
             gh = gp.get("gap_hit")
             status = gp.get("status", "")
+            tw = gp.get("target_win")
+            th = gp.get("target_hit")
             gap_s = f"，还差 {gw:+.1f}%/{gh:+.1f}%" if gw is not None else ""
             lines.append(
-                f"策略胜率 {wr}% / 达标率 {hr}%（样本{n}，目标 55%/40%）{gap_s}→ {status}"
+                f"策略胜率 {wr}% / 达标率 {hr}%（样本{n}，目标 {tw:g}%/{th:g}%）{gap_s}→ {status}"
             )
+            # 口径标注：有则原样透出，不给读者猜这条线属于哪套口径
+            note = gp.get("caliber_note")
+            if note:
+                lines.append(f"口径标注（{gp.get('caliber', '')}）：{note}")
     except Exception as exc:  # noqa: BLE001
         logger.warning("复盘达标-策略胜率失败: %s", exc)
     return "\n".join(lines) if lines else "达标数据暂缺"
