@@ -44,9 +44,12 @@ def update_big_deals() -> int:
     records = adapter.get_big_deals()
     db = SessionLocal()
     try:
-        n = upsert_big_deals(db, records)
-        logger.info("大单成交入库：%d 条（新 %d）", len(records), n)
-        return n
+        res = upsert_big_deals(db, records)  # 2026-10-03 A2：返回值改 dict（deleted/inserted）
+        logger.info(
+            "大单成交入库：源 %d 条（删 %d 插 %d）",
+            len(records), res["deleted"], res["inserted"],
+        )
+        return res["inserted"]
     finally:
         db.close()
 
