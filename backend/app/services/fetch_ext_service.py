@@ -111,6 +111,16 @@ def update_margin(trade_date: str = "") -> int:
     """融资融券明细入库。
 
     融资融券数据 T+1 发布，默认从最近交易日向前最多回退 5 天找有数据的日期。
+
+    A3（2026-10-03）两处改动：
+    ①**三所任一取数失败 ⇒ 当日不落库**。原实现 `get_margin_detail` 只 WARNING 就把残缺
+      结果拼进 records，此处见非空即入库 ⇒ DB 里出现「SH 0 / SZ 1848 / BJ 253」这种
+      半残日（08-26 实证）被当成完整一天，且 `upsert_margin_details` 只插不改 ⇒ 永不回补。
+      选择「不落库」而非「落库标 partial=1」：MarginDetail 表无 partial 列（改模型超出本单
+      点名文件范围），且丢弃后重跑即可补全 —— 残缺行一旦入库反而更贵。
+    ②**去掉 `break`，候选日逐个补齐**。原实现补到一个有数据的日期就 break，更早的缺口
+      （如 08-26）永远不会被这一轮碰到。`upsert_margin_details` 是 insert-only 幂等，
+      重复跑已入库的日期是空操作，代价仅每天 3 次交易所接口调用。
     """
     from app.utils.trade_calendar import get_trade_calendar
 
@@ -126,13 +136,28 @@ def update_margin(trade_date: str = "") -> int:
             candidates = [d for d in cal if d <= today][-5:][::-1]
 
         for d in candidates:
-            records = adapter.get_margin_detail(d)
+            records, status = adapter.get_margin_detail(d)
+            failed = [k for k, v in status.items() if not v]
+            if failed:
+                logger.error(
+                    "融资融券 %s 三所中 %d 所取数失败（%s）⇒ **当日不落库**"
+                    "（避免残缺一天冒充完整数据、且入库后永不回补）",
+                    d, len(failed), ",".join(failed),
+                )
+                from app.services.push_service import push_message  # 延迟导入避免循环依赖
+
+                push_message(
+                    "融资融券取数部分失败",
+                    f"{d} 三所中 {len(failed)} 所失败（{','.join(failed)}），当日**未落库**。"
+                    "请检查上游 stock_margin_detail_sse / stock_margin_detail_szse / stock_margin_bse。",
+                )
+                continue
             if records:
                 n = upsert_margin_details(db, records)
                 total += n
                 logger.info("融资融券入库（%s）：%d 条（新 %d）", d, len(records), n)
-                break
-            logger.info("融资融券 %s 无数据（可能未发布），尝试更早日期", d)
+            else:
+                logger.info("融资融券 %s 无数据（可能未发布或非交易日），继续看更早日期", d)
     finally:
         db.close()
     logger.info("融资融券采集完成：共 %d 条", total)

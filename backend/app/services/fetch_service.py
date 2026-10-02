@@ -25,6 +25,12 @@ logger = get_logger("fetch_service", "data")
 
 DEFAULT_YEARS = 3
 
+# A1（2026-10-03）：日K「取数返空」占比告警阈值。
+# 取值理由（不是拍脑袋）：结构性返空基线 = 北交所（新浪/腾讯/东财三源均不支持日K，
+# 见 _GAP_MAX_ATTEMPTS 注释），约占活跃股 6%；20% 既不会被基线误触发，
+# 又能抓住「源未就绪／接口变脸」这类整片返空（09-30 事故形态是近乎全返空 ⇒ 必触发）。
+_EMPTY_ALERT_RATIO = 0.2
+
 # K 线补拉互斥锁文件：跨进程/多线程防止并发补拉（90 分钟全量遍历重复拉取 + SQLite 竞争）
 _FETCH_LOCK = Path(r"G:\workagent1\stock-tool\logs\kline_fetch.lock")
 # TTL 4 小时：补拉全市场约 90 分钟+（5000只×0.8s限流），TTL 必须显著大于任务时长，
@@ -338,10 +344,11 @@ def fetch_daily_kline_safe(incremental_days: int = 5, require_today: bool = Fals
         except OSError:
             pass
     # 首轮一只都没拿到当日 ⇒ 启动早于数据源就绪，有界重试 1 轮（require_today 转 False 防递归）
-    if require_today and res.get("ok") and not res.get("today_cnt"):
+    # A1：条件带上 `empty` —— 返空已从 `ok` 拆出，只判 ok 会让「全市场返空」这一轮不重试
+    if require_today and (res.get("ok") or res.get("empty")) and not res.get("today_cnt"):
         logger.error(
-            "K线补拉首轮未覆盖当日（成功 %s 只 / 当日 %s 只）⇒ 触发有界重试 1 轮",
-            res.get("ok"), res.get("today_cnt", 0),
+            "K线补拉首轮未覆盖当日（成功 %s 只 / 返空 %s 只 / 当日 %s 只）⇒ 触发有界重试 1 轮",
+            res.get("ok"), res.get("empty", 0), res.get("today_cnt", 0),
         )
         retry = fetch_daily_kline_safe(incremental_days, require_today=False)
         return {**retry, "retried": True, "first_round_today_cnt": 0}
@@ -383,6 +390,11 @@ def update_daily_kline(
     adapter = AkshareAdapter()
     db = SessionLocal()
     ok = fail = rows = 0
+    # A1（2026-10-03）：**取数返空单独计数**。原实现把 EMPTY 分支无条件并进 `ok`
+    # ⇒ 失败恒 0、日志「成功 5571／失败 0」与实况不可分（09-30 实证：写 4 行却报 5571 成功）。
+    # 返空 = 「适配器返回 []」，与「确实没有这只票」不可区分 ⇒ 必须独立量出来，供补缺轮消费。
+    empty = 0
+    empty_codes: list[str] = []
     # P0 新增：当日覆盖只数。仅看 rows>0 会把「跑完 74 分钟、全是 09-14~09-16 的旧数据」
     # 判成成功（09-17 实况：逐只 +0 条 / 当日 0 只，却无任何告警）⇒ 必须单独量「当日」。
     today = dt.date.today().strftime("%Y-%m-%d")
@@ -415,29 +427,52 @@ def update_daily_kline(
                         "OK %s %s +%d 条（%s~%s）", stock.symbol, stock.name, n,
                         records[0]["trade_date"], records[-1]["trade_date"],
                     )
+                    ok += 1  # 只有真拿到行才计成功
                 else:
+                    empty += 1
+                    empty_codes.append(stock.ts_code)
                     logger.info("EMPTY %s %s", stock.symbol, stock.name)
-                ok += 1
             except Exception as exc:  # noqa: BLE001
                 fail += 1
                 logger.error("FAIL %s %s: %s", stock.symbol, stock.name, exc)
         logger.info(
-            "日K拉取完成：成功 %d，失败 %d，写入 %d 行，含当日 %d 只"
+            "日K拉取完成：成功 %d，返空 %d，失败 %d，写入 %d 行，含当日 %d 只"
             "（补缺阶段：缺口 %d 只 / 当日落库 %d 只 / 跳过 %d 只 / 上次进度 %d）",
-            ok, fail, rows, today_cnt,
+            ok, empty, fail, rows, today_cnt,
             gap["total"], gap["today_cnt"], gap["skipped"], gap["resumed_from"],
         )
         # 结束断言（P0 要求③）：盘后本应拿到当日，若一只都没有 ⇒ ERROR（否则整轮"成功"是假象）
-        if expect_today and ok and today_cnt == 0:
+        # A1：进入条件补上 `empty` —— 全市场返空时 `ok` 已是 0，若仍只看 ok 会把最该报的
+        # 「一只都没拿到」这一轮**静默跳过**（原实现靠「空也被算成 ok」歪打正着才触发）。
+        if expect_today and (ok or empty) and today_cnt == 0:
             logger.error(
-                "日K拉取结束但当日(%s)零覆盖：成功 %d 只全部无当日数据"
+                "日K拉取结束但当日(%s)零覆盖：成功 %d 只 / 返空 %d 只，全部无当日数据"
                 "（数据源未就绪 或 区间上界未含当日）⇒ 今日 K 线仍缺，需重试",
-                today, ok,
+                today, ok, empty,
+            )
+        # A1：返空占比超阈值 ⇒ ERROR + 推送。返空**不是成功**；此刻 `ok` 只统计真拿到行的。
+        if empty and empty / (ok + empty) > _EMPTY_ALERT_RATIO:
+            logger.error(
+                "日K返空占比过高：返空 %d / 成功 %d（%.1f%%，阈值 %.0f%%）⇒ 多为数据源未就绪。"
+                "返空个股共 %d 只（前 30 只）：%s",
+                empty, ok, 100.0 * empty / (ok + empty), 100.0 * _EMPTY_ALERT_RATIO,
+                len(empty_codes), ",".join(empty_codes[:30]),
+            )
+            from app.services.push_service import push_message  # 延迟导入避免循环依赖
+
+            push_message(
+                "日K返空占比过高",
+                f"{today} 日K拉取：返空 {empty} 只 / 成功 {ok} 只"
+                f"（{100.0 * empty / (ok + empty):.1f}% > {100.0 * _EMPTY_ALERT_RATIO:.0f}%）。"
+                f"返空个股 {len(empty_codes)} 只，前 30：{','.join(empty_codes[:30])}。"
+                "请检查上游日K数据源是否就绪。",
             )
     finally:
         db.close()
     return {
         "ok": ok, "fail": fail, "rows": rows, "today": today, "today_cnt": today_cnt,
+        # A1：返空单独回传（回执/告警用；`ok` 自此只含真拿到行的票）
+        "empty": empty, "empty_codes": empty_codes,
         # 补缺阶段读数（回执/告警用：能区分「全表扫到没」与「缺口补没补」）
         "gap_total": gap["total"], "gap_ok": gap["ok"], "gap_fail": gap["fail"],
         "gap_skipped": gap["skipped"], "gap_resumed_from": gap["resumed_from"],

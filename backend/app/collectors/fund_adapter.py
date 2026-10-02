@@ -142,16 +142,28 @@ class FundAdapter(BaseAdapter):
     # ---------- 融资融券 ----------
 
     @retry(max_tries=3)
-    def get_margin_detail(self, trade_date: str) -> list[dict]:
-        """沪深北三所融资融券个股明细（交易所官方源）。"""
-        records = []
+    def get_margin_detail(self, trade_date: str) -> tuple[list[dict], dict]:
+        """沪深北三所融资融券个股明细（交易所官方源）。
+
+        A3（2026-10-03）：返回 `(records, status)`。`status` 形如
+        `{"sse": True, "szse": True, "bse": False}`，**逐所**标记是否取数成功。
+
+        原实现三所各自 try/except 只 `logger.warning` 就把残缺结果拼进同一个 `records`
+        返回 ⇒ 调用方无从分辨「完整一天」与「三所里挂了一所」，且失败所当日的真实缺口
+        永不回补（DB 实证 2026-08-26：SH **0** / SZ 1848 / BJ 253，对照 08-25、08-27
+        SH 均为 1674 / BJ 578）。**是否落库由调用方据 status 决定**（本适配器只负责报告）。
+
+        :return: `(records, status)`；某所抛异常 ⇒ 该所 status 为 False，其**已拼进
+            records 的部分行也一并作废**（调用方按 status 整日丢弃，不做"缺哪所补哪所"）。
+        """
+        records: list[dict] = []
+        status = {"sse": False, "szse": False, "bse": False}
         d = trade_date.replace("-", "")
 
-        # 上交所
-        try:
-            df = ak.stock_margin_detail_sse(date=d)
+        def _collect(df, symbol_key: str) -> None:
+            """把一个交易所的 DataFrame 解析进 records（异常由调用方捕获）。"""
             for _, row in df.iterrows():
-                symbol = str(row.get("标的证券代码", "")).zfill(6)
+                symbol = str(row.get(symbol_key, "")).zfill(6)
                 if not symbol or symbol == "000000":
                     continue
                 records.append(
@@ -164,51 +176,35 @@ class FundAdapter(BaseAdapter):
                         "short_volume": _f(row.get("融券余量")),
                     }
                 )
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("上交所融资融券获取失败: %s", exc)
 
-        # 深交所
+        # 上交所（列名「标的证券代码」）
         try:
-            df = ak.stock_margin_detail_szse(date=d)
-            for _, row in df.iterrows():
-                symbol = str(row.get("证券代码", "")).zfill(6)
-                if not symbol or symbol == "000000":
-                    continue
-                records.append(
-                    {
-                        "ts_code": symbol_to_ts_code(symbol),
-                        "trade_date": trade_date,
-                        "margin_balance": _f(row.get("融资余额")),
-                        "margin_buy": _f(row.get("融资买入额")),
-                        "short_balance": _f(row.get("融券余额")),
-                        "short_volume": _f(row.get("融券余量")),
-                    }
-                )
+            _collect(ak.stock_margin_detail_sse(date=d), "标的证券代码")
+            status["sse"] = True
         except Exception as exc:  # noqa: BLE001
-            logger.warning("深交所融资融券获取失败: %s", exc)
+            logger.error("上交所融资融券获取失败: %s", exc)
 
-        # 北交所
+        # 深交所（列名「证券代码」）
         try:
-            df = ak.stock_margin_bse(date=d)
-            for _, row in df.iterrows():
-                symbol = str(row.get("证券代码", "")).zfill(6)
-                if not symbol or symbol == "000000":
-                    continue
-                records.append(
-                    {
-                        "ts_code": symbol_to_ts_code(symbol),
-                        "trade_date": trade_date,
-                        "margin_balance": _f(row.get("融资余额")),
-                        "margin_buy": _f(row.get("融资买入额")),
-                        "short_balance": _f(row.get("融券余额")),
-                        "short_volume": _f(row.get("融券余量")),
-                    }
-                )
+            _collect(ak.stock_margin_detail_szse(date=d), "证券代码")
+            status["szse"] = True
         except Exception as exc:  # noqa: BLE001
-            logger.warning("北交所融资融券获取失败: %s", exc)
+            logger.error("深交所融资融券获取失败: %s", exc)
 
-        logger.info("融资融券明细获取完成（%s）：%d 条", trade_date, len(records))
-        return records
+        # 北交所（列名「证券代码」）
+        try:
+            _collect(ak.stock_margin_bse(date=d), "证券代码")
+            status["bse"] = True
+        except Exception as exc:  # noqa: BLE001
+            logger.error("北交所融资融券获取失败: %s", exc)
+
+        bad = [k for k, v in status.items() if not v]
+        if bad:
+            logger.error("融资融券明细获取不全（%s）：失败所 %s，共 %d 条（调用方将据 status 决定是否落库）",
+                         trade_date, ",".join(bad), len(records))
+        else:
+            logger.info("融资融券明细获取完成（%s）：%d 条", trade_date, len(records))
+        return records, status
 
     # ---------- 股指期货主连 ----------
 
