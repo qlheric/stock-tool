@@ -122,6 +122,12 @@ def lhb_stats(rows: list[dict]) -> dict:
 
     rows: lhb_stock 明细 dict（含 ret_1d/ret_2d/ret_5d/ret_10d、lhb_net、interpret）
     返回 overall / net_buy / net_sell / institution 四个分组的样本数与胜率。
+
+    N1（2026-10-03 派单）：分母口径见返回体 —— `samples` 是 **1 日**有效样本数
+    （= ret_1d 非空的行数，也是分组的入选基数），**5 日**口径的分母另由 `n_5d`
+    单列；两者不可互相代入。某事某组若 `ret_5d` 全空（如新上榜尚未满 5 个交易日），
+    `win_5d`/`avg_5d` 回 **None** 而非 0.0 —— 0.0 会被前端渲染成「5 日胜率 0.0%」，
+    与「还没数据」语义完全相反（前端 F3 已按可空渲染）。
     """
     agg: dict[tuple, dict] = {}
     for r in rows:
@@ -143,20 +149,24 @@ def lhb_stats(rows: list[dict]) -> dict:
             return None
         n = len(base)
 
-        def _win(key: str) -> tuple[float, int]:
+        def _win(key: str) -> tuple[float | None, float | None, int]:
+            # 分母 = 该字段非空的样本数；与 `samples`(ret_1d 基数) 不是同一个数，故一并回传 n
             have = [r for r in base if r.get(key) is not None]
             if not have:
-                return 0.0, 0
+                # 空桶：胜率/均值不可计算。返回 None，不得回 0.0（0.0 = "0% 胜率"，
+                # 与"字段未回填"是两回事）。用 None 让调用方能分辨。
+                return None, None, 0
             win = sum(1 for r in have if (r.get(key) or 0) > 0) / len(have) * 100
             avg = sum(r.get(key) or 0 for r in have) / len(have)
-            return round(win, 1), round(avg, 2)
+            return round(win, 1), round(avg, 2), len(have)
 
-        win_1d, avg_1d = _win("ret_1d")
-        win_5d, avg_5d = _win("ret_5d")
+        win_1d, avg_1d, _ = _win("ret_1d")
+        win_5d, avg_5d, n_5d = _win("ret_5d")
         return {
-            "samples": n,
+            "samples": n,   # 1 日口径分母（= ret_1d 非空行数）；不适用于 5 日字段
             "win_1d": win_1d,
             "avg_1d": avg_1d,
+            "n_5d": n_5d,   # 5 日口径的真实分母，与 samples 是两个数
             "win_5d": win_5d,
             "avg_5d": avg_5d,
         }
