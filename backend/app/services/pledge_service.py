@@ -1,13 +1,41 @@
 """P2 排雷：股权质押风险服务。
 
-纯函数 pledge_risk / pledge_warnings 不依赖数据库，可直接单测；
+纯函数 pledge_risk / pledge_warnings / staleness 不依赖数据库，可直接单测；
 DB 函数统一走 app.core.database.SessionLocal（测试时可 monkeypatch）。
 """
+import datetime as dt
+
+from sqlalchemy import func
+
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.pledge import PledgeDetail, PledgeProfile, PledgeRatio
 
 logger = get_logger("pledge_service", "data")
+
+# A5（2026-10-03 派单）：上游数据日期超过该天数未前进 ⇒ 视为停滞。
+# 实测：质押比例接口的 trade_date 停在 2024-09-06（全表仅此一个日期，2294 行），
+# 而接口本身照常返回 2294 行 ⇒ 「0 新行」被当成「成功」，现价风险照常对外输出。
+# 30 天的上限口径参考质押概况（周频序列，实测最新 2026-09-24，9 天）——周频数据的正常间隔
+# 远小于阈值，不会误报；而日频的比例快照停滞 757 天必报。
+STALE_ALERT_DAYS = 30
+
+
+def staleness(as_of: str | None, today: dt.date | None = None) -> dict:
+    """上游数据日期 -> {"as_of", "stale_days", "stale"}（纯函数，可单测）。
+
+    `as_of` 为空（上游返空 / 未取到 / 形状不合规）⇒ `stale=True` 且 `stale_days=None`：
+    **「没拿到数据」与「数据是新鲜的」必须可分辨** —— 取不到数不得算新鲜。
+    """
+    today = today or dt.date.today()
+    if not as_of:
+        return {"as_of": "", "stale_days": None, "stale": True}
+    try:
+        d = dt.date.fromisoformat(str(as_of)[:10])
+    except ValueError:  # 形状不合规（如 A4 修掉的 'NaT' 字面量）⇒ 同样按停滞处理
+        return {"as_of": str(as_of), "stale_days": None, "stale": True}
+    days = (today - d).days
+    return {"as_of": d.isoformat(), "stale_days": days, "stale": days > STALE_ALERT_DAYS}
 
 
 # ---------------- 纯函数（可单测） ----------------
@@ -121,10 +149,18 @@ def _profile_dict(r: PledgeProfile) -> dict:
 
 
 def get_pledge_warnings() -> dict:
-    """全市场质押风险聚合：查全表后交给纯函数 pledge_warnings。"""
+    """全市场质押风险聚合：查全表后交给纯函数 pledge_warnings。
+
+    A5：返回体带 `as_of` / `stale_days` / `stale`（数据日期取自库内 `pledge_ratio` 的
+    最大 trade_date）—— 上游比例快照停滞时，接口仍会吐出「当前」风险等级，
+    没有这三个字段调用方就分不出「今天的数」和「两年前的数」。
+    """
     with SessionLocal() as db:
         rows = db.query(PledgeRatio).all()
-    return pledge_warnings([_ratio_dict(r) for r in rows])
+        as_of = db.query(func.max(PledgeRatio.trade_date)).scalar()
+    out = pledge_warnings([_ratio_dict(r) for r in rows])
+    out.update(staleness(as_of))  # {"as_of", "stale_days", "stale"}
+    return out
 
 
 def get_stock_pledge(symbol: str) -> dict:
