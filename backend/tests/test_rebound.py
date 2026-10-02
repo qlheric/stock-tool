@@ -11,6 +11,44 @@ from app.models.rebound_watch import ReboundWatch
 from app.services import rebound_service as rs
 
 
+def _synth_kline_df(periods: int = 140):
+    """自造日 K DataFrame：前 90 日平台 → 8 连板 → 急跌，尾窗放量。
+
+    自造而非读库：库内 `003032.SZ` 常年 0 行（全表仅数十行），旧用例的
+    「数据存在性 if」守卫恒假 ⇒ 断言零执行也 PASS（DSH 派单 `20261002-2201` T1）。
+    自造数据使断言真实可达；`pre_close` 补齐以与 `_load_kline` 列结构对齐。
+    """
+    import pandas as pd
+
+    dates = pd.date_range(end=dt.date.today().isoformat(), periods=periods, freq="B")
+    data = []
+    price = 10.0
+    for i, d in enumerate(dates):
+        # 最近 60 日内：前 50 日平台，随后 8 连板，再急跌
+        if i < 90:
+            pct = 0.0
+        elif i < 98:
+            pct = 10.0
+        else:
+            pct = -4.0
+        pre_close = price
+        price = price * (1 + pct / 100)
+        data.append(
+            {
+                "date": d.strftime("%Y-%m-%d"),
+                "open": price * 0.995,
+                "high": price * 1.01,
+                "low": price * 0.99,
+                "close": price,
+                "pre_close": pre_close,
+                "pct_chg": pct,
+                "vol": 10000 if i < 90 else 120000 if i < 98 else 20000,
+                "amount": 1e7 if i < 90 else 2e8 if i < 98 else 2e7,
+            }
+        )
+    return pd.DataFrame(data)
+
+
 @pytest.fixture(autouse=True)
 def _cleanup(test_db_guard):
     """模块级：测试后清理本模块写入的数据，避免污染。
@@ -35,33 +73,7 @@ class TestRules:
     """核心规则函数（纯函数）。"""
 
     def _df(self):
-        import pandas as pd
-
-        dates = pd.date_range(end=dt.date.today().isoformat(), periods=140, freq="B")
-        data = []
-        price = 10.0
-        for i, d in enumerate(dates):
-            # 最近 60 日内：前 50 日平台，随后 8 连板，再急跌
-            if i < 90:
-                pct = 0.0
-            elif i < 98:
-                pct = 10.0
-            else:
-                pct = -4.0
-            price = price * (1 + pct / 100)
-            data.append(
-                {
-                    "date": d.strftime("%Y-%m-%d"),
-                    "open": price * 0.995,
-                    "high": price * 1.01,
-                    "low": price * 0.99,
-                    "close": price,
-                    "pct_chg": pct,
-                    "vol": 10000 if i < 90 else 120000 if i < 98 else 20000,
-                    "amount": 1e7 if i < 90 else 2e8 if i < 98 else 2e7,
-                }
-            )
-        return pd.DataFrame(data)
+        return _synth_kline_df()
 
     def test_find_consec_limits(self):
         df = self._df()
@@ -140,22 +152,24 @@ class TestWatch:
 
     def test_upsert_and_status_flow(self):
         today = dt.date.today().isoformat()
-        # 构造一个通过主升认证的假股票（用真实股票 003032 传智教育的数据验证入池）
-        df = rs._load_kline("003032.SZ", days=180)
-        if len(df) >= 40:
-            verify = rs._verify_main_up(df, "003032.SZ", "传智教育")
-            if verify is not None:
-                st = rs._advance_status(df, "003032.SZ", "传智教育")
-                rs._upsert_watch("003032.SZ", "003032", "传智教育", verify, st, today, is_new=True)
-                db = SessionLocal()
-                try:
-                    row = db.execute(
-                        select(ReboundWatch).where(ReboundWatch.ts_code == "003032.SZ")
-                    ).scalar_one_or_none()
-                    assert row is not None
-                    assert row.max_limit_days >= rs.CONSEC_LIMIT_MIN or row.cum10_max >= rs.CUM10_MIN
-                finally:
-                    db.close()
+        # 自造 140 根 bar（8 连板 + 尾窗放量）走完整入池链路。
+        # 旧版读真实库 `003032.SZ`（常年 0 行）并以「数据存在性 if」包住全部断言
+        # ⇒ 守卫恒假 ⇒ 零断言执行也 PASS（DSH 派单 20261002-2201 T1）。此处改为硬前置。
+        df = _synth_kline_df()
+        assert len(df) >= 40, f"自造 bar 不足：{len(df)}"
+        verify = rs._verify_main_up(df, "999902.SZ", "测试股")
+        assert verify is not None, "自造 8 连板 + 放量 bar 未通过主升认证"
+        st = rs._advance_status(df, "999902.SZ", "测试股")
+        rs._upsert_watch("999902.SZ", "999902", "测试股", verify, st, today, is_new=True)
+        db = SessionLocal()
+        try:
+            row = db.execute(
+                select(ReboundWatch).where(ReboundWatch.ts_code == "999902.SZ")
+            ).scalar_one_or_none()
+            assert row is not None, "落库后应能查到观察池行"
+            assert row.max_limit_days >= rs.CONSEC_LIMIT_MIN or row.cum10_max >= rs.CUM10_MIN
+        finally:
+            db.close()
 
     def test_record_trigger(self):
         today = dt.date.today().isoformat()

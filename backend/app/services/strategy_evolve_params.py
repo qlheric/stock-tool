@@ -690,10 +690,13 @@ def _phase4_gate_check(db) -> None:
     logger.warning("Phase 4 门槛已破：达标组=%d 最大组行=%d(已回填%d)",
                    b["ge_threshold"], b["max_rows"], b["max_filled"])
     try:
-        from app.services.push_service import push_message
+        from app.services.push_service import content_dedup_suffix, push_message
 
+        # 2026-10-02 派单 §A3：标题固定 + body 随读数变 ⇒ 按**内容哈希**分键（已剔时间戳），
+        # 否则当天第二条「门槛状态变了」的呈报会被「同日+标题」误判重复而漏推。
         logger.warning("Phase 4 门槛呈报推送结果: %s",
-                       push_message("【stock-tool】D1 Phase 4 激活门槛已破", body))
+                       push_message("【stock-tool】D1 Phase 4 激活门槛已破", body,
+                                    dedup_suffix=content_dedup_suffix(body)))
     except Exception as exc:  # noqa: BLE001
         logger.warning("Phase 4 门槛推送失败（不影响进化）: %s", exc)
 

@@ -435,16 +435,26 @@ class TestProdUntouched:
         for jid in ("replay_label_backfill", "strategy_evolution", "emotion_daily", "daily_review"):
             assert jid in jobs, f"既有 job {jid} 被挤掉了"
 
-    def test_job_skips_non_trade_day(self):
-        """非交易日不跑（省一次全表扫），且不抛。"""
-        import app.collectors.jobs as jobs_mod
+    def test_job_skips_non_trade_day(self, monkeypatch):
+        """非交易日**不跑回填**（省一次全表扫），且不抛。
 
-        old = jobs_mod.is_trade_day
-        jobs_mod.is_trade_day = lambda *a, **k: False
-        try:
-            jobs_mod.job_decision_backfill()  # 不抛即通过
-        finally:
-            jobs_mod.is_trade_day = old
+        spy 反证：把内层 `decision_log_service.run_backfill` 换成会抛 AssertionError 的哨兵，
+        并把 `is_trade_day` 钉成 False。job 的非交易日守卫 ⇒ 内层绝不被调用（`calls["n"]==0`）；
+        删掉该守卫 ⇒ 哨兵被调用（异常被 job 的 `except` 吞掉）⇒ 末行断言红。
+        """
+        import app.collectors.jobs as jobs_mod
+        from app.services import decision_log_service
+
+        calls = {"n": 0}
+
+        def _spy(*a, **k):
+            calls["n"] += 1
+            raise AssertionError("非交易日不得调用 run_backfill")
+
+        monkeypatch.setattr(decision_log_service, "run_backfill", _spy)
+        monkeypatch.setattr(jobs_mod, "is_trade_day", lambda *a, **k: False)
+        jobs_mod.job_decision_backfill()  # 哨兵若被调用会抛（被 job 内 except 吞掉）
+        assert calls["n"] == 0, "非交易日仍调用了 run_backfill（守卫失效）"
 
     def test_service_import_has_no_side_effect_on_db(self, clean):
         """import 服务模块不得产生任何库写入（`app/__init__.py` 链上的模块级副作用是已知坑）。"""

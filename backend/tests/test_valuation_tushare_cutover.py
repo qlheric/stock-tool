@@ -95,8 +95,17 @@ class TestCaliber:
             _assert_caliber("baidu", "2026-08-15")
 
     def test_未声明不抛由断点补全(self):
-        _assert_caliber(None, "2026-08-14")
-        _assert_caliber(None, "2026-08-15")
+        """未声明（None）不得抛，且断点两侧方向由 `caliber_of` 判定。
+
+        判据：`_assert_caliber(None, d) is None`（未声明放行）；断点
+        `VALUATION_CUTOVER_DATE=2026-08-15`：`2026-08-14`→baidu、`2026-08-15`→tushare。
+        把断点常量改坏 ⇒ 断言红。
+        """
+        d_before, d_after = "2026-08-14", "2026-08-15"
+        assert _assert_caliber(None, d_before) is None
+        assert _assert_caliber(None, d_after) is None
+        assert caliber_of(d_before) == "baidu"
+        assert caliber_of(d_after) == "tushare"
 
 
 # ---------------- 3./4. 入库三态 + 回填戒律 ----------------

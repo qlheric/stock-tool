@@ -25,8 +25,8 @@ def test_morning_history_with_lock():
     j = r.json()
     assert j["code"] == 0
     assert j["data"]["date"] == "2026-08-17"
-    # 8-17 有锁定结果 → results 非空（当日生成过）
-    assert isinstance(j["data"]["results"], list)
+    # 8-17 锁定件实测 10 条（data/morning/morning_2026-08-17.json，2026-10-02 读数）
+    assert len(j["data"]["results"]) == 10
 
 
 def test_morning_history_no_data():
@@ -46,7 +46,8 @@ def test_tail_history_with_lock():
     j = r.json()
     assert j["code"] == 0
     assert j["data"]["date"] == "2026-08-17"
-    assert isinstance(j["data"]["results"], list)
+    # 8-17 锁定件实测 10 条（data/tail/tail_2026-08-17.json，2026-10-02 读数）
+    assert len(j["data"]["results"]) == 10
 
 
 def test_tail_history_no_data():

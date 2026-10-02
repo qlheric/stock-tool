@@ -251,8 +251,9 @@ def push_position_signals(force: bool = False) -> dict:
             try:
                 from app.services.push_service import push_message
 
+                shown = danger_signals[:5]
                 lines = ["🔴 持仓操作提醒（盘中实时）："]
-                for sig in danger_signals[:5]:
+                for sig in shown:
                     op = {
                         "stop_hit": "立即止损离场",
                         "trend_break": "减仓/止损",
@@ -263,7 +264,10 @@ def push_position_signals(force: bool = False) -> dict:
                     lines.append(f"    {sig.get('label')}：{sig.get('detail')} → {op}")
                 lines.append("")
                 lines.append("少亏优先：破位不犹豫，反弹不恋战。")
-                push_message("持仓卖出信号", "\n".join(lines))
+                # 2026-10-02 派单 §A3：标题固定 + 内容随标的变 ⇒ 按**标的**分去重键，
+                # 否则当天换一只票触发的真实卖出信号会被「同日+标题」误判重复而漏推。
+                push_message("持仓卖出信号", "\n".join(lines),
+                             dedup_suffix="+".join(sorted(str(s.get("symbol")) for s in shown)))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("持仓信号多渠道推送失败: %s", exc)
         return {"pushed": pushed, "signals": signals}

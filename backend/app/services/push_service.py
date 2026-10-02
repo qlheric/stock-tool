@@ -114,6 +114,7 @@ def _wecom(title: str, content: str) -> bool:
 import datetime as _dt
 import hashlib as _hashlib
 import json as _json
+import re as _re
 import time as _time
 from pathlib import Path as _Path
 
@@ -144,12 +145,36 @@ def _save_push_cache(cache: dict[str, float]) -> None:
         logger.warning("推送去重状态落盘失败（不影响推送）: %s", exc)
 
 
-def push_message(title: str, content: str) -> dict:
+# 「固定标题 + 变化内容」类调用方的**易变字段**：抹平成 <ts> 再算哈希。
+#   为什么必须剔：2026-09-29 事故——实时止损预警的正文含「取数当刻」、每 2 分钟变一次，
+#   直接对内容取哈希 ⇒ 键每次都不同 ⇒ 去重彻底失效（每 tick 一条）。剔时间戳后，
+#   同一条告警当天只推一次；标的/数值真变时正文随之变化 ⇒ 键变 ⇒ 照推。
+_VOLATILE_RE = _re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?")
+
+
+def content_dedup_suffix(content: str) -> str:
+    """内容去重后缀（sha1 前 12 位）：**算哈希前先剔除易变字段（now_s/时间戳）**。
+
+    用法：`push_message(title, content, dedup_suffix=content_dedup_suffix(content))`
+    —— 适用「标题固定、内容随标的/数值变化」的调用方（如 D1 门槛呈报）；
+    **报表类**（早盘宝/盘尾宝/复盘）继续用默认的「同日+标题」，不要传本函数。
+    """
+    stable = _VOLATILE_RE.sub("<ts>", content or "")
+    return _hashlib.sha1(stable.encode("utf-8")).hexdigest()[:12]
+
+
+def push_message(title: str, content: str, dedup_suffix: str | None = None) -> dict:
     """向所有已配置渠道推送（企微 + 个人微信）。返回 {渠道: 是否成功}。
 
     去重：同一天 + 同标题 + **同内容** 只推一次（状态**落盘** ⇒ 跨进程重启仍有效），
     避免调度与 API 重叠、双进程、misfire 补跑、**服务重启**造成的重复微信轰炸；
     内容变化（新的告警对象/新数值）不受去重影响，照常推送。
+
+    `dedup_suffix`（2026-10-02 派单 §A3）：**标题固定、内容变化**的调用方必须传它，
+    否则当天只有第一条能送达（其余被「同日+标题」误判为重复而漏推）。两种口径：
+      · 按标的：`dedup_suffix="+".join(sorted(ts_codes))` —— 止损/持仓类按标的去重更合理；
+      · 按内容：`dedup_suffix=content_dedup_suffix(content)` —— 无标的可依时分键（已剔时间戳）。
+    **不传 = 维持「同日+标题」原语义**（报表类逐字节不变）。
     """
     global _push_cache
     if not _push_cache:
@@ -161,6 +186,8 @@ def push_message(title: str, content: str) -> dict:
     #   **保留落盘**（跨重启不再重推 —— 这是本次唯一保留下来的有效收益）。
     #   教训：改去重键 = 改所有调用方的送达语义 ⇒ **必须先量调用方内容是否稳定**。
     key = f"{_dt.date.today()}:{title}"
+    if dedup_suffix:
+        key = f"{key}:{dedup_suffix}"
     now = _time.time()
     if _push_cache.get(key, 0) > now - _PUSH_DEDUP_SEC:
         logger.info("推送去重跳过（同日同标题）: %s", title)

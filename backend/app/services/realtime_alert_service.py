@@ -313,11 +313,16 @@ def check_realtime_alerts(push: bool = True, db=None) -> dict:
             try:
                 from app.services.push_service import push_message
 
+                shown = hits[:5]
                 lines = [f"⚠ 实时止损预警（{now_s}）"]
-                for h in hits[:5]:
+                for h in shown:
                     lines.append(f"  {h['name']}({h['symbol']}) 现价 {h['price']:.2f} ≤ 止损 {h['stop']:.2f}")
                 lines.append("→ 按纪律：跌破止损无条件离场（少亏优先），反弹不恋战。")
-                push_message("实时止损预警", "\n".join(lines))
+                # 2026-10-02 派单 §A3：标题固定 + 内容随标的变 ⇒ 必须按**标的**分去重键，
+                # 否则当天只有第一只票的止损预警能送达（其余被「同日+标题」误判重复而漏推）。
+                # 口径与上方 AlertRecord 的「同 ts_code + 同日」幂等一致；正文含 now_s 故不能按内容哈希。
+                push_message("实时止损预警", "\n".join(lines),
+                             dedup_suffix="+".join(sorted(h["ts_code"] for h in shown)))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("实时预警推送失败: %s", exc)
 

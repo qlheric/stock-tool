@@ -37,11 +37,23 @@ def _today_iso() -> str:
     return dt.date.today().isoformat()
 
 
+# `_safe` 异常告警去重（同日同任务一条）。口径沿 `scheduler._job_error_alerted`：
+# 目的只是"当天让人知道某任务挂了"，进程内变量即可（重启后重推一次无害且更简单）。
+# why：若不去重，一个每 3 分钟跑的任务持续失败 ⇒ 每分钟一条 ERROR + 一条 evidence（刷屏）。
+_safe_error_alerted: dict[str, str] = {}  # 任务名 -> 已告警日期（isoformat）
+
+
 def _safe(name: str, fn) -> None:
     """执行任务并捕获所有异常（调度器不应因单个任务崩溃）。
 
     任务起止行与其内部**跨服务**日志（如 emotion_service 落 calc 文件）共用同一 `task_id`
     ⇒ 可按该字段跨分类文件 join（DSH 2026-09-18 09:18:19 §B-1 裁甲 / v1.8.17⑤）。
+
+    🔴 2026-10-02 派单 §A1（DSH 裁甲）：原实现**吞掉异常**（不 re-raise）⇒ APScheduler 的
+    `EVENT_JOB_ERROR` 永不触发 ⇒ 调度器那条告警链路对 **45 个活动任务点全部失效**（探针实测：
+    裸抛任务告警 1 次 / `_safe` 包裹 0 次，异常只写日志、无人知晓）。修法 = 在原
+    `logger.exception(...)` 之后**补发 `_notify_agent`**（不采用 re-raise：保持"调度器不因
+    单任务崩溃"的既有契约，爆炸半径最小）。
     """
     with task_scope(new_task_id(name)):
         try:
@@ -50,6 +62,14 @@ def _safe(name: str, fn) -> None:
             logger.info("========== 任务结束: %s ==========", name)
         except Exception as exc:  # noqa: BLE001
             logger.exception("任务 %s 异常: %s", name, exc)
+            today = dt.date.today().isoformat()
+            if _safe_error_alerted.get(name) != today:
+                _safe_error_alerted[name] = today
+                _notify_agent(
+                    "⚠ 定时任务异常",
+                    f"今天({today}) 定时任务「{name}」执行异常：{type(exc).__name__}: {exc}。"
+                    "详情见日志（含 traceback），请排查。",
+                )
 
 
 def job_pretrade() -> None:
@@ -1761,6 +1781,41 @@ def job_due_reminder() -> None:
         logger.warning("到期提醒失败: %s", exc)
 
 
+# push_message 返回的**渠道**键（用于判"是否真有任一渠道发出去"）。
+_PUSH_CHANNELS = ("wecom", "pushplus", "serverchan", "wxpusher")
+
+
+def _push_any_success(res) -> bool:
+    """`push_message` 的返回值里是否有**任一渠道**真实成功。
+
+    ⚠️ 必须逐个渠道判，不能 `any(res.values())`：`push_message` 去重跳过时返回
+    `{'deduped': True}` —— **根本没发**，却会让 `any()` 得 True（这正是"假已发送"的由来）。
+    """
+    return any((res or {}).get(ch) for ch in _PUSH_CHANNELS)
+
+
+def _record_push_evidence(title: str, res) -> None:
+    """推送**无渠道成功**时落一条 evidence（JSONL 追加），供事后核对「哪条提醒没发出去」。
+
+    落点 `DATA_DIR/push_failures.jsonl`（随 `STOCKTOOL_DATA_DIR` 隔离）；本身绝不影响主流程。
+    """
+    try:
+        import json
+
+        from app.core.config import DATA_DIR
+
+        path = Path(DATA_DIR) / "push_failures.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(
+                {"at": dt.datetime.now().isoformat(timespec="seconds"),
+                 "title": title, "result": res},
+                ensure_ascii=False,
+            ) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("落推送失败 evidence 失败: %s", exc)
+
+
 def _notify_agent(title: str, content: str) -> None:
     """agent 主动提醒用户：统一走 `push_message`（PushPlus）。
 
@@ -1771,6 +1826,11 @@ def _notify_agent(title: str, content: str) -> None:
     记成「推送失败」，导致 **09:15 / 09:20 两轮日志假报推送失败**（实际 `push_message` 已执行成功）。
     **这类"假故障日志"比真故障更危险：它会掩盖真的推送坏掉。**
     ⇒ 已移除该引用；教训：**改通道时要 grep 变量名，不能只 grep 函数名**。
+
+    🔴 2026-10-02 派单 §A2：原实现在 `try` **之外**无条件打印
+    `agent提醒已发送（PushPlus）` —— 四渠道全 False、甚至 `{'deduped': True}`（根本没发）
+    时都照打 ⇒ **日志永远说"已发送"，推送真坏了也看不出来**。现改为按 `res` 真实结果打印：
+    有渠道成功才 INFO「已发送」；否则 ERROR ＋ 落 evidence。
     """
     try:
         from app.services.push_service import push_message
@@ -1778,8 +1838,15 @@ def _notify_agent(title: str, content: str) -> None:
         res = push_message(title, content)
         logger.info("_notify_agent 推送结果: %s", res)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("推送失败(push+): %s", exc)
-    logger.info("agent提醒已发送（PushPlus）: %s", title)
+        logger.error("推送失败(push+): %s", exc)
+        _record_push_evidence(title, {"error": repr(exc)})
+        return
+    if _push_any_success(res):
+        logger.info("agent提醒已发送: %s", title)
+    else:
+        logger.error("agent提醒**未发出**（无任何渠道成功，deduped 也算未发）: %s | 结果=%s",
+                     title, res)
+        _record_push_evidence(title, res)
 
 
 def job_concept_refresh() -> None:
