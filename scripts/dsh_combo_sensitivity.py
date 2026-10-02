@@ -5,20 +5,33 @@
   网格 B：固定止损 ∈ {−2%, −3%, −5%, −8%, −10%, 不止损} × 持有期 ∈ {3, 5, 10}（cap=0.80）
 判据：①验证段是否与训练段同向 ②选定档（cap=0.80 / 止损−5% / 持有5）附近是否平滑（无悬崖）
 """
-import sqlite3, sys, time
+import argparse, sqlite3, sys, time
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, r'G:\workagent1\stock-tool\backend')
+sys.path.insert(0, r'G:\workagent1\stock-tool\scripts')
 sys.stdout.reconfigure(encoding='utf-8')
 from app.services.regime_service import DailyMarketStat, rolling_regime_series, position_scale
 from app.services.direction_filter import apply_direction_filter, DirectionFilterConfig
 from app.services.exit_rules import exit_return, summarize_exits
+import cost_model
 
 DB = r'G:\workagent1\stock-tool\data\stock_tool.db'
 START = '2024-06-01'
-REBAL, TOPN, COST = 5, 20, 0.002
 TRAIN_END = '2025-06-30'
+# ── 成本口径（派单 20261002-2105）：默认 real（真实档，含最低佣金 5 元）；
+#    --cost-model=legacy 回旧口径（固定双向 0.2%）。单一实现见 scripts/cost_model.py ──
+_ap = argparse.ArgumentParser(description='三件套参数敏感性（成本口径可选）')
+_ap.add_argument('--cost-model', choices=['legacy', 'real'], default='real')
+_ap.add_argument('--capital', type=float, default=100000.0)
+_ap.add_argument('--topn', type=int, default=20)
+_ap.add_argument('--rebal', type=int, default=5)
+_ARGS = _ap.parse_args()
+CAPITAL, TOPN, REBAL = _ARGS.capital, _ARGS.topn, _ARGS.rebal
+COST = cost_model.cost_for_model(_ARGS.cost_model, CAPITAL, TOPN)
+print('成本口径 %s ｜ 单笔往返 %.3f%% ｜ capital=%.0f topn=%d rebal=%d' % (
+    _ARGS.cost_model, 100 * COST, CAPITAL, TOPN, REBAL))
 t0 = time.time()
 
 con = sqlite3.connect('file:%s?mode=ro' % DB.replace('\\', '/'), uri=True)

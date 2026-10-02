@@ -7,20 +7,34 @@
 性能：用 (ts_code, trade_date) → 行号 的预建映射，逐笔 O(1) 取后续 bar（上一版在循环里反复做全表
       np.where / DataFrame 过滤 → 10 分钟超时；本版应 <1 分钟）。
 """
-import sqlite3, sys, time
+import argparse, sqlite3, sys, time
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, r'G:\workagent1\stock-tool\backend')
+sys.path.insert(0, r'G:\workagent1\stock-tool\scripts')
 sys.stdout.reconfigure(encoding='utf-8')
 from app.services.regime_service import DailyMarketStat, rolling_regime_series, position_scale
 from app.services.direction_filter import apply_direction_filter, DirectionFilterConfig
 from app.services.exit_rules import exit_return, LINE_STOP, summarize_exits
+import cost_model
 
 DB = r'G:\workagent1\stock-tool\data\stock_tool.db'
 START = '2024-06-01'
-REBAL, TOPN, HOLD, COST = 5, 20, 5, 0.002
 TRAIN_END = '2025-06-30'
+# ── 成本口径（派单 20261002-2105）：默认 real（真实档，含最低佣金 5 元）；
+#    --cost-model=legacy 回旧口径（固定双向 0.2%）便于对照。单一实现见 scripts/cost_model.py ──
+_ap = argparse.ArgumentParser(description='三件套组合分段样本外验证（成本口径可选）')
+_ap.add_argument('--cost-model', choices=['legacy', 'real'], default='real')
+_ap.add_argument('--capital', type=float, default=100000.0, help='组合资金（元），真实成本入参')
+_ap.add_argument('--topn', type=int, default=20)
+_ap.add_argument('--rebal', type=int, default=5, help='调仓间隔（交易日）：周频 5 / 月频 21')
+_ap.add_argument('--hold', type=int, default=5)
+_ARGS = _ap.parse_args()
+CAPITAL, TOPN, REBAL, HOLD = _ARGS.capital, _ARGS.topn, _ARGS.rebal, _ARGS.hold
+COST = cost_model.cost_for_model(_ARGS.cost_model, CAPITAL, TOPN)
+print('成本口径 %s ｜ 单笔往返 %.3f%% ｜ capital=%.0f topn=%d rebal=%d hold=%d' % (
+    _ARGS.cost_model, 100 * COST, CAPITAL, TOPN, REBAL, HOLD))
 t0 = time.time()
 
 con = sqlite3.connect('file:%s?mode=ro' % DB.replace('\\', '/'), uri=True)
@@ -105,11 +119,21 @@ for d in rebal:
         rec[tag + '_base'] = float(np.mean(base)) if base else None
         rec[tag + '_stop'] = float(np.mean(ex)) if ex else None
         rec[tag + '_trades'] = ex
+    # 等权全市场基准（同日同票粒度、同持有期、不计成本）：snap 内全部票的 fwd5 均值
+    bvals = [fwd5_a[pos[(c, d)]] for c in codes
+             if (c, d) in pos and not np.isnan(fwd5_a[pos[(c, d)]])]
+    rec['bench'] = float(np.mean(bvals)) if bvals else None
     rows.append(rec)
 
 df = pd.DataFrame(rows)
+PPY = 252.0 / REBAL          # 年化频次（周频 rebal=5 -> 50.4；月频 21 -> 12）
 print('回测 %.1fs ｜ 期数 %d（train %d / valid %d）\n' % (
     time.time() - t1, len(df), (df['seg'] == 'train').sum(), (df['seg'] == 'valid').sum()))
+
+def _sharpe(v, ppy):
+    a = np.asarray(v, dtype=float)
+    sd = a.std(ddof=1) if len(a) > 1 else 0.0
+    return float(a.mean() / sd * np.sqrt(ppy)) if sd > 0 else 0.0
 
 def agg(sub, col, gate=False, trades=None):
     s = sub if not gate else sub[sub['gate'] > 0]
@@ -118,7 +142,8 @@ def agg(sub, col, gate=False, trades=None):
         return None
     nav = np.cumprod([1 + x for x in v])
     out = dict(n=len(v), er=100 * np.mean(v), cum=100 * (nav[-1] - 1),
-               dd=100 * float((nav / np.maximum.accumulate(nav) - 1).min()))
+               dd=100 * float((nav / np.maximum.accumulate(nav) - 1).min()),
+               sharpe=_sharpe(v, PPY))
     if trades is not None:
         allt = [x for lst in s[trades].dropna() for x in lst]
         if allt:
@@ -126,7 +151,8 @@ def agg(sub, col, gate=False, trades=None):
             out.update(win_rate=m['win_rate'], payoff=m['payoff'])
     return out
 
-print('%-16s %-8s %5s %10s %10s %9s %9s %8s' % ('组合', '分段', '期数', 'E(R)净%/期', '累计%', '回撤%', '逐笔胜率%', '盈亏比'))
+print('%-16s %-8s %5s %10s %10s %9s %7s %9s %8s' % (
+    '组合', '分段', '期数', 'E(R)净%/期', '累计%', '回撤%', '夏普', '逐笔胜率%', '盈亏比'))
 for seg in ('train', 'valid', '全样本'):
     sub = df if seg == '全样本' else df[df['seg'] == seg]
     for label, col, gate, tr in (('B 现状追涨', 'B_base', False, None),
@@ -135,10 +161,35 @@ for seg in ('train', 'valid', '全样本'):
                                  ('DGS D+闸门+止损', 'D_stop', True, 'D_trades')):
         a = agg(sub, col, gate, tr)
         if a:
-            print('%-16s %-8s %5d %10.3f %10.1f %9.1f %9s %8s' % (
-                label, seg, a['n'], a['er'], a['cum'], a['dd'],
+            print('%-16s %-8s %5d %10.3f %10.1f %9.1f %7.2f %9s %8s' % (
+                label, seg, a['n'], a['er'], a['cum'], a['dd'], a['sharpe'],
                 ('%.1f' % a['win_rate']) if 'win_rate' in a else '—',
                 ('%.2f' % a['payoff']) if a.get('payoff') else '—'))
     print()
 
 print('环境分布（调仓日）：', df['state'].value_counts(dropna=False).to_dict())
+
+# ── 机器可读汇总（供成本口径对照驱动解析；末行单行 JSON）──
+import json
+_sum = {'cost_model': _ARGS.cost_model, 'capital': CAPITAL, 'topn': TOPN, 'rebal': REBAL,
+        'hold': HOLD, 'ppy': round(PPY, 4), 'segs': {}}
+for seg in ('train', 'valid', '全样本'):
+    sub = df if seg == '全样本' else df[df['seg'] == seg]
+    bv = sub['bench'].dropna().tolist()
+    d = {}
+    if bv:
+        bnav = np.cumprod([1 + x for x in bv])
+        d['bench'] = {'n': len(bv), 'cum': round(100 * (bnav[-1] - 1), 4),
+                      'dd': round(100 * float((bnav / np.maximum.accumulate(bnav) - 1).min()), 4),
+                      'sharpe': round(_sharpe(bv, PPY), 4),
+                      'er': round(100 * float(np.mean(bv)), 4)}
+    for label, col, gate, tr in (('DGS', 'D_stop', True, 'D_trades'),
+                                 ('DG', 'D_base', True, None),
+                                 ('D', 'D_base', False, None),
+                                 ('B', 'B_base', False, None)):
+        a = agg(sub, col, gate, tr)
+        if a:
+            d[label] = {k: (round(v, 4) if isinstance(v, float) else v) for k, v in a.items()
+                        if k != 'trades'}
+    _sum['segs'][seg] = d
+print('__JSON__' + json.dumps(_sum, ensure_ascii=False))
