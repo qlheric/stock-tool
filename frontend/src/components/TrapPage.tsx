@@ -192,10 +192,13 @@ function PledgeTab({ onPick }: { onPick: (code: string) => void }) {
           <div className="panel panel-spaced">
             <h3 className="panel-title">
               市场质押概况
-              {latest && typeof latest.trade_date === 'string' && latest.trade_date
-                ? <span className="muted text-sm"> · 数据时点 {latest.trade_date}</span>
+              {data.as_of
+                ? <span className="muted text-sm"> · 数据时点 {data.as_of}{data.stale_days != null ? `（滞后 ${data.stale_days} 天）` : ''}</span>
                 : <span className="muted text-sm"> · 数据时点未知</span>}
             </h3>
+            {data.stale === true && (
+              <p className="risk-note stale-warn mb-0">⚠ 上游快照未更新，比例可能不代表当前。</p>
+            )}
             <div className="bt-stats">
               <div className="bt-stat">
                 <span className="bt-label">A股质押总比例</span>

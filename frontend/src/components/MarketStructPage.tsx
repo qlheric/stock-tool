@@ -90,7 +90,7 @@ function LhbTab({ onPick }: { onPick: (code: string) => void }) {
                     1日 {b.avg_1d > 0 ? '+' : ''}{fmt(b.avg_1d)}% · 胜 {fmt(b.win_1d, 1)}%
                   </span>
                   <span className="muted text-sm">
-                    5日 {b.avg_5d != null && b.avg_5d > 0 ? '+' : ''}{b.avg_5d != null ? fmt(b.avg_5d) : '--'}% · 胜 {b.win_5d != null ? fmt(b.win_5d, 1) : '--'}%
+                    5日 {b.avg_5d != null && b.avg_5d > 0 ? '+' : ''}{b.avg_5d != null ? fmt(b.avg_5d) : '--'}% · 胜 {b.win_5d != null ? fmt(b.win_5d, 1) : '--'}% · 5日样本 {b.n_5d != null ? b.n_5d : '--'}
                   </span>
                 </div>
               )

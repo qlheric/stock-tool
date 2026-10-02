@@ -20,7 +20,8 @@ export interface Breadth {
   limit_up: number
   limit_down: number
   suspended: number
-  activity: number
+  // F10 fix: activity 可为 null（乐咕无历史源时按裁定取 NULL，宁缺毋滥）——渲染端 null ⇒ '--'，严禁 0%
+  activity: number | null
   stat_time: string
 }
 
@@ -458,6 +459,9 @@ export interface MasterGoalProgress {
   gap_win: number | null
   gap_hit: number | null
   status: string // 达标 / 接近达标 / 待提升
+  // F7 fix: 口径标识——同一数字在整体口径=达标率、三线 v2=胜率，语义相反，必须显式标注（D3）
+  caliber?: string
+  caliber_note?: string
 }
 
 export interface MasterDashboard {
@@ -1428,6 +1432,8 @@ export interface LhbStatBucket {
   // 注：当下后端仍下发 0.0，前端启发式猜"0=未回填"会造成反向误报（真0被隐藏），故不做启发式。
   win_5d: number | null
   avg_5d: number | null
+  // F8 fix: 5日口径真实分母（与 samples 是两数；空桶时 n_5d=0 且 win_5d=None）（N1）
+  n_5d?: number
 }
 
 export interface LhbStatsData {
@@ -1627,6 +1633,8 @@ export interface TrapPledgeItem {
   symbol: string
   name: string
   industry: string
+  // F9 fix: 每行自带快照 trade_date（后端 _ratio_dict 已下发）（A5）
+  trade_date?: string | null
   pledge_ratio: number | null
   pledge_mv: number | null
   pledge_count: number | null
@@ -1640,6 +1648,10 @@ export interface TrapPledgeData {
   mid_count: number
   top: TrapPledgeItem[]
   profile: { series: { trade_date: string; total_ratio: number | null; company_count: number | null }[]; latest: Record<string, unknown> | null }
+  // F9 fix: 上游数据时点与陈旧标记（staleness 纯函数下发）（A5）
+  as_of?: string | null
+  stale_days?: number | null
+  stale?: boolean
 }
 
 // ---------------- P3 战法知识库 ----------------

@@ -188,6 +188,20 @@
 .goal-ok { color: var(--down); }
 .goal-near { color: #ffd98a; }
 .goal-far { color: var(--up); }
+/* F7 fix: 口径说明可折叠小字（默认收起，不干扰达标读数） */
+.goal-note {
+  width: 100%;
+  margin-top: 4px;
+}
+.goal-note summary {
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.85;
+}
+.goal-note p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
 
 /* 历史复盘日期选择栏 */
 .history-bar {
@@ -497,6 +511,11 @@
   color: var(--muted-2);
   margin-top: 10px;
   line-height: 1.5;
+}
+/* F9 fix: 质押上游快照陈旧警示（黄色） */
+.stale-warn {
+  color: #ffd98a;
+  font-weight: 600;
 }
 .goal-row {
   display: flex;

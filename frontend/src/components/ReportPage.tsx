@@ -703,6 +703,13 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
                         {master.goal_progress.status || '--'} · {master.goal_progress.samples} 样本
                       </span>
                     </div>
+                    {/* F7 fix: 口径必须显式标注——同一数字在整体口径=达标率、三线 v2=胜率，语义相反；可折叠小字，默认收起不干扰读数（D3） */}
+                    {master.goal_progress.caliber_note && (
+                      <details className="goal-note">
+                        <summary className="muted text-xs">口径说明{master.goal_progress.caliber ? `（${master.goal_progress.caliber}）` : ''}</summary>
+                        <p className="muted text-xs">{master.goal_progress.caliber_note}</p>
+                      </details>
+                    )}
                   </>
                 )}
               </div>
