@@ -114,20 +114,34 @@ def _wecom(title: str, content: str) -> bool:
 import datetime as _dt
 import hashlib as _hashlib
 import json as _json
+import os as _os
 import re as _re
 import time as _time
 from pathlib import Path as _Path
 
 _PUSH_DEDUP_SEC = 26 * 3600  # 键里已含日期 ⇒ 覆盖到次日即可，不会压掉明天
 _push_cache: dict[str, float] = {}
-_PUSH_CACHE_FILE = _Path(__file__).resolve().parents[3] / "data" / "push_dedup.json"
+# 生产默认落点（改动前是硬编码；此处仅改名，值逐字节不变）。
+_DEFAULT_PUSH_CACHE_FILE = _Path(__file__).resolve().parents[3] / "data" / "push_dedup.json"
+
+
+def _push_cache_file() -> _Path:
+    """去重状态落点：**环境变量 `PUSH_DEDUP_FILE` 优先**，未设时 = 生产默认（逐字节不变）。
+
+    为什么可注入（2026-10-02 P1 单 §二.1）：测试跑 `push_message` 会经此把测试键写进**生产**
+    `data/push_dedup.json`，之后同日同标题的**真实**告警被误判「重复」而漏推（吃钱族）。
+    测试侧由 `tests/conftest.py` 的 autouse fixture 设 `PUSH_DEDUP_FILE` 指到 tmp；生产不设 ⇒ 原路径。
+    """
+    override = _os.environ.get("PUSH_DEDUP_FILE")
+    return _Path(override) if override else _DEFAULT_PUSH_CACHE_FILE
 
 
 def _load_push_cache() -> dict[str, float]:
     """读落盘的去重状态（失败按空处理，绝不因它挡住推送）。"""
     try:
-        if _PUSH_CACHE_FILE.exists():
-            raw = _json.loads(_PUSH_CACHE_FILE.read_text(encoding="utf-8"))
+        path = _push_cache_file()
+        if path.exists():
+            raw = _json.loads(path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 return {str(k): float(v) for k, v in raw.items()}
     except Exception as exc:  # noqa: BLE001
@@ -138,9 +152,10 @@ def _load_push_cache() -> dict[str, float]:
 def _save_push_cache(cache: dict[str, float]) -> None:
     """写回去重状态（只留 3 天，防文件无限增长；失败只告警）。"""
     try:
-        _PUSH_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        path = _push_cache_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
         keep = {k: v for k, v in cache.items() if v > _time.time() - 3 * 86400}
-        _PUSH_CACHE_FILE.write_text(_json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+        path.write_text(_json.dumps(keep, ensure_ascii=False), encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
         logger.warning("推送去重状态落盘失败（不影响推送）: %s", exc)
 

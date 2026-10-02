@@ -184,6 +184,29 @@ def test_db_guard():
     return _guard
 
 
+# ---- 推送去重落点隔离（2026-10-02 P1 单 §二.2）----
+# 背景：push_message 的去重状态**落盘**（push_service.py 原硬编码到生产 data/push_dedup.json）。
+# 测试跑一次就往生产文件写测试键（实证键 `2026-10-02:标题`），之后同日同标题的**真实**告警
+# 被「去重跳过」而漏推（吃钱族）。conftest 原只清内存 `_push_cache`、落盘文件未重定向 ⇒ 补此 fixture。
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_push_dedup(tmp_path_factory):
+    """会话级：把推送去重落点重定向到临时目录，并断言它**不在生产 `stock-tool/data/` 之下**。
+
+    断言**能红**：若 `PUSH_DEDUP_FILE` 未设（或指向 data/），`_push_cache_file()` 会落回生产路径
+    ⇒ 下方断言失败（红/绿两次输出见交付件）。
+    """
+    from app.services import push_service
+
+    tmp_dir = tmp_path_factory.mktemp("push_dedup")
+    os.environ["PUSH_DEDUP_FILE"] = str(tmp_dir / "push_dedup.json")
+    resolved = push_service._push_cache_file().resolve()
+    prod_data = (_ROOT / "data").resolve()
+    assert prod_data not in resolved.parents, (
+        f"[隔离保险] 推送去重落点仍在生产 data/ 之下：{resolved}"
+    )
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _test_env():
     # 测试直接调 API：.env 已配置 access_token，不改则全部 401
@@ -191,7 +214,12 @@ def _test_env():
     from app.services import push_service
 
     settings.access_token = ""
-    # 推送去重缓存是模块级 dict，跨测试共享会导致同 title 被误判去重
+    # 推送去重：内存 dict 跨测试共享会误判去重；落盘文件（已由 _isolate_push_dedup 重定向到 tmp）
+    # 同样要每测试清空，否则后一个用例会读到前一个用例写的键 ⇒ 假「去重跳过」。
     push_service._push_cache.clear()
+    try:
+        push_service._push_cache_file().unlink(missing_ok=True)
+    except OSError:
+        pass
     yield
     push_service._push_cache.clear()
