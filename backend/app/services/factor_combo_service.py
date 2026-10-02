@@ -93,6 +93,9 @@ def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
 
     每期（5 交易日）算横截面 Spearman(因子值, 未来 5 日收益)，再滚动 window 期求均值。
     重计算（全市场历史），进程内缓存按 as_of 日。
+
+    `as_of`（Q1b 修复 2026-10-02）：**真日期过滤**（`trade_date <= as_of`）＋进缓存键；
+    未传时取全表最新（原行为）。原先只作缓存键、不进 SQL ⇒ 回放历史日会吃到未来 kline。
     """
     from sqlalchemy import select
 
@@ -105,10 +108,15 @@ def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
     db = SessionLocal()
     try:
         # 取最近 lookback 个交易日的全市场数据（剔 ST/北交所由 ts_code 判断粗略处理）
+        # Q1b 修复（2026-10-02 P0 单）：as_of **必须做真日期过滤**（`trade_date <= as_of`）。
+        #   原先 as_of 只作缓存键、不进 SQL ⇒ 回放到历史日 D 时会吃到 D 之后的 kline，
+        #   算出的 IC 含未来信息（实测：as_of=09-01 与 09-30 返回**逐位相同**的 IC）。
+        stmt = select(KlineDaily.trade_date).distinct()
+        if as_of:
+            stmt = stmt.where(KlineDaily.trade_date <= as_of)
         dates = [
             r[0] for r in db.execute(
-                select(KlineDaily.trade_date).distinct()
-                .order_by(KlineDaily.trade_date.desc()).limit(lookback)
+                stmt.order_by(KlineDaily.trade_date.desc()).limit(lookback)
             ).fetchall()
         ]
         if not dates:
@@ -116,12 +124,15 @@ def compute_ic_map(as_of: str | None = None, window: int = DEFAULT_WINDOW,
         dates = sorted(dates)
         start = dates[0]
 
-        rows = db.execute(
+        rows_stmt = (
             select(KlineDaily.ts_code, KlineDaily.trade_date,
                    KlineDaily.close, KlineDaily.pct_chg, KlineDaily.vol, KlineDaily.amount)
             .where(KlineDaily.trade_date >= start)
             .order_by(KlineDaily.ts_code, KlineDaily.trade_date)
-        ).all()
+        )
+        if as_of:
+            rows_stmt = rows_stmt.where(KlineDaily.trade_date <= as_of)
+        rows = db.execute(rows_stmt).all()
     finally:
         db.close()
 
