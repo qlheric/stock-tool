@@ -53,3 +53,8 @@ tmp_*/
 # 只锚在 scripts/ 根（不递归）⇒ scripts/archive/tmp_*.py 属归档历史，仍可提交
 scripts/tmp_*
 _dsh_tmp/
+
+# DSH 2026-10-02: 运行态回执流水不该进版本（十一攻坚#9）
+**/review-receipts/
+**/receipts.jsonl
+**/test_report.json
