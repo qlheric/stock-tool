@@ -117,3 +117,11 @@ claude_shortline_metric_check.py[TQ7T]: F:口径疑点核对：表里「短线 3
 claude_shortline_baseline_check.py[TQ7T]: F:基线复现自检：D 纯低量能＋H3/止损-10%，对照锁档表 | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_baseline_check.py | S:口径与锁档表逐条对齐；本件是其他短线脚本的基准
 dsh_schedule_sync_check.py[TQ7T]: F:排期权威源自检：一条命令给两个判据 | R:code:AGENTS.md | A:python scripts/dsh_schedule_sync_check.py | S:两个判据都过才算排期三处一致
 dsh_preopen_extra_0911.py[TQ5T]: F:只读补充核验：交易日判定＋缺失6代码性质＋昨日选股＋快讯缺口历史 | R:code:scripts/dsh_preopen_check_0911.py | A:python scripts/dsh_preopen_extra_0911.py | S:只读；与盘前主检查互补
+dsh_night_check_20260924_b.py[TQ5T]: F:晚间核查·附加核对（只读）2026-09-24 第二轮 | R:code:scripts/dsh_night_check_20260924.py | A:python scripts/dsh_night_check_20260924_b.py | S:只读；与第一轮分工不重叠
+dsh_night_check_20260924.py[TQ5T]: F:晚间数据核查（只读，mode=ro 加 query_only）2026-09-24 | R:code:scripts/dsh_evening_db_check_20260925.py | A:python scripts/dsh_night_check_20260924.py | S:只读：mode=ro 加 query_only
+dsh_index_coverage_check.py[TQ6T]: F:INDEX.md 覆盖体检：盲区（磁盘有索引没提）与悬空（索引提了磁盘没有） | R:code:AGENTS.md | A:python scripts/dsh_index_coverage_check.py | S:用完即删；v2 按两侧真实根解析 briefs
+dsh_preopen_verify_p0_0911.py[TQ6T]: F:只读独立亲验 P0（strategy_evolution 8-17 缺失）＋快讯最终计数 | R:code:scripts/restore_evolution_0817.py | A:python scripts/dsh_preopen_verify_p0_0911.py | S:独立亲验：不采信他人自报的计数
+dsh_preopen_push_0911.py[XO3T]: F:盘前简报补推（微信 Bot；08:30 推送因 DNS 失败） | R:code:scripts/dsh_preopen_push_channel_0911.py | A:python scripts/dsh_preopen_push_0911.py | S:补推件：只在原推送失败时用
+wal_checkpoint.py[PR8T]: F:生产库 WAL 收缩（幂等）：wal_checkpoint(TRUNCATE) | R:code:scripts/dsh_wal_limit_check.py | A:python scripts/wal_checkpoint.py | S:实测返回 (0,0,0)：页早已回写，928MB 只是不自动收缩的空洞
+claude_shortline_probe2.py[TQ6T]: F:前置排查探针 2：financial_factor 时点可用性（ann_date/覆盖率/每期可用股数） | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_probe2.py | S:只读；时点可用性是短线口径的前置
+signal_trap.py[OO6T]: F:信号陷阱（9-08 实验 C）：注册 signal＋console handler＋心跳，抓 8765 杀手现行 | R:code:scripts/asus_watcher.py | A:venv python -X utf8 signal_trap.py | S:后台长驻；心跳每 2 秒，收到任何信号即记录并退出
