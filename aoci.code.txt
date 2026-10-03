@@ -27,3 +27,4 @@ claude_duckdb_minimal_loop_20260912.py[IA6M]: F:DuckDB 分析旁路最小闭环�
 asus_watcher.py[OO5M]: F:华硕全家桶被动观察哨兵：只记录时间线，用于定位 8765 死亡循环的复发 | R:code:scripts/watchdog.py | A:python scripts/asus_watcher.py | S:只观察：不卸载、不停止任何华硕组件、不 kill 任何进程（处置权不在本脚本）
 direction_exit_scan.py[KA6M]: F:入场方向权重 × 退出（持有期/止损/止盈）网格扫描 v0，目标把盈亏比由 1.37 推到 >1.5 | R:code:scripts/dsh_direction_backtest.py | A:python scripts/direction_exit_scan.py | S:全部口径前视安全：周频等权 TOPN、成本双向按每笔扣；复用 dsh_direction_backtest 的收益/换手口径（cumprod 比值防前视泄漏）
 quality_factor_expand.py[KA6M]: F:质量/价值因子全 A 扩池重测（20 日窗口长线口径·分年·中性化·跨族·泄漏自检） | R:code:scripts/dsh_longwindow_quality.py | A:python scripts/quality_factor_expand.py | S:泄漏自检硬判据：ann_date ≤ 调仓日，违规计数必须为 0；fwd20 是未来标签、只能当 y 不能进特征
+claude_emotion_proxy_v1.py[DA4M]: F:情绪代理序列 v1 —— 2026-09-19 起已退役，仅留作复现 | R:code:scripts/claude_regime_calibration.py | A:python scripts/claude_emotion_proxy_v1.py --csv | S:已退役：下游不得再读其产物；limit_up 口径低于生产库
