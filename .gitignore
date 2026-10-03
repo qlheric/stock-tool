@@ -58,3 +58,7 @@ _dsh_tmp/
 **/review-receipts/
 **/receipts.jsonl
 **/test_report.json
+
+# AOCI agent host integration (machine-bound; do not commit)
+.mcp.json
+.mcp.json.backup.*
