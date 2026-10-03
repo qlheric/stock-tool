@@ -70,3 +70,11 @@ direction_audit_v1.py[KA6S]: F:方向审计 v1：口径修正（ret20 改标准�
 dsh_e3_shot.py[TU6T]: F:E3 三线达标仪表盘截图 ＋ 关键 DOM 断言（无头 Chromium） | R:code:AGENTS.md | A:G:\develop\Python\python.exe scripts/dsh_e3_shot.py [url] | S:改完前端必须亲眼看；断言关键 DOM 存在
 dsh_shadow_pool_writer_probe.py[TQ7S]: F:候选池埋点写入器端到端亲测（真实交易日真秩表、落临时库） | R:code:scripts/dsh_shadow_pool_liveness.py | A:python scripts/dsh_shadow_pool_writer_probe.py | S:活体检查只能发现静默失败；写入器能否写须单独端到端验
 dsh_env_split_backtest.py[KA7S]: F:环境分层回测：退潮期该不该空仓（自建情绪代理给每个调仓日打标签） | R:code:scripts/dsh_direction_backtest.py | A:python scripts/dsh_env_split_backtest.py | S:环境标签取自建情绪代理；分层后须报各环境胜率/盈亏比/E(R)
+claude_write_scope_audit.py[TD6T]: F:扩池写入范围/回滚可行性审计：只打印可执行的回滚 SQL 供人审 | R:code:scripts/replay_shadow_write.py | A:python scripts/claude_write_scope_audit.py | S:全程只读（含备份库 mode=ro）；不执行回滚，只出 SQL 供人审
+claude_verify_1100_alert_coverage.py[TQ7S]: F:验收秒级预警的「覆盖面可审计」 | R:code:backend/app/services/realtime_alert_service.py | A:cd backend && ./.venv/Scripts/python.exe -X utf8 ../scripts/claude_verify_1100_alert_coverage.py | S:覆盖面＝可审计而非触发数；命令须在 backend/ 下跑
+dsh_horizon_single_source_check.py[TQ6S]: F:减法专项·真源合并自检：证明同一策略的周期只有一个答案 | R:code:AGENTS.md | A:python scripts/dsh_horizon_single_source_check.py | S:改前实测两处副本分叉（7/20 与 short/short_mid）；副本不得再分叉
+dsh_circuit_breaker_check.py[TR8S]: F:熔断器行为回归：格式错误不得计入熔断 | R:code:backend/app/collectors/akshare_adapter.py | A:python scripts/dsh_circuit_breaker_check.py | S:事故教训：带 retry 的裸异常会把失败凑到阈值、误开全局熔断
+rotate_logs.py[OO6S]: F:日志轮转与归档（治零轮转导致的 53MB/53 万行） | R:code:scripts/asus_watcher.py | A:python scripts/rotate_logs.py | S:watchdog.log 为两路共写；轮转必须保留可查面（曾因误删改版）
+wb_schedule_audit.py[TO5T]: F:WB 定时任务体检：状态/调度/owner/next_run 四查齐备 | R:code:AGENTS.md | A:python scripts/wb_schedule_audit.py | S:WB 通道已退役 ⇒ 本件仅作历史查证用
+dsh_robustness_split.py[KA6T]: F:样本外稳健性：调仓期按时间对半切，检验结论是否只在某一段成立 | R:code:scripts/dsh_env_split_backtest.py | A:python scripts/dsh_robustness_split.py | S:两套切法都要给（时间对半＋年度段）；单段结论不算结论
+claude_three_piece_write_probe.py[TQ7S]: F:一次性探针：证明三件套止损字段在测试库真能落库 | R:code:scripts/replay_shadow_write.py | A:python scripts/claude_three_piece_write_probe.py | S:「代码写完＋单测过」不等于线上可用；只落测试库
