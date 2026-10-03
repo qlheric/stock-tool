@@ -12,3 +12,11 @@ dsh_stderr_caliber_gate.py[TQ6M]: F:SystemExit 型脚本 stderr 编码口径的�
 dsh_shadow_pool_liveness.py[TQ7M]: F:候选池埋点活体检查：验证影子池当日真有写入，而不是只跑了个空壳 | R:code:AGENTS.md | A:python scripts/dsh_shadow_pool_liveness.py --selftest | S:拿不出会红的检查 = 该口径未生效（AGENTS.md v1.8.42 口径）
 dsh_queue_archive.py[OW5S]: F:派单队列归档：把终态单移入 _archive、把队列压回 100 件以内 | R:code:README.md | A:python scripts/dsh_queue_archive.py | S:只搬终态单、只搬不删；队列上限 100 是硬口径（README 归档约定）
 dsh_idle_selfstudy_audit.py[OO5M]: F:DSH 空闲自学审计：空闲时段该自学而不是空转汇报 | R:code:AGENTS.md | A:python scripts/dsh_idle_selfstudy_audit.py | S:阈值口径固定（45min）；只审计不自作主张改配置
+claude_wal_probe.py[RP5M]: F:WAL 膨胀只读取证：定位「谁持有长读快照」导致 WAL 只增不减（曾达 928 MiB≈主库 40%） | R:code:AGENTS.md | A:python scripts/claude_wal_probe.py --selftest | S:只读取证，不得写生产库；判据是快照持有者而不是文件大小本身
+paper_trading_gate.py[DB8M]: F:模拟盘准入判据：读样本外回测 JSON → 逐线判定 → 落机读 gate 件，未达标另落呈报件 | R:code:scripts/paper_trading_run.py | A:python scripts/paper_trading_gate.py --input <json> --selftest | S:纯本地、不连任何数据库；未达标必须落呈报件，不许只在 stdout 里说
+paper_trading_run.py[DB7M]: F:模拟盘最小闭环：纸面委托 → 当日收盘价成交 → 持仓 → 每日净值结算 | R:code:scripts/paper_trading_gate.py | A:python scripts/paper_trading_run.py --date <YYYY-MM-DD> --selftest | S:定位是离线回放/演示入口：不进 FastAPI 路由、不被任何生产进程 import
+pit_leakage_guard.py[TQ9S]: F:防泄漏断言：特征装配/取数入口必须满足「特征 ∩ fwd* == ∅」 | R:code:scripts/replay_shadow_write.py | A:python scripts/pit_leakage_guard.py | S:fail-closed：读不到就判红；前向收益列只为下游一次读全而落库，绝不能当特征喂模型
+cost_model.py[KA8S]: F:真实交易成本模型（单一口径实现，供所有回测脚本 import） | R:code:scripts/claude_factor_backtest_v1.py | A:python scripts/cost_model.py | S:改它等于改全部历史回测结论：实测同策略由 +2.23% 翻为 −21.48%；含最低佣金 5 元与印花税
+replay_caliber_compare.py[TQ7M]: F:口径对照：回放库口径 vs kline_daily 口径的同指标差异表（每日可跑） | R:code:scripts/replay_shadow_write.py,code:scripts/pit_leakage_guard.py | A:python scripts/replay_caliber_compare.py --batch <id> | S:只对照不改数；两个口径的结果不可直接横比，差异必须带分母一起看
+replay_shadow_write.py[PR8L]: F:回放库影子写入：单一批次的全生命周期（备份/干跑/写入/核验/回滚） | R:code:scripts/replay_caliber_compare.py | A:python scripts/replay_shadow_write.py {backup|dry-run|verify|commit|rollback} | S:影子写入语义：先备份再干跑，写入后必须核验；生产库写入只能走这五个子命令、且可回滚
+dsh_factor_panel_refresh.py[AW7L]: F:因子面板日更编排链（定时复用，不是一次性脚本） | R:code:scripts/replay_shadow_write.py | A:python scripts/dsh_factor_panel_refresh.py | S:v1.8.12① 例外声明：因「21:00 周一至周五每日复用」才落 scripts/；任一段失败必须显式红，不得静默跳过
