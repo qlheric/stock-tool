@@ -25,6 +25,20 @@
   · **自述否定**：命中所在**同一行**自述「不产生…待拍」/「待拍…零命中」⇒ 视为**正文提及**，不收录（2026-10-03 加 · 治 r388 假阳）；
   · **整件排除**：`销项` **标题行** 且 **位置晚于待拍段**（治「先销旧项、后加新待拍段」被静默吃掉）；
   · **段内终态**：待拍段首 400 字含「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一 ⇒ 闭环。
+
+## 三态分区（**2026-10-03 加** · 判据显式可核 · 实现 = `classify()` 单一来源）
+
+原台账把三类**混计成一行**「当前开放待拍（N 项）」⇒ **「已批未施工」与「已失效」长期冒充「待老大决策」**
+（实测 14 项里只有 7 项真待决策）。现改为**三态分区计数**。判据三条，**优先级 ③ > ② > ①**（更终态者优先）：
+
+  · ① **待老大决策** `pending`：件内**无 DSH 批复段** **且** 待拍段**未引已归档脚本**（两者皆无）；
+  · ② **已批未施工**（归 DSH 工程面）`approved`：件内含 **DSH 批复段**（`REPLY_RE`，**行首锚**）；
+  · ③ **已失效/建议撤回** `void`：待拍段**显式引用已归档脚本** ⇒ 方案本身已作废（**理由随件列出**）。
+
+判据③ 的「显式引用」＝ 待拍段里**反引号包裹**的 token（`名` 或 `路径/名.py`），取 basename、去脚本
+后缀后**逐字等于**归档区某脚本名；归档区 ＝ 仓库 `scripts/archive/` ＋ DSH 脚本区 `../scripts/_archive*/`。
+**取待拍段而非整件**：整件粒度会把「正文依据里引了归档脚本、但待拍段谈的是别的事」误判（r350 即此形态）。
+⚠ 输入端非空须**先验**：归档区 0 件时 `--selftest` 直接判 FAIL —— 判据的输入端可以是空的（坑 #95）。
 用法：python dsh_open_decisions.py [--quiet]
 """
 from __future__ import annotations
@@ -91,6 +105,12 @@ NEG_RE = re.compile(r'(?:不产生|未产生|不会产生|不再产生|无新增
 #   ⚠ 已知边界（line-scope）：否定句与命中**不同行**时本判据不命中 —— 现网无此形态，如实登记。
 SKIP = {'dsh-open-decisions.md', 'dsh-idle-reminder.md'}
 HEAD_W = 150                                             # 台账展示面宽度（r351 尾注据此声明截断）
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # G:\workagent1\stock-tool
+STATE_LABEL = {'pending': '待老大决策',
+               'approved': '已批未施工（归 DSH 工程面）',
+               'void': '已失效/建议撤回'}
+# 展示序（给人看：先看该看的）—— **与判据优先级 ③>②>① 不同**，两者各写一处、互不代用。
+STATE_ORDER = ['pending', 'approved', 'void']
 
 
 def decided_basenames() -> set[str]:
@@ -153,6 +173,71 @@ def judge_core(t: str) -> tuple[bool, bool, int]:
     return True, anchored, start
 
 
+def _archive_dirs() -> list[str]:
+    """已归档脚本站点：仓库 `scripts/archive/` ＋ DSH 脚本区 `../scripts/_archive*/`。"""
+    out = [os.path.join(REPO, 'scripts', 'archive')]
+    ws = os.path.join(os.path.dirname(REPO), 'scripts')
+    if os.path.isdir(ws):
+        out += [os.path.join(ws, d) for d in sorted(os.listdir(ws))
+                if d.startswith('_archive') and os.path.isdir(os.path.join(ws, d))]
+    return [d for d in out if os.path.isdir(d)]
+
+
+SCRIPT_EXT_RE = re.compile(r'\.(?:py|ps1|mjs|js)$')
+# ↑ 「脚本」的判据：归档面**只收脚本**，不收 `.md`/`.tsv`（首版收了 ⇒ selftest 样本选中
+#   `_ARCHIVE_MANIFEST_20260913.md`，把清单当脚本 —— 判据与自述不符，当场量出、当场改）。
+_ARCH = None                                             # {去后缀名: 归档区真实文件名}（只读一次）
+
+
+def archived_scripts() -> dict:
+    """`{去后缀脚本名: 归档区里的真实文件名}` —— listdir 级、不递归、只读一次。"""
+    global _ARCH
+    if _ARCH is None:
+        _ARCH = {}
+        for d in _archive_dirs():
+            for f in sorted(os.listdir(d)):
+                if SCRIPT_EXT_RE.search(f):
+                    _ARCH.setdefault(SCRIPT_EXT_RE.sub('', f), f)
+    return _ARCH
+
+
+BACKTICK_RE = re.compile(r'`([^`\n]{1,80})`')            # 待拍段里的**显式引用**（反引号包裹）
+
+
+def archived_refs(seg: str) -> list[str]:
+    """待拍段**显式引用**的已归档脚本名（去重、稳定序）—— 判据③ 的唯一量具。
+
+    收紧口径 ＝ 只认**反引号包裹**的 token（`名` / `路径/名.py`），取 basename、去脚本后缀后
+    **逐字等于**归档区某脚本名 —— 防「正文随口提一个名字」被当成「方案指向」（r350 就是那种：
+    它的待拍段谈的是销项，归档脚本只出现在正文依据里 ⇒ 不该判已失效）。
+    """
+    arch = archived_scripts()
+    return sorted({s for tok in BACKTICK_RE.findall(seg)
+                   for s in [SCRIPT_EXT_RE.sub('', re.split(r'[\\/]', tok.strip())[-1].strip())]
+                   if s and s in arch})
+
+
+def classify(text: str, seg: str) -> tuple:
+    """三态归类 —— **单一来源**（`scan()` 与 `--selftest` 共用）。返回 `(态码, 理由)`。
+
+    判据三条（与模块 docstring §三态分区逐字对应），**优先级 ③ > ② > ①**：
+      ③ `void`     待拍段显式引用**已归档脚本**（`archived_refs`）⇒ 已失效/建议撤回（理由随件）；
+      ② `approved` 件内含 **DSH 批复段**（`REPLY_RE`）⇒ 已批未施工，归 DSH 工程面；
+      ① `pending`  两者皆无 ⇒ 待老大决策。
+    **为何 ③ 压 ②**：脚本已归档时**方案本身已作废**，批复也救不回 ——
+    r317/r318/r319 正是「既已批、所指脚本又已归档」的形态（不这样定，它们会冒充「已批未施工」去派施工）。
+    ⚠ ② 必须用 `REPLY_RE` 的**行首锚** —— 放宽成全文包含会把「正文里提一句『📬 DSH 批复』」判成已批
+      （selftest 阴性对照条钉住这条边界；把锚去掉即红）。
+    """
+    refs = archived_refs(seg)
+    if refs:
+        arch = archived_scripts()
+        return 'void', '待拍段所引脚本已归档：%s' % '、'.join('`%s`' % arch[s] for s in refs)
+    if REPLY_RE.search(text):
+        return 'approved', '件内含 DSH 批复段 ⇒ 已批未施工（归 DSH 工程面）'
+    return 'pending', '件内无批复段、待拍段未引已归档脚本'
+
+
 def selftest() -> int:
     """判据自检：阳性 / 阴性 / **缺口**三对照（`v1.8.53③`）。
 
@@ -202,8 +287,32 @@ def selftest() -> int:
         ok = got == want
         bad += not ok
         print('  %s 已回=%-5s  %s' % ('PASS' if ok else '**FAIL**', got, why))
+    # 三态归类（2026-10-03 · 判据见 classify）：三条判据各一**合成样本** ＋ 1 条**阴性对照**。
+    # ⚠ 先验**输入端非空**（坑 #95）：归档区 0 件时判据③ 恒不触发，而量具本身还是绿的 —— 那是最坏的一种绿。
+    nstates = 0
+    arch = archived_scripts()
+    if not arch:
+        print('  **FAIL** 判据③输入端为空：归档脚本面 0 件（%s）⇒「已失效」态恒不触发'
+              % _archive_dirs())
+        bad += 1
+    else:
+        _a = sorted(arch)[0]                             # 用**真归档区里真实存在**的名字造样本
+        st = [('## 【待拍板 · 1】甲案\n正文\n', 'pending',
+               '① 待决策：无批复段 ＋ 待拍段未引归档脚本'),
+              ('## 【待拍板 · 1】甲案\n\n## 📬 DSH 批复 · 2026-10-03\n通过\n', 'approved',
+               '② 已批：件内含 DSH 批复段；**摘掉该判据 ⇒ 本行会红**'),
+              ('## 【待拍板 · 1】甲案\n在 `%s` 里加 3 行\n' % _a, 'void',
+               '③ 已失效：待拍段显式引用已归档脚本 `%s`；**摘掉该判据 ⇒ 本行会红**' % _a),
+              ('## 【待拍板 · 1】甲案\n我上轮写的「📬 DSH 批复」四个字在正文里\n', 'pending',
+               '阴性对照：正文提及批复词但**无批复段** ⇒ 不得判已批（把 REPLY_RE 的行首锚去掉 ⇒ 本行会红）')]
+        nstates = len(st)
+        for t, want_s, why in st:
+            got_s, _why = classify(t, t)
+            ok = got_s == want_s
+            bad += not ok
+            print('  %s 态=%-9s %s' % ('PASS' if ok else '**FAIL**', got_s, why))
     print('=== selftest: %s（%d 条对照，失败 %d）===' % ('PASS' if not bad else 'FAIL',
-                                                      len(cases) + len(rp), bad))
+                                                      len(cases) + len(rp) + nstates, bad))
     return 0 if not bad else 2
 
 
@@ -237,11 +346,13 @@ def scan() -> list[dict]:
             seg = t[start:start + 400]                   # 待拍段的首 400 字
             # 取段内第一句非空内容作摘要
             body = re.sub(r'\s+', ' ', re.sub(r'^[^\n]*\n', '', seg)).strip()
+            state, reason = classify(t, seg)             # 三态归类（判据见 classify）
             hits.append({'file': fn, 'dir': os.path.basename(d),
                          'mtime': dt.datetime.fromtimestamp(os.path.getmtime(p)),
                          'head': body[:HEAD_W], 'body_len': len(body),
                          'anchored': anchored,
-                         'replied': bool(REPLY_RE.search(t))})
+                         'replied': bool(REPLY_RE.search(t)),
+                         'state': state, 'reason': reason})
     return hits
 
 
@@ -276,7 +387,8 @@ def main(argv=None) -> int:
     now = dt.datetime.now()
 
     lines = ['---', 'date: %s' % now.strftime('%Y-%m-%d %H:%M'),
-             'from: DSH', 'to: 老大', 'type: 台账（**开放待拍** · 每轮由脚本自刷新，无需人工维护）',
+             'from: DSH', 'to: 老大',
+             'type: 台账（**三态：待老大决策 / 已批未施工 / 已失效** · 每轮由脚本自刷新，无需人工维护）',
              'status: open', '---', '',
              '# 开放待拍台账（自刷新 · 最近刷新 %s）' % now.strftime('%H:%M'),
              '',
@@ -285,21 +397,33 @@ def main(argv=None) -> int:
              '> **为什么需要它**：sweeper 只从"新递件"里挑待拍 ⇒ **一条待拍错过自己那 40 分钟窗口就永久漏检**。'
              '实测：`口径三旋钮与q惰性-dsh.md` 那条待拍在 12h/16h 巡检里零命中。',
              '',
-             '## 当前开放待拍（%d 项）' % len(hits), '']
-    if not hits:
-        lines.append('- （无：所有待拍段均已标记终态，或本扫描面内没有待拍）')
-    for i, h in enumerate(hits, 1):
-        # r349 §一：给老大一个**分辨力**尾注 —— 源件含 DSH 批复段 ⇒ 已回（卡销项），否则未回。
-        tags = ['已回·待销项' if h['replied'] else '未回']
-        if not h['anchored']:
-            tags.append('无段标题锚·摘录起点为正文中段')
-        lines.append('%d. **`%s/%s`**（源件 mtime %s）（%s）'
-                     % (i, h['dir'], h['file'], h['mtime'].strftime('%m-%d %H:%M'),
-                        ' · '.join(tags)))
-        head = h['head']
-        if h['body_len'] > HEAD_W:
-            head += ' …[段共 %d 字]' % h['body_len']   # r351：静默截断 → 声明的截断
-        lines.append('   - %s' % head)
+             '## 台账总览（共 %d 项 · 三态分区见下）' % len(hits),
+             '> 本区 2026-10-03 前题为「当前开放待拍（N 项）」，**三类混计** ⇒「已批未施工/已失效」'
+             '长期冒充「待老大决策」；现按三态分区计数。',
+             '> 判据（**显式可核 · 实现 `classify()`**）：**③ 已失效** ＝ 待拍段显式引用**已归档脚本**；'
+             '**② 已批** ＝ 件内含 **DSH 批复段**（`REPLY_RE` 行首锚）；**① 待决策** ＝ 两者皆无。'
+             '**优先级 ③ > ② > ①**（更终态者优先）。', '']
+    groups = {s: [h for h in hits if h['state'] == s] for s in STATE_ORDER}
+    for s in STATE_ORDER:
+        g = groups[s]
+        lines += ['## %s（%d 项）' % (STATE_LABEL[s], len(g)), '']
+        if not g:
+            lines.append('- （无）')
+        for i, h in enumerate(g, 1):
+            # r349 §一：给老大一个**分辨力**尾注 —— 源件含 DSH 批复段 ⇒ 已回（卡销项），否则未回。
+            tags = ['已回·待销项' if h['replied'] else '未回']
+            if not h['anchored']:
+                tags.append('无段标题锚·摘录起点为正文中段')
+            if s == 'void':
+                tags.append(h['reason'])                 # 判据③ 要求**附理由**
+            lines.append('%d. **`%s/%s`**（源件 mtime %s）（%s）'
+                         % (i, h['dir'], h['file'], h['mtime'].strftime('%m-%d %H:%M'),
+                            ' · '.join(tags)))
+            head = h['head']
+            if h['body_len'] > HEAD_W:
+                head += ' …[段共 %d 字]' % h['body_len']   # r351：静默截断 → 声明的截断
+            lines.append('   - %s' % head)
+        lines.append('')
     lines += ['', '## 边界（如实登记 · 2026-09-23 R376 校正自述）',
               '- **收录面**（是否进本清单）：正文**任意位置**含 `' + MARK + '` 即候选（**不限段标题**）；'
               '**唯一收紧**＝命中**同一行**的**自述否定**（源件自写「本件不产生新的待拍事项」⇒ 视为正文提及、不收录；'
@@ -308,15 +432,23 @@ def main(argv=None) -> int:
               '找不到锚 ⇒ 降级为正文首个命中，**并在该项尾注明写「无段标题锚」**；',
               '- **整件排除**：`销项` 标题**且**位置晚于待拍段（行首锚 ⇒ 正文引文不算）；'
               '外加待拍段首 400 字内出现「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一；',
+              '- **三态分区**（2026-10-03 加 · 治「三类混计」）：① **待决策** ＝ 件内无 DSH 批复段'
+              ' **且** 待拍段未引已归档脚本；② **已批未施工** ＝ 件内含 DSH 批复段（`REPLY_RE` 行首锚）；'
+              '③ **已失效/建议撤回** ＝ 待拍段**显式引用已归档脚本**（归档区 ＝ `scripts/archive/` ＋ '
+              '`../scripts/_archive*/`；「显式引用」＝ 反引号包裹的 token 去后缀后逐字命中）。'
+              '**优先级 ③ > ② > ①**。判据实现 ＝ `classify()`，`--selftest` 有三态样本 ＋ 1 条阴性对照。',
               '- **未**做"是否真被老大拍过"的语义判断 ⇒ **不排除**已拍但源件未更新终态词的情形（那属源件未销项）；',
               '- 只扫 `AI-Suggestions/` 与 `References/` 两个面；`Drafts/` 未扫（那里是草稿区）。']
 
     io.open(OUT, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
     if not a.quiet:
-        print('=== 开放待拍台账（自刷新）===')
-        for i, h in enumerate(hits, 1):
-            print('  %d. %s/%s  (mtime %s)' % (i, h['dir'], h['file'], h['mtime'].strftime('%m-%d %H:%M')))
-            print('     %s' % h['head'][:110])
+        print('=== 开放待拍台账（自刷新 · 三态分区）===')
+        for s in STATE_ORDER:
+            print('  [%s] %d 项' % (STATE_LABEL[s], len(groups[s])))
+            for i, h in enumerate(groups[s], 1):
+                print('    %d. %s/%s  (mtime %s)'
+                      % (i, h['dir'], h['file'], h['mtime'].strftime('%m-%d %H:%M')))
+                print('       %s' % h['head'][:110])
         print('  共 %d 项 → 已写 %s' % (len(hits), OUT))
 
     # ── r357① 差分观测（**只读 · 不改任何既有判据**）────────────────────────
