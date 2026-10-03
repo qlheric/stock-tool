@@ -109,3 +109,11 @@ dsh_backfill_gate_check.py[TQ6T]: F:只读复核「回填闸 69 行差值」是�
 dsh_queue_manifest_restore.py[XW3T]: F:重建 2026-09-20 归档清单（上一版脚本覆写掉了它） | R:code:scripts/dsh_queue_archive.py | A:python scripts/dsh_queue_manifest_restore.py | S:重建方法＝现有件减 09-14 清单，可复核不是猜
 claude_quality_expand_probe2.py[TQ6T]: F:中性化要素探针：如实核对行业标签/市值代理/valuation_daily 覆盖 | R:code:scripts/claude_quality_expand_probe.py | A:python scripts/claude_quality_expand_probe2.py | S:只读生产库；核对而非推断
 wb_fix_stalled_jobs.py[XW3T]: F:（退役通道）修复 WB 停摆任务：把停在过去的 next_run_at 推到下一个合法未来点 | R:code:scripts/wb_schedule_audit.py | A:python scripts/wb_fix_stalled_jobs.py | S:WB 通道已退役；仅作历史工单参考，勿对现役调度执行
+claude_se_forensic.py[TD6T]: F:疑点复核：strategy_evolution 1096→1009 取证 | R:code:backend/app/services/evolution_service.py | A:python scripts/claude_se_forensic.py | S:只读两份 db 文件、不写；取证不给推断
+claude_quality_expand_probe3.py[TQ6T]: F:valuation_daily 长表口径 ＋ 2026-09-08 缺陷日复核 | R:code:scripts/claude_quality_expand_probe2.py | A:python scripts/claude_quality_expand_probe3.py | S:只读生产库；缺陷日要单独复核
+emotion_proxy_v0.py[KD4T]: F:情绪代理序列 v0：用全A日线自建情绪序列，补 emotion_daily 只有 29 行的缺口 | R:code:scripts/claude_emotion_proxy_v1.py | A:python scripts/emotion_proxy_v0.py | S:代理口径可复算、阈值写清；v1 已取代本件
+dsh_preopen_push_channel_0911.py[XO4T]: F:盘前巡检简报推送：经 PushPlus/多渠道并复核微信 Bot 通道状态 | R:code:backend/app/services/push_service.py | A:python scripts/dsh_preopen_push_channel_0911.py | S:推送成功判据＝渠道真返回 True，不能只看打印
+claude_shortline_metric_check.py[TQ7T]: F:口径疑点核对：表里「短线 35.6%」是哪个指标（试算若干候选） | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_metric_check.py | S:目的是消掉报告里的口径含糊；只试算不下断言
+claude_shortline_baseline_check.py[TQ7T]: F:基线复现自检：D 纯低量能＋H3/止损-10%，对照锁档表 | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_baseline_check.py | S:口径与锁档表逐条对齐；本件是其他短线脚本的基准
+dsh_schedule_sync_check.py[TQ7T]: F:排期权威源自检：一条命令给两个判据 | R:code:AGENTS.md | A:python scripts/dsh_schedule_sync_check.py | S:两个判据都过才算排期三处一致
+dsh_preopen_extra_0911.py[TQ5T]: F:只读补充核验：交易日判定＋缺失6代码性质＋昨日选股＋快讯缺口历史 | R:code:scripts/dsh_preopen_check_0911.py | A:python scripts/dsh_preopen_extra_0911.py | S:只读；与盘前主检查互补
