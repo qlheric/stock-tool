@@ -166,3 +166,8 @@ review_push_service.py[DB7L]: F:每日复盘推送服务：收盘后推送今日
 decision_log_service.py[DA8L]: F:决策日志服务：追加式写入＋已实现收益回填＋同标的反思注入 | R:code:AGENTS.md | A:被 API 与复盘链路调用 | S:追加式写入不覆写历史；字段级 spec 已由老大拍板
 fetch_enhance_service.py[IN7L]: F:增强数据采集服务：新闻/财务/估值（供脚本与调度器共用） | R:code:backend/app/services/fetch_service.py | A:被脚本与调度器共用 | S:新闻有 full 与 refresh 两模式：refresh 会清理过期新闻
 emotion_series.py[PD7L]: F:情绪序列只读加载器 | R:code:backend/app/services/emotion_service.py | A:被分析与回放链路 import | S:只读加载器：不写库、不改口径
+realtime_alert_service.py[DB9M]: F:秒级实时预警服务：白名单秒级轮询、实时价判止损 | R:code:backend/app/services/alert_service.py | A:被 jobs 盘中桶调用（每 2 分钟） | S:白名单＝真实/模拟持仓＋今日候选 top5，仅判 price<=stop；AlertRule 不在本链
+tomorrow_watch_service.py[DB7L]: F:明日关注服务：多源组合生成次日观察候选，随每日复盘更新并参与自我进化 | R:code:backend/app/services/review_push_service.py | A:被 API 与复盘链路调用 | S:设计＝宁缺毋滥加宽覆盖；候选来源四组
+regime_service.py[DA9M]: F:市场环境四态服务：把情绪四态到仓位系数做成生产可用件 | R:code:backend/app/services/emotion_service.py | A:供选股入口（morning/tail/screener）调用 | S:四态阈值须回放校准不许拍脑袋；分位必须用滚动口径
+line_progress_v2.py[DA7M]: F:三线达标进度 v2（进化仪表盘 v2 契约） | R:code:backend/app/services/evolution_service.py | A:被前端三线达标仪表盘消费 | S:返回结构字段名不得改，前端已锁
+financial_factor_service.py[KA8M]: F:财务因子服务（首批 5 因子）＋ IC 汇总口径函数 | R:code:backend/app/services/volume_price_factor.py | A:被因子面板、回测与准入链路 import（含 ic_summary） | S:口径按学习笔记权威定义；ic_summary 是多脚本共用的同一口径函数
