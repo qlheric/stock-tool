@@ -87,3 +87,11 @@ run_evolution_tailonly_0908.py[XZ2S]: F:9-08 手动进化（tail-only）：绕�
 claude_verify_1100_alert_finalver.py[TQ6T]: F:补跑验收：改用最终版源码重跑生产白名单一轮 | R:code:backend/app/services/realtime_alert_service.py | A:python scripts/claude_verify_1100_alert_finalver.py | S:采集刻必须晚于被验源码的最终 mtime，否则读数不算
 dsh_cost_model_compare.py[TA7T]: F:成本口径对照驱动：对 N 个配置各跑 legacy/real 两次并对比汇总 | R:code:scripts/cost_model.py | A:python scripts/dsh_cost_model_compare.py | S:两次跑必须同配置、只换成本口径；差异归因给成本
 direction_audit_v0.py[KA6T]: F:方向审计 v0：量化系统实际选出的票在 ret20/turn_proxy 上的当日横截面分位 | R:code:scripts/direction_audit_v1.py | A:python scripts/direction_audit_v0.py | S:v1 已修正 v0 的 ret20 反向写法，本件留作对照
+dsh_panel_window_boundary_probe.py[TQ6T]: F:结清面板列可复现性盘点那条「未验证」：滚动窗口边界 min_periods 带来的行级差异 | R:code:AGENTS.md | A:python scripts/dsh_panel_window_boundary_probe.py | S:当初没验出来的那条，本件专为结清它
+dsh_evening_caliber_check_20260925.py[TQ6T]: F:晚间核查·前向收益口径复核（只读）：库内 pct_1d/3d/5d 是否按唯一口径计算 | R:code:scripts/claude_line_progress_v1_caliber.py | A:python scripts/dsh_evening_caliber_check_20260925.py | S:唯一口径＝Π(1+pct_chg)；跨日不可比的口径须显式指出
+dsh_night_check_20260924_extra.py[TQ5T]: F:晚间核查附加项（只读）：09-11 新增核对项对应 | R:code:AGENTS.md | A:python scripts/dsh_night_check_20260924_extra.py | S:只读核查；与主核查项分工不重叠
+claude_r446_mutation_check.py[TQ7T]: F:R446 能红验证：对 Phase 4 注入 4 个真缺陷，确认测试在指定断言上变红 | R:code:backend/tests/test_evolution_expectancy.py | A:python scripts/claude_r446_mutation_check.py | S:红点须落在指定断言上；崩进 except 也算红＝验的是它会崩
+fix_morning_dup.py[XZ3T]: F:清理早盘宝当日重复行（保留锁定批） | R:code:scripts/claude_morning_concurrency_probe.py | A:python scripts/fix_morning_dup.py | S:根因＝锁定写在流程末尾（约 25s 窗口）；本件为一次性清理
+dsh_scoreboard_verify.py[OO7T]: F:战报落地核验（22:15·纯本地·不耗额度） | R:code:AGENTS.md | A:python scripts/dsh_scoreboard_verify.py | S:只核落地不复核内容；与 22:15 的内容核查分工不同
+dsh_preopen_check_0911.py[TQ5T]: F:盘前巡检只读查询（URI mode=ro） | R:code:AGENTS.md | A:python scripts/dsh_preopen_check_0911.py | S:只读：不做任何写入
+dsh_prewrite_gate_probe.py[TQ7T]: F:亲验写前闸门 _prewrite_key_conflict：撞键必须拒写 | R:code:AGENTS.md | A:python scripts/dsh_prewrite_gate_probe.py | S:用内存 SQLite、不碰生产库；判据＝拒写即零写入
