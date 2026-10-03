@@ -33,7 +33,20 @@
 
   · ① **待老大决策** `pending`：件内**无 DSH 批复段** **且** 待拍段**未引已归档脚本**（两者皆无）；
   · ② **已批未施工**（归 DSH 工程面）`approved`：件内含 **DSH 批复段**（`REPLY_RE`，**行首锚**）；
+  · ②b **跨文件前案面**命中（2026-10-03 加 · 治「跨文件盲区」）⇒ 同样归 ②，见下节；
   · ③ **已失效/建议撤回** `void`：待拍段**显式引用已归档脚本** ⇒ 方案本身已作废（**理由随件列出**）。
+
+## 跨文件前案面（**2026-10-03 加** · 派单「台账三态判据的跨文件盲区」）
+
+**病**：② 原判据只看**同一件内**有无 DSH 批复段。而 09-25 那批待拍是**按族一次裁**的 ——
+`2026-09-28-待拍家族汇总-claude.md` 把 36 项并成 F1–F15、其 `📬 DSH 批复` 逐族「批（附条件）」；
+`2026-09-25-36项开放待拍筛选结论-dsh.md` 直接结论「36 项中真正需要老大拍板 = 0 项」。
+⇒ 源件内**没有**批复段（批复写在前案件里），却被读成「待老大决策」——**实测 7 项全部如此**。
+
+**判据**：源件文件名的 `r<3位>` 号若出现在**前案面**任一文本里 ⇒ 该族已被前案裁决 ⇒ 归 ②。
+前案面 ＝ `PRECEDENT_FILES` **硬编码两件**（不是目录扫描 —— 面 =「已裁定的那两件」，
+不是「任何提到 r 号的文件」）。**输入端非空须先验**（坑 #95）：两件皆不可读时 `--selftest` 判 FAIL。
+优先级仍是 **③ > ② > ①**：脚本已归档的方案（③），前案批复也救不回。
 
 判据③ 的「显式引用」＝ 待拍段里**反引号包裹**的 token（`名` 或 `路径/名.py`），取 basename、去脚本
 后缀后**逐字等于**归档区某脚本名；归档区 ＝ 仓库 `scripts/archive/` ＋ DSH 脚本区 `../scripts/_archive*/`。
@@ -103,6 +116,13 @@ NEG_RE = re.compile(r'(?:不产生|未产生|不会产生|不再产生|无新增
 #   判据：**命中所在「同一行」**自述「不产生…待拍」或「待拍…零命中」⇒ 该处是**正文提及**（引用标记字面量）
 #   ⇒ 不收录。**用行内而非全文**：全文会误伤「真待拍段 ＋ 别处一句否定」的件（见 selftest 阴性对照条）。
 #   ⚠ 已知边界（line-scope）：否定句与命中**不同行**时本判据不命中 —— 现网无此形态，如实登记。
+PRECEDENT_FILES = [os.path.join(VAULT, '00-Inbox', 'AI-Suggestions',
+                                '2026-09-28-待拍家族汇总-claude.md'),
+                   os.path.join(VAULT, '03-Knowledge',
+                                '2026-09-25-36项开放待拍筛选结论-dsh.md')]
+# ↑ 跨文件前案面（2026-10-03 加）：F1–F15 逐族裁决 ＋ 36 项筛选结论。**硬编码两件**，非目录扫描。
+RNUM_RE = re.compile(r'(?<![0-9A-Za-z])r(\d{3})(?![0-9])')
+# ↑ 源件 r 号（3 位）。**加前后边界**：`r341` 不得被 `r3410` / `xr341` 命中（判据字面量自污染近亲）。
 SKIP = {'dsh-open-decisions.md', 'dsh-idle-reminder.md'}
 HEAD_W = 150                                             # 台账展示面宽度（r351 尾注据此声明截断）
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # G:\workagent1\stock-tool
@@ -217,13 +237,48 @@ def archived_refs(seg: str) -> list[str]:
                    if s and s in arch})
 
 
-def classify(text: str, seg: str) -> tuple:
+_PREC = None                                             # {前案件名: 文本}（只读一次）
+
+
+def precedent_texts() -> dict:
+    """`{前案件名: 文本}` —— 前案面，只读一次。缺件/不可读则跳过（不抛）。"""
+    global _PREC
+    if _PREC is None:
+        _PREC = {}
+        for p in PRECEDENT_FILES:
+            try:
+                _PREC[os.path.basename(p)] = io.open(p, encoding='utf-8',
+                                                    errors='ignore').read()
+            except OSError:
+                continue
+    return _PREC
+
+
+def precedent_rnums() -> set:
+    """前案面出现过的 r 号集合（`{'r311', ...}`）—— 判据②第二来源的量具。"""
+    return {'r' + n for t in precedent_texts().values() for n in RNUM_RE.findall(t)}
+
+
+def precedent_hit(fname: str) -> str:
+    """源件名的 r 号命中前案面 ⇒ 返回命中说明（`''` = 未命中）。
+
+    **为何按 r 号而非文件名**：两件前案都按 r 号逐项列（F1–F15 映射表），源件全名并不出现在其中
+    ⇒ **只有 r 号是两边的公共键**。`2026-09-22-r341-r336…-claude.md` 这类双 r 号件，命中任一即算。
+    """
+    hit = sorted({'r' + n for n in RNUM_RE.findall(fname or '')} & precedent_rnums())
+    if not hit:
+        return ''
+    return '%s 命中前案面（%s）' % ('、'.join(hit), '、'.join(sorted(precedent_texts())))
+
+
+def classify(text: str, seg: str, fname: str = '') -> tuple:
     """三态归类 —— **单一来源**（`scan()` 与 `--selftest` 共用）。返回 `(态码, 理由)`。
 
-    判据三条（与模块 docstring §三态分区逐字对应），**优先级 ③ > ② > ①**：
+    判据三条 ＋ ② 的第二来源 ②b（与模块 docstring §三态分区逐字对应），**优先级 ③ > ② > ①**：
       ③ `void`     待拍段显式引用**已归档脚本**（`archived_refs`）⇒ 已失效/建议撤回（理由随件）；
       ② `approved` 件内含 **DSH 批复段**（`REPLY_RE`）⇒ 已批未施工，归 DSH 工程面；
-      ① `pending`  两者皆无 ⇒ 待老大决策。
+      ②b `approved` 件内无批复段，但源件 r 号命中**跨文件前案面**（`precedent_hit`）⇒ 同上（2026-10-03 加）；
+      ① `pending`  三者皆无 ⇒ 待老大决策。
     **为何 ③ 压 ②**：脚本已归档时**方案本身已作废**，批复也救不回 ——
     r317/r318/r319 正是「既已批、所指脚本又已归档」的形态（不这样定，它们会冒充「已批未施工」去派施工）。
     ⚠ ② 必须用 `REPLY_RE` 的**行首锚** —— 放宽成全文包含会把「正文里提一句『📬 DSH 批复』」判成已批
@@ -235,7 +290,10 @@ def classify(text: str, seg: str) -> tuple:
         return 'void', '待拍段所引脚本已归档：%s' % '、'.join('`%s`' % arch[s] for s in refs)
     if REPLY_RE.search(text):
         return 'approved', '件内含 DSH 批复段 ⇒ 已批未施工（归 DSH 工程面）'
-    return 'pending', '件内无批复段、待拍段未引已归档脚本'
+    prec = precedent_hit(fname)                      # ② 的第二来源：跨文件前案面（2026-10-03 加）
+    if prec:
+        return 'approved', '件内无批复段，但 %s ⇒ 已批未施工（归 DSH 工程面）' % prec
+    return 'pending', '件内无批复段、待拍段未引已归档脚本、r 号亦未命中前案面'
 
 
 def selftest() -> int:
@@ -290,6 +348,10 @@ def selftest() -> int:
     # 三态归类（2026-10-03 · 判据见 classify）：三条判据各一**合成样本** ＋ 1 条**阴性对照**。
     # ⚠ 先验**输入端非空**（坑 #95）：归档区 0 件时判据③ 恒不触发，而量具本身还是绿的 —— 那是最坏的一种绿。
     nstates = 0
+    if not precedent_texts():                        # 先验输入端非空（坑 #95）
+        print('  **FAIL** 跨文件前案面为空：0 件可读（%s）⇒ 判据②第二来源恒不触发'
+              % PRECEDENT_FILES)
+        bad += 1
     arch = archived_scripts()
     if not arch:
         print('  **FAIL** 判据③输入端为空：归档脚本面 0 件（%s）⇒「已失效」态恒不触发'
@@ -297,17 +359,25 @@ def selftest() -> int:
         bad += 1
     else:
         _a = sorted(arch)[0]                             # 用**真归档区里真实存在**的名字造样本
-        st = [('## 【待拍板 · 1】甲案\n正文\n', 'pending',
-               '① 待决策：无批复段 ＋ 待拍段未引归档脚本'),
-              ('## 【待拍板 · 1】甲案\n\n## 📬 DSH 批复 · 2026-10-03\n通过\n', 'approved',
+        _p = sorted(precedent_rnums())[0]                # 用**真前案面里真实存在**的 r 号造样本
+        st = [('', '## 【待拍板 · 1】甲案\n正文\n', 'pending',
+               '① 待决策：无批复段 ＋ 待拍段未引归档脚本 ＋ r 号未命中前案面'),
+              ('', '## 【待拍板 · 1】甲案\n\n## 📬 DSH 批复 · 2026-10-03\n通过\n', 'approved',
                '② 已批：件内含 DSH 批复段；**摘掉该判据 ⇒ 本行会红**'),
-              ('## 【待拍板 · 1】甲案\n在 `%s` 里加 3 行\n' % _a, 'void',
+              ('2026-09-22-%s-示例件-claude.md' % _p, '## 【待拍板 · 1】甲案\n正文\n', 'approved',
+               '②b **样本 a**（跨文件盲区）：件内无批复段，但 r 号 %s 命中前案面 ⇒ 归已批未施工；'
+               '**摘掉跨文件判据 ⇒ 本行会红**' % _p),
+              ('', '## 【待拍板 · 1】甲案\n在 `%s` 里加 3 行\n' % _a, 'void',
                '③ 已失效：待拍段显式引用已归档脚本 `%s`；**摘掉该判据 ⇒ 本行会红**' % _a),
-              ('## 【待拍板 · 1】甲案\n我上轮写的「📬 DSH 批复」四个字在正文里\n', 'pending',
-               '阴性对照：正文提及批复词但**无批复段** ⇒ 不得判已批（把 REPLY_RE 的行首锚去掉 ⇒ 本行会红）')]
+              ('2026-09-22-r9999-示例件-claude.md', '## 【待拍板 · 1】甲案\n正文\n', 'pending',
+               '**样本 b**（阴性对照）：件内无批复段且 r 号 `r9999` **不在**前案面 ⇒ 仍待决策'
+               '（防跨文件判据过宽）'),
+              ('', '## 【待拍板 · 1】甲案\n我上轮写的「📬 DSH 批复」四个字在正文里\n', 'pending',
+               '**样本 c**（阴性对照）：正文提及批复词但**无批复段**、r 号未命中前案面 ⇒ 不得判已批'
+               '（把 REPLY_RE 的行首锚去掉 ⇒ 本行会红）')]
         nstates = len(st)
-        for t, want_s, why in st:
-            got_s, _why = classify(t, t)
+        for fn, t, want_s, why in st:
+            got_s, _why = classify(t, t, fn)
             ok = got_s == want_s
             bad += not ok
             print('  %s 态=%-9s %s' % ('PASS' if ok else '**FAIL**', got_s, why))
@@ -346,7 +416,7 @@ def scan() -> list[dict]:
             seg = t[start:start + 400]                   # 待拍段的首 400 字
             # 取段内第一句非空内容作摘要
             body = re.sub(r'\s+', ' ', re.sub(r'^[^\n]*\n', '', seg)).strip()
-            state, reason = classify(t, seg)             # 三态归类（判据见 classify）
+            state, reason = classify(t, seg, fn)         # 三态归类（判据见 classify；fn 供前案面检索）
             hits.append({'file': fn, 'dir': os.path.basename(d),
                          'mtime': dt.datetime.fromtimestamp(os.path.getmtime(p)),
                          'head': body[:HEAD_W], 'body_len': len(body),
@@ -401,7 +471,8 @@ def main(argv=None) -> int:
              '> 本区 2026-10-03 前题为「当前开放待拍（N 项）」，**三类混计** ⇒「已批未施工/已失效」'
              '长期冒充「待老大决策」；现按三态分区计数。',
              '> 判据（**显式可核 · 实现 `classify()`**）：**③ 已失效** ＝ 待拍段显式引用**已归档脚本**；'
-             '**② 已批** ＝ 件内含 **DSH 批复段**（`REPLY_RE` 行首锚）；**① 待决策** ＝ 两者皆无。'
+             '**② 已批** ＝ 件内含 **DSH 批复段**（`REPLY_RE` 行首锚）**或** 源件 r 号命中**跨文件前案面**'
+             '（`PRECEDENT_FILES` 两件 · 2026-10-03 加）；**① 待决策** ＝ 皆无。'
              '**优先级 ③ > ② > ①**（更终态者优先）。', '']
     groups = {s: [h for h in hits if h['state'] == s] for s in STATE_ORDER}
     for s in STATE_ORDER:
@@ -414,8 +485,8 @@ def main(argv=None) -> int:
             tags = ['已回·待销项' if h['replied'] else '未回']
             if not h['anchored']:
                 tags.append('无段标题锚·摘录起点为正文中段')
-            if s == 'void':
-                tags.append(h['reason'])                 # 判据③ 要求**附理由**
+            if s in ('void', 'approved'):
+                tags.append(h['reason'])                 # ③ 要求**附理由**；② 附理由让「跨文件来源」可核
             lines.append('%d. **`%s/%s`**（源件 mtime %s）（%s）'
                          % (i, h['dir'], h['file'], h['mtime'].strftime('%m-%d %H:%M'),
                             ' · '.join(tags)))
@@ -433,10 +504,13 @@ def main(argv=None) -> int:
               '- **整件排除**：`销项` 标题**且**位置晚于待拍段（行首锚 ⇒ 正文引文不算）；'
               '外加待拍段首 400 字内出现「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一；',
               '- **三态分区**（2026-10-03 加 · 治「三类混计」）：① **待决策** ＝ 件内无 DSH 批复段'
-              ' **且** 待拍段未引已归档脚本；② **已批未施工** ＝ 件内含 DSH 批复段（`REPLY_RE` 行首锚）；'
+              ' **且** 待拍段未引已归档脚本、r 号亦未命中前案面；② **已批未施工** ＝ 件内含 DSH 批复段'
+              '（`REPLY_RE` 行首锚）**或** r 号命中 **跨文件前案面**（`PRECEDENT_FILES`：F1–F15 逐族裁决 ＋ '
+              '36 项筛选结论；2026-10-03 加 · 治跨文件盲区）；'
               '③ **已失效/建议撤回** ＝ 待拍段**显式引用已归档脚本**（归档区 ＝ `scripts/archive/` ＋ '
               '`../scripts/_archive*/`；「显式引用」＝ 反引号包裹的 token 去后缀后逐字命中）。'
-              '**优先级 ③ > ② > ①**。判据实现 ＝ `classify()`，`--selftest` 有三态样本 ＋ 1 条阴性对照。',
+              '**优先级 ③ > ② > ①**。判据实现 ＝ `classify()`，`--selftest` 有三态 ＋ ②b（样本 a）共 4 条'
+              '样本 ＋ 2 条阴性对照（样本 b：r 号不在前案面；样本 c：正文提及批复词）。',
               '- **未**做"是否真被老大拍过"的语义判断 ⇒ **不排除**已拍但源件未更新终态词的情形（那属源件未销项）；',
               '- 只扫 `AI-Suggestions/` 与 `References/` 两个面；`Drafts/` 未扫（那里是草稿区）。']
 
