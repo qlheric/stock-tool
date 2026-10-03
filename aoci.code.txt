@@ -133,3 +133,7 @@ claude_shortline_probe.py[TQ6T]: F:短线攻坚前置排查探针：确认数据
 dsh_preopen_kline_gap_0911.py[TQ5T]: F:只读核对 9-10 相对 9-09 缺失的 6 只票（5547 vs 5553 是否真缺口） | R:code:scripts/dsh_preopen_extra_0911.py | A:python scripts/dsh_preopen_kline_gap_0911.py | S:只读；缺口须与总行数基线一起报
 dsh_preopen_news_backfill_0911.py[XO4T]: F:分级补拉：快讯立即补（幂等）；断网窗口批量丢失按 recovery skill 补 | R:code:AGENTS.md | A:python scripts/dsh_preopen_news_backfill_0911.py | S:分级补拉：快讯优先；断网窗口内失败属预期
 run_evolution_manual_0908.py[XZ2T]: F:9-08 手动补跑进化核心链（跳过全市场完整性保护与参数进化） | R:code:scripts/run_evolution_tailonly_0908.py | A:python scripts/run_evolution_manual_0908.py | S:一次性件 9-08；跳过完整性保护属有意，勿当常规入口
+dsh_manual_kline_fetch_20260924.py[XO4T]: F:DSH 手动补拉今日日K（断网/待机补齐） | R:code:scripts/fetch_kline_0908_tencent.py | A:python scripts/dsh_manual_kline_fetch_20260924.py | S:幂等：内部 upsert；锁残留 pid 已死会自动清理
+evening_opener_2100.py[XW3T]: F:21:00 微信复盘开场（对话启动，非单向简报） | R:code:AGENTS.md | A:python scripts/evening_opener_2100.py | S:开场是对话启动，不是单向简报
+claude_shortline_probe3.py[TQ6T]: F:前置排查探针 3：adj_factor 家底（后复权红线前提是否成立） | R:code:scripts/claude_shortline_probe2.py | A:python scripts/claude_shortline_probe3.py | S:只读；决定后复权红线前提是否成立
+run_tail_history_0908.py[XZ2T]: F:9-08 尾盘宝盘后补生成 | R:code:scripts/run_evolution_manual_0908.py | A:python scripts/run_tail_history_0908.py | S:一次性件 9-08 盘后补生成
