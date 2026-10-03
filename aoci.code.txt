@@ -137,3 +137,14 @@ dsh_manual_kline_fetch_20260924.py[XO4T]: F:DSH 手动补拉今日日K（断网/
 evening_opener_2100.py[XW3T]: F:21:00 微信复盘开场（对话启动，非单向简报） | R:code:AGENTS.md | A:python scripts/evening_opener_2100.py | S:开场是对话启动，不是单向简报
 claude_shortline_probe3.py[TQ6T]: F:前置排查探针 3：adj_factor 家底（后复权红线前提是否成立） | R:code:scripts/claude_shortline_probe2.py | A:python scripts/claude_shortline_probe3.py | S:只读；决定后复权红线前提是否成立
 run_tail_history_0908.py[XZ2T]: F:9-08 尾盘宝盘后补生成 | R:code:scripts/run_evolution_manual_0908.py | A:python scripts/run_tail_history_0908.py | S:一次性件 9-08 盘后补生成
+
+===G:/workagent1/stock-tool/backend/app/collectors/===
+jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
+
+===G:/workagent1/stock-tool/backend/app/services/===
+rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
+evolution_service.py[DA9L]: F:策略自我进化服务：当日选股快照 → 回填实际表现 → 提炼技能 → 驱动选股 | R:code:backend/app/services/master_strategy_service.py | A:被 API 与定时链路调用（record/backfill/refine） | S:闭环环环相扣：任一段静默失败都会让进化停在旧样本
+master_strategy_service.py[DA9L]: F:策略自我进化中枢：按天/环境/板块汇总 → 胜率验证 → 终极策略 → 下发权重 → 迭代 | R:code:backend/app/services/evolution_service.py | A:run_evolution_round（每日收盘后执行） | S:终极策略达标线（3日胜率≥55%/达标率≥40%）是项目权威定义
+tail_service.py[DB8L]: F:盘尾宝：收盘前综合选股引擎（不分策略、多维融合） | R:code:backend/app/services/morning_service.py | A:被定时任务与 API 调用（14:30 采集、收盘前出票） | S:与早盘宝互补聚焦确定性；独立功能不在终极进化内
+morning_service.py[DB8L]: F:早盘宝：集合竞价选股引擎（9:15 采集 → 9:25 定价 → 9:26 生成推送） | R:code:backend/app/services/tail_service.py | A:被定时任务与 API 调用 | S:锁定曾写在流程末尾致 25s 窗口重入选股；现为非阻塞锁＋先锁后落库
+concept_service.py[PD7L]: F:东财概念板块成分股服务：采集 → 入库（幂等 upsert）→ 定时入口 | R:code:backend/app/collectors/jobs.py | A:被定时任务与 API 调用 | S:入库幂等：重复采集不得产生重复成分行
