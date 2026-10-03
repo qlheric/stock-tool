@@ -4,3 +4,11 @@
 
 ===G:/workagent1/stock-tool/scripts/===
 dsh_open_decisions.py[XQ7L]: F:把「开放待决策」台账切成三段并逐条给出判据与出处（待决策／已批未施工／已失效） | R:code:AGENTS.md,code:knowledge/decisions/2026-09-25-36项开放待拍筛选结论-dsh.md | A:aoci --json --selftest | S:跨文件前案面按 issue 号匹配，命中的历史结论一律判「已批」而非再推给老板；判据改动必须能红且真红过
+watchdog.py[RR9M]: F:stock-tool 自愈守护（无窗口版）：查 8765 端口与调度器活性，异常则拉起 uvicorn | R:code:scripts/dsh_offline_alert.py | A:python scripts/watchdog.py | S:只拉起、不杀进程；走无 UAC 通道（不弹窗）；宁可多拉一次也不静默不管
+dsh_offline_alert.py[OR7M]: F:断网/离线预警哨兵（每 10 分钟·纯本地判定·不耗 AI 额度） | R:code:AGENTS.md | A:python scripts/dsh_offline_alert.py | S:纯本地判定、不调模型；断网窗口内失败属预期，恢复后按 recovery 手册核查补拉
+dsh_pit_universe.py[TA8S]: F:时点宇宙(point-in-time universe)量具：只允许用当时可见的票池，防未来函数 | R:code:scripts/dsh_open_decisions.py | A:python scripts/dsh_pit_universe.py | S:as-of 语义：任何用到决策日之后信息的路径都会让量具失效；票池变化必须显式可见
+sync_agent_skills.py[OW6S]: F:员工 skill 镜像同步（live → vault） | R:code:AGENTS.md | A:python scripts/sync_agent_skills.py | S:严格单向 live→vault；严禁反向手改 vault 档案再指望生效
+dsh_stderr_caliber_gate.py[TQ6M]: F:SystemExit 型脚本 stderr 编码口径的可红检查器 | R:code:AGENTS.md | A:python scripts/dsh_stderr_caliber_gate.py --selftest | S:RED 即台账打红；解释器噪声(SystemExit/语法告警)不算违规；检查器自身必须能红且真红过
+dsh_shadow_pool_liveness.py[TQ7M]: F:候选池埋点活体检查：验证影子池当日真有写入，而不是只跑了个空壳 | R:code:AGENTS.md | A:python scripts/dsh_shadow_pool_liveness.py --selftest | S:拿不出会红的检查 = 该口径未生效（AGENTS.md v1.8.42 口径）
+dsh_queue_archive.py[OW5S]: F:派单队列归档：把终态单移入 _archive、把队列压回 100 件以内 | R:code:README.md | A:python scripts/dsh_queue_archive.py | S:只搬终态单、只搬不删；队列上限 100 是硬口径（README 归档约定）
+dsh_idle_selfstudy_audit.py[OO5M]: F:DSH 空闲自学审计：空闲时段该自学而不是空转汇报 | R:code:AGENTS.md | A:python scripts/dsh_idle_selfstudy_audit.py | S:阈值口径固定（45min）；只审计不自作主张改配置
