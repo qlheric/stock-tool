@@ -171,3 +171,8 @@ tomorrow_watch_service.py[DB7L]: F:明日关注服务：多源组合生成次日
 regime_service.py[DA9M]: F:市场环境四态服务：把情绪四态到仓位系数做成生产可用件 | R:code:backend/app/services/emotion_service.py | A:供选股入口（morning/tail/screener）调用 | S:四态阈值须回放校准不许拍脑袋；分位必须用滚动口径
 line_progress_v2.py[DA7M]: F:三线达标进度 v2（进化仪表盘 v2 契约） | R:code:backend/app/services/evolution_service.py | A:被前端三线达标仪表盘消费 | S:返回结构字段名不得改，前端已锁
 financial_factor_service.py[KA8M]: F:财务因子服务（首批 5 因子）＋ IC 汇总口径函数 | R:code:backend/app/services/volume_price_factor.py | A:被因子面板、回测与准入链路 import（含 ic_summary） | S:口径按学习笔记权威定义；ic_summary 是多脚本共用的同一口径函数
+etf_service.py[DB7L]: F:ETF 筛选引擎：场内 ETF 与场外指数基金（动量为核心因子，基于公开方法） | R:code:backend/app/services/screener_service.py | A:被 API 调用 | S:筛选标准基于公开评分方法，动量为核心因子
+ultimate_strategy_service.py[DA9M]: F:终极策略四层数据服务：混合动态策略的每日决策产出 | R:code:backend/app/services/master_strategy_service.py | A:被 API 与前端四层页消费 | S:四层＝决策/出手/仓位/可信度；老大认可一天一个决策的作战指挥台
+market_service.py[DB6L]: F:大盘服务：指数行情/市场温度计/涨跌分布/外围联动 | R:code:backend/app/services/regime_service.py | A:被 API 调用 | S:数据源均已验证可用（新浪指数实时等）
+regime_gate.py[DA9M]: F:环境闸门执行器：把闸门从只标注变成真执行 | R:code:backend/app/services/regime_service.py | A:被三件套与选股链路调用 | S:背景：gate_strict 此前只被标注没有执行，本件负责执行
+factor_combo_service.py[KA7M]: F:动态因子组合服务（AlphaForge 简化版） | R:code:backend/app/services/volume_price_factor.py | A:被 API 与分析链路调用 | S:依据来自亲跑实测，不靠文献照搬
