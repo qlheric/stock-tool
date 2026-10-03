@@ -148,3 +148,9 @@ master_strategy_service.py[DA9L]: F:策略自我进化中枢：按天/环境/板
 tail_service.py[DB8L]: F:盘尾宝：收盘前综合选股引擎（不分策略、多维融合） | R:code:backend/app/services/morning_service.py | A:被定时任务与 API 调用（14:30 采集、收盘前出票） | S:与早盘宝互补聚焦确定性；独立功能不在终极进化内
 morning_service.py[DB8L]: F:早盘宝：集合竞价选股引擎（9:15 采集 → 9:25 定价 → 9:26 生成推送） | R:code:backend/app/services/tail_service.py | A:被定时任务与 API 调用 | S:锁定曾写在流程末尾致 25s 窗口重入选股；现为非阻塞锁＋先锁后落库
 concept_service.py[PD7L]: F:东财概念板块成分股服务：采集 → 入库（幂等 upsert）→ 定时入口 | R:code:backend/app/collectors/jobs.py | A:被定时任务与 API 调用 | S:入库幂等：重复采集不得产生重复成分行
+screener_service.py[DB7L]: F:选股器服务：条件评估＋内置策略（数据基础 indicator_daily 与 kline_daily） | R:code:backend/app/services/strategy_evolve_params.py | A:被 API 调用（条件评估为纯内存计算、秒级） | S:条件评估是纯内存逐只计算；全市场约 2000 只有指标
+emotion_service.py[DB9L]: F:市场情绪周期引擎：涨停池＋连板＋晋级率＋赚钱效应 | R:code:backend/app/services/rebound_service.py | A:被 API、风控与进化链路调用 | S:超短胜率主要由情绪周期决定：同一票高潮期 70%、退潮期 20%
+strategy_evolve_params.py[DA9L]: F:因子参数终极进化引擎：回放历史交易日、为每个策略网格搜索最优因子参数 | R:code:backend/app/services/evolution_service.py | A:被进化中枢调用（evolve_parameters） | S:一切为胜率达标；改动本件会变动全部历史回测结论
+forecast_service.py[DA8L]: F:操作预判服务（复盘核心）：信号到操作 | R:code:backend/app/services/position_signal_service.py | A:被 API 与复盘链路调用 | S:复用 position_signal 的判定，不另立一套止损口径
+concept_adapter.py[IN7L]: F:东财概念板块数据适配器（push2 clist 直连） | R:code:backend/app/services/concept_service.py | A:被 concept_service 采集链路调用 | S:自实现直连的原因：akshare 的东财概念接口在当前环境实测失败
+microdragon_service.py[DB8L]: F:微龙战法：产业研究视角的细分隐形龙头精选 | R:code:backend/app/services/evolution_service.py | A:被 API 调用（精品功能） | S:独立战法：不参与终极进化、权重恒 1.0
