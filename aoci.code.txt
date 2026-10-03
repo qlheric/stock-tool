@@ -78,3 +78,11 @@ rotate_logs.py[OO6S]: F:日志轮转与归档（治零轮转导致的 53MB/53 �
 wb_schedule_audit.py[TO5T]: F:WB 定时任务体检：状态/调度/owner/next_run 四查齐备 | R:code:AGENTS.md | A:python scripts/wb_schedule_audit.py | S:WB 通道已退役 ⇒ 本件仅作历史查证用
 dsh_robustness_split.py[KA6T]: F:样本外稳健性：调仓期按时间对半切，检验结论是否只在某一段成立 | R:code:scripts/dsh_env_split_backtest.py | A:python scripts/dsh_robustness_split.py | S:两套切法都要给（时间对半＋年度段）；单段结论不算结论
 claude_three_piece_write_probe.py[TQ7S]: F:一次性探针：证明三件套止损字段在测试库真能落库 | R:code:scripts/replay_shadow_write.py | A:python scripts/claude_three_piece_write_probe.py | S:「代码写完＋单测过」不等于线上可用；只落测试库
+dsh_wal_limit_check.py[PR6S]: F:WAL 根治验证：连接层是否真下发 journal_size_limit ＋ 机制实证 | R:code:scripts/dsh_sqlite_wal_lab.py | A:python scripts/dsh_wal_limit_check.py | S:默认 -1 时 checkpoint 只复用不收缩文件；设上限才截断
+claude_morning_idempotent_probe.py[TQ6S]: F:早盘宝落库「按天幂等」探针：同一天连跑 3 批，行数只等于最后一批 | R:code:scripts/claude_morning_concurrency_probe.py | A:python scripts/claude_morning_idempotent_probe.py | S:同日重复跑不得叠加行数；与并发探针互补
+dsh_console_policy_check.py[OO5T]: F:控制台静音闸自检：watchdog.log 涨爆根因修复的回归 | R:code:scripts/watchdog.py | A:python scripts/dsh_console_policy_check.py | S:app 日志曾「控制台＋分类文件」双写，控制台那份纯重复
+restore_evolution_0817.py[TD7S]: F:恢复 2026-08-17 被 pytest 误删的 87 行 strategy_evolution | R:code:backend/app/services/evolution_service.py | A:python scripts/restore_evolution_0817.py | S:事故：测试的 autouse teardown 跑在生产库上；恢复件不是常规流程
+dsh_criteria_v2_check.py[TQ6T]: F:判据 v2 回归自检（纯函数、不碰 DB）：锁死取消胜率门槛改绑 strict 闸门的语义 | R:code:AGENTS.md | A:python scripts/dsh_criteria_v2_check.py | S:改 trading_style 的 LINE_TARGETS/evaluate_line 后必跑一次
+run_evolution_tailonly_0908.py[XZ2S]: F:9-08 手动进化（tail-only）：绕过网络分支、仅记录尾盘宝锁定结果再走完整链 | R:code:backend/app/services/evolution_service.py | A:python scripts/run_evolution_tailonly_0908.py | S:一次性件：绕过 record_daily_strategies 网络分支，勿当常规入口
+claude_verify_1100_alert_finalver.py[TQ6T]: F:补跑验收：改用最终版源码重跑生产白名单一轮 | R:code:backend/app/services/realtime_alert_service.py | A:python scripts/claude_verify_1100_alert_finalver.py | S:采集刻必须晚于被验源码的最终 mtime，否则读数不算
+dsh_cost_model_compare.py[TA7T]: F:成本口径对照驱动：对 N 个配置各跑 legacy/real 两次并对比汇总 | R:code:scripts/cost_model.py | A:python scripts/dsh_cost_model_compare.py | S:两次跑必须同配置、只换成本口径；差异归因给成本
