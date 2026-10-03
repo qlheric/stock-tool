@@ -95,3 +95,10 @@ fix_morning_dup.py[XZ3T]: F:清理早盘宝当日重复行（保留锁定批） 
 dsh_scoreboard_verify.py[OO7T]: F:战报落地核验（22:15·纯本地·不耗额度） | R:code:AGENTS.md | A:python scripts/dsh_scoreboard_verify.py | S:只核落地不复核内容；与 22:15 的内容核查分工不同
 dsh_preopen_check_0911.py[TQ5T]: F:盘前巡检只读查询（URI mode=ro） | R:code:AGENTS.md | A:python scripts/dsh_preopen_check_0911.py | S:只读：不做任何写入
 dsh_prewrite_gate_probe.py[TQ7T]: F:亲验写前闸门 _prewrite_key_conflict：撞键必须拒写 | R:code:AGENTS.md | A:python scripts/dsh_prewrite_gate_probe.py | S:用内存 SQLite、不碰生产库；判据＝拒写即零写入
+fetch_kline_0908_tencent.py[IN4T]: F:9-08 K 线手动补拉（腾讯源）：新浪主源故障时的紧急通道 | R:code:backend/app/collectors/akshare_adapter.py | A:cd backend && .venv\Scripts\python.exe -X utf8 ..\scripts\fetch_kline_0908_tencent.py [limit] | S:幂等：存在即跳过；限速 0.4s/只；紧急通道非常规入口
+claude_divsig_repro.py[TD7T]: F:除权签名复现探针：定案三方口径不一致的根因 | R:code:scripts/claude_adj_factor_verify.py | A:python scripts/claude_divsig_repro.py | S:只读生产库、禁止任何写入；三方数字必须同一观测面
+dsh_selloff_decided_items.py[XZ2T]: F:三件「已拍板却未销项」的源件补销项，并修掉假警报根因 | R:code:AGENTS.md | A:python scripts/dsh_selloff_decided_items.py | S:假警报根因＝把已拍板已派单当成待拍悬着；销项须回源件
+dsh_evening_db_check_20260925.py[TQ5T]: F:晚间数据核查·表状态（只读） | R:code:AGENTS.md | A:cd backend && .\.venv\Scripts\python.exe -X utf8 ..\scripts\dsh_evening_db_check_20260925.py [YYYY-MM-DD] | S:口径＝mode=ro 加 PRAGMA query_only=1，绝不写入
+dsh_replay_uniq_probe.py[TQ7T]: F:只读探针：回放库 UNIQUE 键跨宇宙撞键——已发生还是仅潜伏 | R:code:scripts/replay_shadow_write.py | A:python scripts/dsh_replay_uniq_probe.py | S:观测面要声明：URI mode=ro 但 -shm 元数据面仍会被触碰
+claude_quality_expand_probe.py[TQ6T]: F:扩池核对探针：核对 financial_factor 扩池后的覆盖/行数/ann_date 范围/非空率 | R:code:scripts/quality_factor_expand.py | A:python scripts/claude_quality_expand_probe.py | S:只读；不做任何推断，只打印事实
+ensure_schema_columns.py[PR7T]: F:模型与生产库 schema 对齐（幂等·只加列不删列） | R:code:backend/app/models/__init__.py | A:python scripts/ensure_schema_columns.py | S:幂等且只加不删；生产库 schema 漂移的修补入口
