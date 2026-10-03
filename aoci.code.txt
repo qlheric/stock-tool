@@ -102,3 +102,10 @@ dsh_evening_db_check_20260925.py[TQ5T]: F:晚间数据核查·表状态（只读
 dsh_replay_uniq_probe.py[TQ7T]: F:只读探针：回放库 UNIQUE 键跨宇宙撞键——已发生还是仅潜伏 | R:code:scripts/replay_shadow_write.py | A:python scripts/dsh_replay_uniq_probe.py | S:观测面要声明：URI mode=ro 但 -shm 元数据面仍会被触碰
 claude_quality_expand_probe.py[TQ6T]: F:扩池核对探针：核对 financial_factor 扩池后的覆盖/行数/ann_date 范围/非空率 | R:code:scripts/quality_factor_expand.py | A:python scripts/claude_quality_expand_probe.py | S:只读；不做任何推断，只打印事实
 ensure_schema_columns.py[PR7T]: F:模型与生产库 schema 对齐（幂等·只加列不删列） | R:code:backend/app/models/__init__.py | A:python scripts/ensure_schema_columns.py | S:幂等且只加不删；生产库 schema 漂移的修补入口
+claude_divsig_repro2.py[TD7T]: F:除权签名复现探针 v2（跨日口径） | R:code:scripts/claude_divsig_repro.py | A:python scripts/claude_divsig_repro2.py | S:v1 结论：pre_close 已被除权调整，同日口径测不出除权
+claude_e3_badge_probe.py[TQ7T]: F:验单 0306 验收③：徽章文本必须与成本后判定一致 | R:code:AGENTS.md | A:python scripts/claude_e3_badge_probe.py | S:小字缺陷 VLM 看不见，必须抓 DOM 文本逐行对账、不看截图
+evening_organize_2150.py[XW4T]: F:21:50 谈话后整理：基于今日事实＋微信对话回流，落整理草稿并推微信确认 | R:code:AGENTS.md | A:python scripts/evening_organize_2150.py | S:草稿须基于今日事实；推送要人确认、不自动定稿
+dsh_backfill_gate_check.py[TQ6T]: F:只读复核「回填闸 69 行差值」是否存在（独立重算四个数、验 615=2+341+272） | R:code:AGENTS.md | A:python scripts/dsh_backfill_gate_check.py | S:根因＝把两个互补计数当同一计数比；判据须独立重算
+dsh_queue_manifest_restore.py[XW3T]: F:重建 2026-09-20 归档清单（上一版脚本覆写掉了它） | R:code:scripts/dsh_queue_archive.py | A:python scripts/dsh_queue_manifest_restore.py | S:重建方法＝现有件减 09-14 清单，可复核不是猜
+claude_quality_expand_probe2.py[TQ6T]: F:中性化要素探针：如实核对行业标签/市值代理/valuation_daily 覆盖 | R:code:scripts/claude_quality_expand_probe.py | A:python scripts/claude_quality_expand_probe2.py | S:只读生产库；核对而非推断
+wb_fix_stalled_jobs.py[XW3T]: F:（退役通道）修复 WB 停摆任务：把停在过去的 next_run_at 推到下一个合法未来点 | R:code:scripts/wb_schedule_audit.py | A:python scripts/wb_fix_stalled_jobs.py | S:WB 通道已退役；仅作历史工单参考，勿对现役调度执行
