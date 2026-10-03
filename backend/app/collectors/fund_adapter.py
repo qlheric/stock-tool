@@ -21,6 +21,13 @@ from app.utils.stock_code import symbol_to_ts_code
 
 logger = get_logger("fund_adapter", "data")
 
+# 同花顺大单追踪（ddzz）每页固定 50 行：akshare `stock_fund_flow_big_deal` 用它顺序抓
+# `page_num` 页再 `pd.concat(ignore_index=True)`（100 页 x 50 = 5000）。
+# 「页恰 50 行」经库内实证（2026-10-03，30 个交易日）：①每天恰好 5000 行 = 100 x 50；
+# ②按 50 行切块时**块内成交时间 100% 严格降序**，按 100 / 500 行切块则降到 64% / 20%
+# ⇒ 50 即真实页长（错页长会把页边界切歪）。见 `_dedupe_big_deals` 头注。
+_BIG_DEAL_PAGE_SIZE = 50
+
 
 class FundAdapter(BaseAdapter):
     name = "fund"
@@ -52,6 +59,12 @@ class FundAdapter(BaseAdapter):
                     "deal_type": str(row.get("大单性质", "")).strip(),
                 }
             )
+        # 2026-10-03：跨页去重（只去「页间重逢」这一可确证的部分；页内重复原样保留）
+        records, stats = _dedupe_big_deals(records)
+        logger.info(
+            "大单成交取数：帧 %d 行 / %d 页，跨页去重 -%d 行，页内重复保留 %d 行（待裁语义）",
+            stats["rows_in"], stats["pages"], stats["dup_crosspage"], stats["dup_intra"],
+        )
         return records
 
     # ---------- 行业资金流 ----------
@@ -365,6 +378,66 @@ class FundAdapter(BaseAdapter):
                 }
             )
         return records
+
+
+def _dedupe_big_deals(
+    records: list[dict], page_size: int = _BIG_DEAL_PAGE_SIZE
+) -> tuple[list[dict], dict]:
+    """大单跨页去重：只去掉「可确证」的页间重逢，页内重复**原样保留**。
+
+    病因（DSH 2026-10-03 审计）：akshare 对大单追踪**顺序抓 100 页再 concat**，而每页都是
+    同花顺「当刻滚动窗口」的独立快照 ⇒ 同一笔大单会被两次分页请求重复送达。
+    库内实证（30 个交易日 / 150000 行）：全列逐字重复 18189 行，其中 88.2% 落在**不同的
+    50 行页**（必是两次请求送来同一笔）、11.8% 落在**同一页内**。
+
+    两条线刻意区别对待（同族 `pledge_detail` 窄键调查的教训：看起来对的去重会删真数据）：
+    - 跨页重逢 ⇒ 分页重叠，可确证 ⇒ 去重（保留首次出现的那行）；
+    - 页内重复 ⇒ 同一页同列同值，**可能是真多笔**（同秒同价同量的两笔成交），
+      属业务语义**待裁** ⇒ 原样落库，只计数（`dup_intra`）。
+
+    页边界由「行序 == 分页顺序」重建：`df` 来自 `pd.concat(ignore_index=True)`，行序不丢，
+    按 `page_size` 切块即还原每次请求返回的那一页。
+    **帧长不是页长整数倍**（上游改页长 / 尾页残缺）⇒ 页边界无法确证，**不去重**并告警：
+    切歪了会把真多笔当重叠删掉 —— 宁可留着重复，不可删真数据。
+
+    :return: `(去重后记录, 计数)`；计数键：rows_in / pages / dup_crosspage / dup_intra / deduped。
+    """
+    n = len(records)
+    stats = {
+        "rows_in": n,
+        "pages": n // page_size,
+        "dup_crosspage": 0,
+        "dup_intra": 0,
+        "deduped": False,
+    }
+    if n == 0:
+        return records, stats
+    if n % page_size != 0:
+        logger.warning(
+            "大单成交帧长 %d 非页长(%d)整数倍：页边界无法确证，本次不去重（保留全部 %d 行）",
+            n, page_size, n,
+        )
+        return records, stats
+
+    stats["deduped"] = True
+    first_page: dict[tuple, int] = {}
+    out: list[dict] = []
+    for i, rec in enumerate(records):
+        page = i // page_size
+        key = (
+            rec["trade_time"], rec["symbol"], rec["name"],
+            rec["price"], rec["vol"], rec["amount"], rec["deal_type"],
+        )
+        seen = first_page.get(key)
+        if seen is None:
+            first_page[key] = page
+            out.append(rec)
+        elif seen == page:
+            stats["dup_intra"] += 1
+            out.append(rec)  # 页内重复：保留（待裁）
+        else:
+            stats["dup_crosspage"] += 1  # 跨页重逢：丢弃
+    return out, stats
 
 
 def _f(value) -> float | None:

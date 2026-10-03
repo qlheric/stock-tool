@@ -141,6 +141,22 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 交易日 15:01 / 15:05：收盘（集合竞价）大单补采
+    # 为什么单独一轮：刷新大单的只有上面这个「盘中桶」，其 cron 到 14:57 就停、函数内还有
+    # `<= 15:00` 闸，而集合竞价成交 15:00:00 之后才出现 ⇒ 当日快照永远缺收盘那一段
+    # （09-30 实测 max(trade_time)=14:56:08）。两次 tick 互为重试。
+    # 与 16:35 `trap_data` **不重复拉取**：后者只采涨停池/解禁/质押，从不写 `big_deal`。
+    scheduler.add_job(
+        jobs.job_big_deal_close,
+        CronTrigger(day_of_week="mon-fri", hour=15, minute="1,5", timezone=TZ),
+        id="big_deal_close",
+        name="收盘大单补采",
+        replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 盘中每 2 分钟：秒级实时预警（白名单实时价判止损，2026-09-22 立）
     # 与 intraday 的「预警扫描」（日K口径）并列；本 job 用实时价（腾讯 qt 秒级源）。
     scheduler.add_job(

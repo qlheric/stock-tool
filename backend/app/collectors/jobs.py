@@ -210,6 +210,25 @@ def _run_big_deals_refresh() -> None:
     update_big_deals()
 
 
+def job_big_deal_close() -> None:
+    """交易日 15:01 / 15:05：收盘（集合竞价）大单补采。
+
+    为什么必须单独补一轮（2026-10-03 立）：唯一刷新大单的路径是「盘中桶」`job_intraday`，
+    它的 cron 是 `hour="9-14"`（最后 tick **14:57**），**且**函数内还有 `<= 15:00` 的时间闸
+    —— 而收盘集合竞价的成交**要 15:00:00 之后**才出现在源里
+    ⇒ 收盘那一段永远抓不到：09-30 库内 `max(trade_time)=14:56:08`，
+    09-14 起 14 个交易日**无一行** `>= 15:00:00`（历史上 08-14/08-25 等 9 天有，逐日 id 块
+    连续 = 整批一次写，更像人工/脚本盘后补拉，非调度路径）。
+
+    幂等：`upsert_big_deals` 是「先删当日再插」⇒ 当日快照被替换为含集合竞价的收盘快照。
+    两次 tick 互为重试（100 页顺序抓取约 1-2 分钟，源延迟/网络抖动时第二次兜住）。
+    """
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过收盘大单补采")
+        return
+    _safe("收盘大单补采", _run_big_deals_refresh)
+
+
 def _run_alert_scan() -> None:
     from app.services.alert_service import check_alerts
 
