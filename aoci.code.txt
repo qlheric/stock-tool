@@ -54,3 +54,11 @@ claude_break_4784_repro.py[TQ6S]: F:复算 DSH 批复里的真实断裂行数（
 dsh_multifactor_2026.py[KA7S]: F:DSH 亲验 v5：多因子组合在「薄 alpha 的 2026」是否仍站得住 | R:code:scripts/claude_crossfamily_repro_20260912.py | A:python scripts/dsh_multifactor_2026.py | S:口径锁定件、被复现脚本只读不可改；目标盈亏比>1.4 且 E(R)>0.3%/周
 night_watch.py[RR8S]: F:夜间值守哨兵：每 10 分钟查健康接口，连续 3 次失败经微信 Bot 告警 | R:code:scripts/watchdog.py | A:python scripts/night_watch.py | S:分工：watchdog 负责自愈，本件负责自愈失败时的最后一道通知
 dsh_phase4_gate_check.py[TQ6S]: F:D1 Phase 4 门槛自检（只读·纯本地·零额度） | R:code:AGENTS.md | A:python scripts/dsh_phase4_gate_check.py | S:门槛是否已破原先只能人工通报；本件把它变成可跑的自检
+env_series_window_compare.py[TD6S]: F:环境序列窗口自适应修复的数值一致性 ＋ 耗时对照（改前/改后） | R:code:AGENTS.md | A:cd backend && ./.venv/Scripts/python.exe -X utf8 ../scripts/env_series_window_compare.py | S:必须在 backend/ 目录下跑才可导入 app.*；本件只做改前改后对照
+claude_close_base_audit_20260912.py[TD7S]: F:P0：pick 表 close 字段写入基准核查 ＋ 同名字段全库排查 | R:code:scripts/claude_gap_4class_inventory.py | A:python scripts/claude_close_base_audit_20260912.py | S:只读（生产库 mode=ro）；三层判据由弱到强，弱判据不得当结论
+dsh_factor_ic_probe.py[KA7S]: F:独立亲验 A 股经典因子在自有 3 年数据上的横截面 IC（判决要不要换赛道） | R:code:scripts/dsh_multifactor_2026.py | A:python scripts/dsh_factor_ic_probe.py | S:只读库；结论要能支撑换赛道的判决，不能只给方向
+dsh_direction_backtest.py[KA7S]: F:方向对照组合回测：反向选股（避强＋低位＋量能收敛）能否打到三线目标 | R:code:scripts/dsh_combo_oos_validate.py | A:python scripts/dsh_direction_backtest.py | S:达标线＝胜率50／盈亏比>1.5／E(R)>0；被其他脚本复用的收益与换手口径
+dsh_regime_rolling_check.py[TA7S]: F:滚动分位 vs 全样本分位的反前视自检，并用滚动口径重跑过滤裁决 | R:code:scripts/claude_shortline_core.py | A:python scripts/dsh_regime_rolling_check.py | S:全样本分位定四态等于实盘前视；滚动口径才是可交易口径
+dsh_env_arbitration.py[TA7S]: F:环境定义口径裁决（DSH 口径 vs Claude Code 口径） | R:code:scripts/dsh_regime_rolling_check.py | A:python scripts/dsh_env_arbitration.py | S:两口径分歧须给量化对照；裁决要写清以哪一方为准及理由
+dsh_sqlite_wal_lab.py[PR5S]: F:SQLite WAL 实验室：把口诀升级成证据 | R:code:scripts/claude_wal_probe.py | A:python scripts/dsh_sqlite_wal_lab.py | S:未验证的说法不得写进口诀；本件就是为把口诀变成证据
+claude_regime_gate_shadow_report.py[TA7S]: F:环境闸门影子报告：回答「如果闸门生效，会少做多少单」 | R:code:backend/app/services/regime_service.py | A:python scripts/claude_regime_gate_shadow_report.py | S:数据源全部只读（mode=ro）；只回答影响面，不据此改闸门
