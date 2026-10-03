@@ -62,3 +62,11 @@ dsh_regime_rolling_check.py[TA7S]: F:滚动分位 vs 全样本分位的反前视
 dsh_env_arbitration.py[TA7S]: F:环境定义口径裁决（DSH 口径 vs Claude Code 口径） | R:code:scripts/dsh_regime_rolling_check.py | A:python scripts/dsh_env_arbitration.py | S:两口径分歧须给量化对照；裁决要写清以哪一方为准及理由
 dsh_sqlite_wal_lab.py[PR5S]: F:SQLite WAL 实验室：把口诀升级成证据 | R:code:scripts/claude_wal_probe.py | A:python scripts/dsh_sqlite_wal_lab.py | S:未验证的说法不得写进口诀；本件就是为把口诀变成证据
 claude_regime_gate_shadow_report.py[TA7S]: F:环境闸门影子报告：回答「如果闸门生效，会少做多少单」 | R:code:backend/app/services/regime_service.py | A:python scripts/claude_regime_gate_shadow_report.py | S:数据源全部只读（mode=ro）；只回答影响面，不据此改闸门
+integration_step1_sample.py[ID6S]: F:生产集成第 1 步验证：复核 regime_service 实时取数是否与生产库对上 | R:code:backend/app/services/regime_service.py | A:python scripts/integration_step1_sample.py | S:只读生产库；取数对不上即集成未就绪，不得带病往下走
+claude_r446_phase4_dedent.py[XZ2T]: F:R446 一次性改写器：把 evolve_parameters 里 try 内两段主体各降 4 空格缩进 | R:code:backend/app/services/strategy_evolve_params.py | A:python scripts/claude_r446_phase4_dedent.py | S:一次性件且已用毕：改的是拆分后的缩进层级，不可再跑
+dsh_shadow_report.py[TA7S]: F:影子实验评估：按事前写死的判据报进度，不改规则 | R:code:AGENTS.md | A:python scripts/dsh_shadow_report.py | S:判据开工前写死；满 5 日前向收益才算成熟样本
+dsh_adjfactor_impact.py[TA8S]: F:后复权 vs 未复权对止损判定的影响（逐笔对照） | R:code:backend/app/services/exit_rules.py | A:python scripts/dsh_adjfactor_impact.py | S:复权口径会改止损结果；对照必须逐笔并给两套数
+direction_audit_v1.py[KA6S]: F:方向审计 v1：口径修正（ret20 改标准动量）＋ strategy_type 分层重出 | R:code:scripts/claude_strategy_type_attribution.py | A:python scripts/direction_audit_v1.py | S:ret20 原写法是反向的：须用 cp/cp.shift(20)-1 而非其倒数
+dsh_e3_shot.py[TU6T]: F:E3 三线达标仪表盘截图 ＋ 关键 DOM 断言（无头 Chromium） | R:code:AGENTS.md | A:G:\develop\Python\python.exe scripts/dsh_e3_shot.py [url] | S:改完前端必须亲眼看；断言关键 DOM 存在
+dsh_shadow_pool_writer_probe.py[TQ7S]: F:候选池埋点写入器端到端亲测（真实交易日真秩表、落临时库） | R:code:scripts/dsh_shadow_pool_liveness.py | A:python scripts/dsh_shadow_pool_writer_probe.py | S:活体检查只能发现静默失败；写入器能否写须单独端到端验
+dsh_env_split_backtest.py[KA7S]: F:环境分层回测：退潮期该不该空仓（自建情绪代理给每个调仓日打标签） | R:code:scripts/dsh_direction_backtest.py | A:python scripts/dsh_env_split_backtest.py | S:环境标签取自建情绪代理；分层后须报各环境胜率/盈亏比/E(R)
