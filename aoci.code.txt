@@ -46,3 +46,4 @@ claude_strategy_type_attribution.py[KA6M]: F:按 strategy_type 分层归因：�
 dsh_combo_oos_validate.py[TA7S]: F:三件套组合（闸门＋方向过滤＋退出规则）的分段样本外验证 | R:code:backend/app/services/regime_service.py | A:python scripts/dsh_combo_oos_validate.py | S:不拟合参数：train/valid 分段只为稳健性检验；四个对照组缺一不可
 dsh_replay_daily_increment.py[OW6S]: F:E2 影子库日增量（T-5 口径）常驻运维件 | R:code:scripts/replay_shadow_write.py | A:python scripts/dsh_replay_daily_increment.py | S:T-5 口径：fwd5 需未来 5 个交易日，可用截面每天只前进 1 天
 claude_schema_selfheal_probe_20260912.py[TQ6S]: F:启动补列自愈闸门的改前/改后对照探针（三跑制） | R:code:AGENTS.md | A:python scripts/claude_schema_selfheal_probe_20260912.py | S:三跑制：每跑一条可复跑命令，产物＝JSON 快照＋断言，改前改后必须对照
+claude_r101_memory_archive.py[SC5S]: F:第 101 轮 memory.md 规则段归档 ＋ 本轮段落盘 | R:code:AGENTS.md | A:python scripts/claude_r101_memory_archive.py | S:读写一律 read_bytes+decode；禁 read_text（会静默把 CRLF 归一成 LF，量具看不见）
