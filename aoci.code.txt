@@ -41,3 +41,8 @@ claude_dgs_repro_20260912.py[TA7M]: F:用生产模块真实代码路径复现 DG
 claude_shortline_a_regime.py[KA6M]: F:(a) 分支回测：固定选股口径 D，只动开仓环境闸门，看收窄能否把逐笔胜率推到 50% | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_a_regime.py | S:口径与锁档脚本及 claude_shortline_core 逐条对齐；剔 ST 按当前名
 claude_shortline_b_factor.py[KA6M]: F:(b) 分支：质量/低波因子过滤对短线口径的增益 | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_b_factor.py | S:底座一律复用 claude_shortline_core：面板/前向收益/四态/退出规则不重写
 claude_crossfamily_repro_20260912.py[TA6M]: F:复现跨族组合 PT/PTS 的 2026 段（口径锁定 dsh_multifactor_2026） | R:code:scripts/dsh_multifactor_2026.py | A:python scripts/claude_crossfamily_repro_20260912.py | S:口径锁定脚本只读不可改；复现对象与目标值须与裁定 F-1 一致
+claude_adj_factor_verify.py[TD8L]: F:外部只读验证库内 kline_daily.close 的复权口径（裸价 vs 混合） | R:code:scripts/claude_factor_panel_v1.py | A:python scripts/claude_adj_factor_verify.py | S:只读外部验证；结论决定历史回测能否复现，不得用推断代替实测
+claude_strategy_type_attribution.py[KA6M]: F:按 strategy_type 分层归因：把「选股方向反了」拆成因子看 | R:code:scripts/claude_factor_backtest_v1.py | A:python scripts/claude_strategy_type_attribution.py | S:按方向语义分两层归因；量能端反、动量端混合，分层后须可解释
+dsh_combo_oos_validate.py[TA7S]: F:三件套组合（闸门＋方向过滤＋退出规则）的分段样本外验证 | R:code:backend/app/services/regime_service.py | A:python scripts/dsh_combo_oos_validate.py | S:不拟合参数：train/valid 分段只为稳健性检验；四个对照组缺一不可
+dsh_replay_daily_increment.py[OW6S]: F:E2 影子库日增量（T-5 口径）常驻运维件 | R:code:scripts/replay_shadow_write.py | A:python scripts/dsh_replay_daily_increment.py | S:T-5 口径：fwd5 需未来 5 个交易日，可用截面每天只前进 1 天
+claude_schema_selfheal_probe_20260912.py[TQ6S]: F:启动补列自愈闸门的改前/改后对照探针（三跑制） | R:code:AGENTS.md | A:python scripts/claude_schema_selfheal_probe_20260912.py | S:三跑制：每跑一条可复跑命令，产物＝JSON 快照＋断言，改前改后必须对照
