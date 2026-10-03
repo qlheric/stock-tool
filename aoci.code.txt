@@ -125,3 +125,11 @@ dsh_preopen_push_0911.py[XO3T]: F:盘前简报补推（微信 Bot；08:30 推送
 wal_checkpoint.py[PR8T]: F:生产库 WAL 收缩（幂等）：wal_checkpoint(TRUNCATE) | R:code:scripts/dsh_wal_limit_check.py | A:python scripts/wal_checkpoint.py | S:实测返回 (0,0,0)：页早已回写，928MB 只是不自动收缩的空洞
 claude_shortline_probe2.py[TQ6T]: F:前置排查探针 2：financial_factor 时点可用性（ann_date/覆盖率/每期可用股数） | R:code:scripts/claude_shortline_core.py | A:python scripts/claude_shortline_probe2.py | S:只读；时点可用性是短线口径的前置
 signal_trap.py[OO6T]: F:信号陷阱（9-08 实验 C）：注册 signal＋console handler＋心跳，抓 8765 杀手现行 | R:code:scripts/asus_watcher.py | A:venv python -X utf8 signal_trap.py | S:后台长驻；心跳每 2 秒，收到任何信号即记录并退出
+dsh_preopen_backup_verify_0911.py[TD7T]: F:只读亲验 9-10 备份中的 8-17 那 87 行是否完整可恢复 | R:code:scripts/restore_evolution_0817.py | A:python scripts/dsh_preopen_backup_verify_0911.py | S:只读不写生产库；验的是可恢复性而非存在性
+wb_speedup_tick.py[XW3T]: F:（退役通道）WB 提速外部节拍器：改库 next_run_at 打铃 | R:code:scripts/wb_schedule_audit.py | A:python scripts/wb_speedup_tick.py | S:WB 已退役；平台不开放外部唤醒，只能改库打铃
+claude_se_timeline.py[TD6T]: F:疑点复核·时间轴：逐备份库统计 strategy_evolution，锁定 1096->1009 的时点 | R:code:scripts/claude_se_forensic.py | A:python scripts/claude_se_timeline.py | S:只读；定位变更时点而非改数
+claude_quality_expand_probe4.py[TQ6T]: F:valuation_daily 逐日覆盖曲线：找完整覆盖截至日 | R:code:scripts/claude_quality_expand_probe3.py | A:python scripts/claude_quality_expand_probe4.py | S:pb/pe_ttm 尾部疑似只补 100 只每日，必须定位可用截止日
+claude_shortline_probe.py[TQ6T]: F:短线攻坚前置排查探针：确认数据家底（kline 范围/financial_factor 覆盖率） | R:code:scripts/claude_shortline_probe2.py | A:python scripts/claude_shortline_probe.py | S:只读生产库；家底不明确前不做回测
+dsh_preopen_kline_gap_0911.py[TQ5T]: F:只读核对 9-10 相对 9-09 缺失的 6 只票（5547 vs 5553 是否真缺口） | R:code:scripts/dsh_preopen_extra_0911.py | A:python scripts/dsh_preopen_kline_gap_0911.py | S:只读；缺口须与总行数基线一起报
+dsh_preopen_news_backfill_0911.py[XO4T]: F:分级补拉：快讯立即补（幂等）；断网窗口批量丢失按 recovery skill 补 | R:code:AGENTS.md | A:python scripts/dsh_preopen_news_backfill_0911.py | S:分级补拉：快讯优先；断网窗口内失败属预期
+run_evolution_manual_0908.py[XZ2T]: F:9-08 手动补跑进化核心链（跳过全市场完整性保护与参数进化） | R:code:scripts/run_evolution_tailonly_0908.py | A:python scripts/run_evolution_manual_0908.py | S:一次性件 9-08；跳过完整性保护属有意，勿当常规入口
