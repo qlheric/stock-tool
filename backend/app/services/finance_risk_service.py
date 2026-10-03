@@ -255,6 +255,12 @@ def scan_finance_risk(limit: int = 30) -> dict:
 
     return {
         "total_scanned": len(grouped),
+        # 截断前命中总数（2026-10-03 补 · DSH 派单 20261002-2210 · 排雷面板段）：
+        # 原返回体只给切片后的 risky，前端 `TrapPage.tsx:56` 读 `risky.length`
+        # ⇒ 用户会把"全市场只有 30 只（limit）有财务暴雷"当真。补 risky_total 与
+        # limit 供前端判断是否被截断（前端接字段由豆包负责，本处不改前端）。
+        "risky_total": len(risky),
+        "limit": limit,
         "risky": risky[:limit],
         "signal_stats": {sid: signal_stats.get(sid, 0) for sid in SIGNAL_NAMES},
     }

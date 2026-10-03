@@ -1,4 +1,6 @@
 """回测引擎单元测试：验证统计计算与模拟逻辑。"""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -60,3 +62,26 @@ class TestStats:
         stats = _compute_stats(klines, [], self._make_equity(), [])
         assert stats["trade_count"] == 0
         assert stats["win_rate"] == 0.0
+
+
+class TestCostPathInvariant:
+    """源码级不变量：所有成交价路径都必须含滑点项。
+
+    立据：2026-10-02 DSH 派单 20261002-2210 · Q7 —— 期末平仓
+    `backtest_service.py:243` 写成 `sell_price = last_close * (1 - fee_rate)`，
+    而同文件 `:206` 卖出路径写的是 `* (1 - fee_rate - SLIPPAGE)`
+    ⇒ 期末仍持仓的策略卖出价被系统性高估 0.1%（收益偏乐观）。
+    本断言瞄准该 bug 族「只在部分路径乘成本」，而非单点：
+    任一条 `sell_price =` / `buy_price =` 路径漏 SLIPPAGE 即红。
+    """
+
+    SRC = Path(__file__).resolve().parents[1] / "app" / "services" / "backtest_service.py"
+
+    def test_all_price_paths_include_slippage(self):
+        offenders = []
+        lines = self.SRC.read_text(encoding="utf-8").splitlines()
+        for lineno, raw in enumerate(lines, 1):
+            stmt = raw.strip()
+            if stmt.startswith(("sell_price =", "buy_price =")) and "SLIPPAGE" not in stmt:
+                offenders.append(f"{self.SRC.name}:{lineno}  {stmt}")
+        assert not offenders, "成交价路径漏滑点（应含 SLIPPAGE）: " + " | ".join(offenders)

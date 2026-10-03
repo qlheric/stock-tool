@@ -238,9 +238,12 @@ def run_backtest(
                 pending_buy = None
 
         # 期末平仓（若仍持仓，按最后收盘价）
+        # 修复 2026-10-03（DSH 派单 20261002-2210 · Q7）：原为 `* (1 - fee_rate)`，
+        # 与本文件 :206 卖出路径 `* (1 - fee_rate - SLIPPAGE)` 不一致
+        # ⇒ 期末仍持仓的策略卖出价被系统性高估 0.1%（收益偏乐观）。补回滑点项。
         if position:
             last_close = klines[-1].close
-            sell_price = last_close * (1 - fee_rate)
+            sell_price = last_close * (1 - fee_rate - SLIPPAGE)
             pnl_pct = (sell_price - position["buy_price"]) / position["buy_price"]
             trades.append(
                 {

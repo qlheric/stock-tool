@@ -3,6 +3,7 @@
 覆盖 detect_finance_risk 的全部 7 类信号判断、None 容忍、封顶与边界。
 scan_finance_risk 依赖数据库（建 financial_metric 表较重），按 brief 跳过 DB 测试，只测纯函数。
 """
+from app.services import finance_risk_service
 from app.services.finance_risk_service import detect_finance_risk
 
 
@@ -93,3 +94,70 @@ class TestDetectFinanceRisk:
         assert r["signals"] == []
         assert r["checked"] == []
         assert r["latest_report"] == ""
+
+
+class TestScanFinanceRiskTruncation:
+    """scan_finance_risk 截断口径：必须给出「切片前命中总数」risky_total。
+
+    立据：2026-10-02 DSH 派单 20261002-2210「排雷面板缺『截断前总数』字段」——
+    前端 TrapPage.tsx:56 读 `risky.length`（切片后）⇒ 用户误以为"全市场只有 N 只暴雷"。
+    本类用 monkeypatch 打桩 DB 与评分函数（不连库），造"命中 > limit"与"命中 < limit"两景。
+    """
+
+    class _Row:
+        def __init__(self, ts_code):
+            self.ts_code = ts_code
+            self.report_date = "2024-03-31"
+            self.eps = 1.0
+            self.bps = 10.0
+            self.roe = 10.0
+            self.revenue_yoy = 0.0
+            self.profit_yoy = 0.0
+            self.gross_margin = 20.0
+            self.debt_ratio = 50.0
+
+    class _DB:
+        """最小 db 桩：只满足 query().order_by().all() 链与上下文管理器。"""
+
+        def __init__(self, rows):
+            self._rows = rows
+
+        def query(self, *a, **k):
+            return self
+
+        def order_by(self, *a, **k):
+            return self
+
+        def all(self):
+            return self._rows
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def _stub(self, monkeypatch, n_hits, score=99.0):
+        rows = [self._Row(f"{i:06d}.SZ") for i in range(n_hits)]
+        monkeypatch.setattr(finance_risk_service, "SessionLocal", lambda: self._DB(rows))
+        monkeypatch.setattr(
+            finance_risk_service,
+            "detect_finance_risk",
+            lambda seq: {"risk_score": score, "risk_level": "高风险",
+                         "signals": [], "latest_report": "2024-03-31"},
+        )
+
+    def test_hits_over_limit_reports_true_total(self, monkeypatch):
+        """命中 35 > limit 30：risky 被截到 30，但 risky_total 必须是 35（切片前）。"""
+        self._stub(monkeypatch, 35)
+        out = finance_risk_service.scan_finance_risk(limit=30)
+        assert len(out["risky"]) == 30, "risky 应按 limit 截断"
+        assert out["risky_total"] == 35, "risky_total 必须是切片前总数"
+        assert out["risky_total"] > len(out["risky"])
+        assert out["limit"] == 30
+
+    def test_hits_under_limit_total_equals_len(self, monkeypatch):
+        """命中 5 < limit：未截断，risky_total 与 len(risky) 相等。"""
+        self._stub(monkeypatch, 5)
+        out = finance_risk_service.scan_finance_risk(limit=30)
+        assert out["risky_total"] == 5 == len(out["risky"])
