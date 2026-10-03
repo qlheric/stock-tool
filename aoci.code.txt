@@ -86,3 +86,4 @@ dsh_criteria_v2_check.py[TQ6T]: F:判据 v2 回归自检（纯函数、不碰 DB
 run_evolution_tailonly_0908.py[XZ2S]: F:9-08 手动进化（tail-only）：绕过网络分支、仅记录尾盘宝锁定结果再走完整链 | R:code:backend/app/services/evolution_service.py | A:python scripts/run_evolution_tailonly_0908.py | S:一次性件：绕过 record_daily_strategies 网络分支，勿当常规入口
 claude_verify_1100_alert_finalver.py[TQ6T]: F:补跑验收：改用最终版源码重跑生产白名单一轮 | R:code:backend/app/services/realtime_alert_service.py | A:python scripts/claude_verify_1100_alert_finalver.py | S:采集刻必须晚于被验源码的最终 mtime，否则读数不算
 dsh_cost_model_compare.py[TA7T]: F:成本口径对照驱动：对 N 个配置各跑 legacy/real 两次并对比汇总 | R:code:scripts/cost_model.py | A:python scripts/dsh_cost_model_compare.py | S:两次跑必须同配置、只换成本口径；差异归因给成本
+direction_audit_v0.py[KA6T]: F:方向审计 v0：量化系统实际选出的票在 ret20/turn_proxy 上的当日横截面分位 | R:code:scripts/direction_audit_v1.py | A:python scripts/direction_audit_v0.py | S:v1 已修正 v0 的 ret20 反向写法，本件留作对照
