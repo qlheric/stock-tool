@@ -140,6 +140,7 @@ run_tail_history_0908.py[XZ2T]: F:9-08 尾盘宝盘后补生成 | R:code:scripts
 
 ===G:/workagent1/stock-tool/backend/app/collectors/===
 jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
+scheduler.py[RW9L]: F:APScheduler 定时调度器 | R:code:backend/app/collectors/jobs.py | A:进程启动时注册任务 | S:盘中盘后任务在 jobs 内判断非交易日并跳过
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -154,3 +155,8 @@ strategy_evolve_params.py[DA9L]: F:因子参数终极进化引擎：回放历史
 forecast_service.py[DA8L]: F:操作预判服务（复盘核心）：信号到操作 | R:code:backend/app/services/position_signal_service.py | A:被 API 与复盘链路调用 | S:复用 position_signal 的判定，不另立一套止损口径
 concept_adapter.py[IN7L]: F:东财概念板块数据适配器（push2 clist 直连） | R:code:backend/app/services/concept_service.py | A:被 concept_service 采集链路调用 | S:自实现直连的原因：akshare 的东财概念接口在当前环境实测失败
 microdragon_service.py[DB8L]: F:微龙战法：产业研究视角的细分隐形龙头精选 | R:code:backend/app/services/evolution_service.py | A:被 API 调用（精品功能） | S:独立战法：不参与终极进化、权重恒 1.0
+risk_service.py[DB9L]: F:P0 风控服务：年度收益仪表盘/回撤预警/交易计划执行跟踪/持仓集中度监控 | R:code:backend/app/services/position_signal_service.py | A:被 API 调用 | S:设计原则：八成盈收靠少亏而非选股；赚钱重仓、亏钱轻仓空仓、犯错快速止损
+volume_price_factor.py[KA8L]: F:零缺口纯 K 线量价因子（OHLC/pre_close/pct_chg/vol 即可算） | R:code:backend/app/services/financial_factor_service.py | A:被因子面板与回测链路 import | S:全部因子零外部依赖；纯函数可测、IO 分离
+fetch_service.py[IN8L]: F:数据采集服务：供 scripts 与定时任务共用的编排逻辑 | R:code:backend/app/collectors/jobs.py | A:update_daily_kline 等（脚本与定时任务共用） | S:脚本与定时任务共用同一编排，口径只有一份
+replay_eval.py[TA8L]: F:回放→评估通道：把回放样本的样本外读数落成机读 JSON | R:code:backend/app/services/evolution_service.py | A:被 API 与评估链路调用 | S:口径已重定：回放样本喂进化不成立，别再往权重面接
+market_struct_service.py[DB7L]: F:P1 市场结构服务：龙虎榜/概念热度/北向资金/连板梯队 | R:code:backend/app/services/concept_service.py | A:被 API 调用 | S:空桶返回 None 而非 0.0，前端据此显示 --
