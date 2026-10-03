@@ -1,1 +1,6 @@
 #AOCI-CODE-VOLUME: 1
+
+===G:/workagent1/stock-tool/===
+
+===G:/workagent1/stock-tool/scripts/===
+dsh_open_decisions.py[XQ7L]: F:把「开放待决策」台账切成三段并逐条给出判据与出处（待决策／已批未施工／已失效） | R:code:AGENTS.md,code:knowledge/decisions/2026-09-25-36项开放待拍筛选结论-dsh.md | A:aoci --json --selftest | S:跨文件前案面按 issue 号匹配，命中的历史结论一律判「已批」而非再推给老板；判据改动必须能红且真红过
