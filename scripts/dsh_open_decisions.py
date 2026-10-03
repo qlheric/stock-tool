@@ -24,7 +24,8 @@
   · **摘录起点**：优先**段标题锚**（行首 ＋ 可选标题级别 ＋ 可选加粗包裹）；无锚 ⇒ 降级正文首命中并**声明**；
   · **自述否定**：命中所在**同一行**自述「不产生…待拍」/「待拍…零命中」⇒ 视为**正文提及**，不收录（2026-10-03 加 · 治 r388 假阳）；
   · **整件排除**：`销项` **标题行** 且 **位置晚于待拍段**（治「先销旧项、后加新待拍段」被静默吃掉）；
-  · **段内终态**：待拍段首 400 字含「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一 ⇒ 闭环。
+  · **段内终态**：待拍段**整段**（段边界 ＝ 下一个标题行／下一个待拍锚／EOF）含
+    「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一 ⇒ 闭环。（2026-10-03 由"首 400 字"改为真实段边界）
 
 ## 三态分区（**2026-10-03 加** · 判据显式可核 · 实现 = `classify()` 单一来源）
 
@@ -160,6 +161,37 @@ def decided_basenames() -> set[str]:
     return out
 
 
+SEG_HDR_RE = re.compile(r'^[ \t]{0,3}#{1,6}[ \t]', re.M)
+SEG_CAP = 4000
+# ↑ **待拍段的真实边界**（2026-10-03 修 · 治「硬截 400 字」· 跨轮登记 issue）：
+#   段 ＝ 从摘录起点起，到**下一个标题行／下一个待拍锚／EOF**（上限 SEG_CAP）为止。
+#   为什么要修（原实现 `t[start:start+400]` 被当成"待拍段"）—— 现网 15 件里**双向各错 1 件**，是同一个读数两义：
+#     · `r355`：段长 489 ⇒ 归档引用落在第 400 字之后 ⇒ 该判 `void` 却读成 `approved`（**假阴**）
+#     · `r354`：段长仅 23 ⇒ 400 字窗口**越界吃进下一段**的归档引用 ⇒ 该 `approved` 却读成 `void`（**假阳**）
+#   改后两件**同时归位**，三态总量不变（`0/10/4`）⇒ 纯判据修正，无盘面漂移。
+#   量具：`_dsh_tmp/recon/probe_open_decisions_span.py`（改前改后各跑一次，逐件列差异）。
+
+
+def seg_span(t: str, start: int) -> int:
+    """待拍段真实终点偏移（不含）：下一个标题行／下一个待拍锚／EOF，上限 `SEG_CAP`。"""
+    nl = t.find('\n', start)
+    frm = len(t) if nl < 0 else nl + 1
+    cands = []
+    h = SEG_HDR_RE.search(t, frm)
+    if h:
+        cands.append(h.start())
+    a = ANCHOR_RE.search(t, frm)
+    if a:
+        cands.append(a.start())
+    end = min(cands) if cands else len(t)
+    return min(end, start + SEG_CAP)
+
+
+def seg_of(t: str, start: int) -> str:
+    """**判据面** ＝ 待拍段整段（`judge_core` / `scan` / `--selftest` 共用 ⇒ 自检覆盖的就是生产路径）。"""
+    return t[start:seg_span(t, start)]
+
+
 def judge_core(t: str) -> tuple[bool, bool, int]:
     """判据内核 —— **单一来源**：`scan()` 与 `--selftest` 共用（`v1.8.71①` 同一事实三处口径）。
 
@@ -188,7 +220,7 @@ def judge_core(t: str) -> tuple[bool, bool, int]:
     mo = CLOSE_HDR_RE.search(t, start)
     if mo and mo.start() > start:
         return False, anchored, start
-    if CLOSED_RE.search(t[start:start + 400]):       # 待拍段首 400 字内有终态词
+    if CLOSED_RE.search(seg_of(t, start)):           # 待拍段**整段**内有终态词（2026-10-03 由"首 400 字"改为真实段边界）
         return False, anchored, start
     return True, anchored, start
 
@@ -311,7 +343,10 @@ def selftest() -> int:
         ('> 引用旧件：见 ## ✅ 销项 段\n\n## 【待拍板 · 1】甲案\n', True, CAND,
          '行内引文不算销项（r337/r341）⇒ 旧实现整件排除 ⇒ **本行会红**（r336 就是这个形态）'),
         ('正文随便写点什么\n', False, False, '无标记 ⇒ 不收录'),
-        ('## 【待拍板 · 1】甲案\n本段已裁决\n', False, CAND, '段内首 400 字有终态词 ⇒ 闭环'),
+        ('## 【待拍板 · 1】甲案\n本段已裁决\n', False, CAND, '段内（整段）有终态词 ⇒ 闭环'),
+        ('## 【待拍板 · 1】甲案\n' + '填' * 600 + '\n本段已裁决\n', False, CAND,
+         '**段边界回归（judge_core 面）**：终态词落在本段第 600 字 ⇒ 仍应闭环；'
+         '旧实现只看首 400 字 ⇒ **本行会红**'),
         ('**★【待拍板 · 1】加粗包裹标题**\n', True, CAND, '加粗包裹形态 ⇒ 认得锚'),
         ('# 甲案（销项标记行首锚）预演\n\n## 【待拍板 · 1】甲案\n\n## ✅ 销项\n',
          False, CAND, '**r343 真身**：H1 标题带「销项」字样在前、真销项段在后 ⇒ 仍应闭环；'
@@ -381,8 +416,33 @@ def selftest() -> int:
             ok = got_s == want_s
             bad += not ok
             print('  %s 态=%-9s %s' % ('PASS' if ok else '**FAIL**', got_s, why))
+    # —— 段边界回归（2026-10-03 修「硬截 400 字」· **走 seg_of 真路径**，不是直接喂 seg）——
+    #   旧实现 `t[start:start+400]` 双向都错：① 段长 489 的 r355 漏掉段内归档引用（**假阴**）
+    #                                       ② 段长 23 的 r354 越界吃进下一段的引用（**假阳**）
+    #   下列两条在旧实现下都会红；"把 seg_span 打桩成旧的 start+400" ⇒ selftest 整体必红
+    #   （外部阴性对照见 `_dsh_tmp/recon/probe_open_decisions_span.py`）。
+    seg_n = 0
+    if arch:
+        _t1 = '## 【待拍板 · 1】甲案\n' + '填' * 450 + '\n在 `%s` 里改一行\n' % _a
+        _k1, _, _s1 = judge_core(_t1)
+        _st1, _ = classify(_t1, seg_of(_t1, _s1), '')
+        _c1 = bool(_k1 and _st1 == 'void')
+        bad += not _c1
+        seg_n += 1
+        print('  %s 段边界①：归档引用落在段内 450 字之后 ⇒ 仍判 void；'
+              '旧实现只看首 400 字 ⇒ **本行会红**' % ('PASS' if _c1 else '**FAIL**'))
+        _t2 = '## 【待拍板 · 1】甲案\n本段是新的待拍事项\n\n## 二、别的段\n本段已裁决\n'
+        _k2, _, _ = judge_core(_t2)
+        bad += not _k2
+        seg_n += 1
+        print('  %s 段边界②（阴性对照）：终态词在**下一段** ⇒ 不得越界判闭环（r354 假阳同族）；'
+              '旧实现 400 字越界 ⇒ **本行会红**' % ('PASS' if _k2 else '**FAIL**'))
+    else:
+        print('  **FAIL** 段边界①输入端为空（归档脚本面 0 件）⇒ 造不出样本（坑 #95）')
+        bad += 1
+        seg_n += 1
     print('=== selftest: %s（%d 条对照，失败 %d）===' % ('PASS' if not bad else 'FAIL',
-                                                      len(cases) + len(rp) + nstates, bad))
+                                                      len(cases) + len(rp) + nstates + seg_n, bad))
     return 0 if not bad else 2
 
 
@@ -413,7 +473,7 @@ def scan() -> list[dict]:
             keep, anchored, start = judge_core(t)
             if not keep:
                 continue
-            seg = t[start:start + 400]                   # 待拍段的首 400 字
+            seg = seg_of(t, start)                       # 判据面 ＝ 待拍段**整段**（2026-10-03 由"首 400 字"改）；展示面仍由 head/HEAD_W 截断
             # 取段内第一句非空内容作摘要
             body = re.sub(r'\s+', ' ', re.sub(r'^[^\n]*\n', '', seg)).strip()
             state, reason = classify(t, seg, fn)         # 三态归类（判据见 classify；fn 供前案面检索）
@@ -502,7 +562,8 @@ def main(argv=None) -> int:
               '- **摘录起点**：**优先段标题锚**（行首 ＋ 可选标题级别 ＋ 可选加粗包裹）；'
               '找不到锚 ⇒ 降级为正文首个命中，**并在该项尾注明写「无段标题锚」**；',
               '- **整件排除**：`销项` 标题**且**位置晚于待拍段（行首锚 ⇒ 正文引文不算）；'
-              '外加待拍段首 400 字内出现「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一；',
+              '外加待拍段**整段**内出现「已拍板/已销项/已裁决/老大已拍/已定案/closed/已闭环」之一'
+              '（段边界 ＝ 下一个标题行／下一个待拍锚／EOF，上限 4000 字；2026-10-03 由"首 400 字"改为真实段边界）；',
               '- **三态分区**（2026-10-03 加 · 治「三类混计」）：① **待决策** ＝ 件内无 DSH 批复段'
               ' **且** 待拍段未引已归档脚本、r 号亦未命中前案面；② **已批未施工** ＝ 件内含 DSH 批复段'
               '（`REPLY_RE` 行首锚）**或** r 号命中 **跨文件前案面**（`PRECEDENT_FILES`：F1–F15 逐族裁决 ＋ '
