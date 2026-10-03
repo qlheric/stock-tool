@@ -8,6 +8,7 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.alert import AlertRecord, AlertRule
 from app.models.fundflow import BigDeal
+from app.services.big_deal_guard import filter_big_deals
 from app.models.indicator import IndicatorDaily
 from app.models.kline import KlineDaily
 from app.services.indicator_service import get_indicator_series
@@ -230,7 +231,9 @@ def _evaluate_rule(rule: dict) -> tuple[bool, str]:
 
         if rule["cond_type"] == "fund":
             ftype = params.get("type", "big_deal_buy")
-            deals = (
+            # 读取守卫：丢掉跨页「整段复现」的重复行（存量跨页重复 16036 行；写入侧已修）
+            deals = filter_big_deals(
+                db,
                 db.execute(
                     select(BigDeal)
                     .where(BigDeal.symbol == rule["symbol"])
@@ -238,7 +241,7 @@ def _evaluate_rule(rule: dict) -> tuple[bool, str]:
                     .limit(20)
                 )
                 .scalars()
-                .all()
+                .all(),
             )
             if not deals:
                 return False, ""

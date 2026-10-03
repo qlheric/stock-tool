@@ -3,6 +3,8 @@
 每个维度函数签名：evaluate(..., ctx) -> {score: -100~100, signals: [{name, desc, points}]}
 """
 
+from app.services.big_deal_guard import filter_big_deal_dicts
+
 
 # ============================================================
 # 技术面（权重 30%）
@@ -124,7 +126,11 @@ def evaluate_fund(stock: dict, big_deals: list, margin: list, industry_flow: dic
         signals.append({"name": name, "desc": desc, "points": points})
 
     # 大单：今日买入/卖出金额统计
+    # 求和前按保守判据去重（`big_deal_guard`：仅 >=50 行逐字重复的整段，同秒真多笔保留）。
+    # 注意：读取窗口 <=50 行时本调用恒为无损 no-op；真正的守卫在查询侧
+    # （`signal_service` / `stock_service` / `alert_service` 的 `filter_big_deals`）。
     if big_deals:
+        big_deals = filter_big_deal_dicts(big_deals)
         buy_amt = sum(d.get("amount") or 0 for d in big_deals if d.get("deal_type", "").find("买") >= 0)
         sell_amt = sum(d.get("amount") or 0 for d in big_deals if d.get("deal_type", "").find("卖") >= 0)
         net = buy_amt - sell_amt

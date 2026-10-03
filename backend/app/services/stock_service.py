@@ -9,6 +9,7 @@ from app.models.kline import KlineDaily
 from app.models.north_margin import MarginDetail
 from app.models.stock import StockBasic
 from app.models.enhance import FinancialMetric, StockNews, ValuationDaily
+from app.services.big_deal_guard import filter_big_deals
 from app.services.indicator_service import get_indicator_series, kline_to_df
 from app.signals.trend import analyze_trends
 from app.utils.stock_code import symbol_to_ts_code
@@ -176,7 +177,9 @@ def get_analysis(ts_code: str, kline_limit: int = 250) -> dict:
         indicators = [r for r in reversed(indicator_rows)]
 
         # 最近资金（大单）
-        big_deals = (
+        # 读取守卫：丢掉跨页「整段复现」的重复行（存量跨页重复 16036 行；写入侧已修）
+        big_deals = filter_big_deals(
+            db,
             db.execute(
                 select(BigDeal)
                 .where(BigDeal.symbol == stock.symbol)
@@ -184,7 +187,7 @@ def get_analysis(ts_code: str, kline_limit: int = 250) -> dict:
                 .limit(20)
             )
             .scalars()
-            .all()
+            .all(),
         )
         fund = [
             {

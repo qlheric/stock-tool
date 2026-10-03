@@ -12,6 +12,7 @@ from app.models.kline import KlineDaily
 from app.models.north_margin import MarginDetail
 from app.models.stock import StockBasic
 from app.models.enhance import FinancialMetric, StockNews, ValuationDaily
+from app.services.big_deal_guard import filter_big_deals
 from app.services.indicator_service import kline_to_df
 from app.signals import dimensions
 from app.signals.fusion import fuse
@@ -65,6 +66,19 @@ def get_signal(ts_code: str, market_temp: float | None = None, horizon: str | No
         trend = analyze_trends(kline_to_df(klines))
 
         # ---- 资金面数据 ----
+        # 读取守卫：丢掉跨页「整段复现」的重复行（存量跨页重复 16036 行；写入侧已修）
+        # 判据见 `big_deal_guard`：仅 >=50 行逐字重复的整段，同秒真多笔一律保留。
+        _deal_rows = filter_big_deals(
+            db,
+            db.execute(
+                select(BigDeal)
+                .where(BigDeal.symbol == stock.symbol)
+                .order_by(BigDeal.trade_time.desc())
+                .limit(50)
+            )
+            .scalars()
+            .all(),
+        )
         big_deals = [
             {
                 "amount": d.amount,
@@ -72,16 +86,7 @@ def get_signal(ts_code: str, market_temp: float | None = None, horizon: str | No
                 "price": d.price,
                 "trade_time": d.trade_time,
             }
-            for d in (
-                db.execute(
-                    select(BigDeal)
-                    .where(BigDeal.symbol == stock.symbol)
-                    .order_by(BigDeal.trade_time.desc())
-                    .limit(50)
-                )
-                .scalars()
-                .all()
-            )
+            for d in _deal_rows
         ]
         margin = (
             db.execute(
