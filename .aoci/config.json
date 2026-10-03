@@ -126,6 +126,61 @@
         "created_by": "aoci-init",
         "order": 106,
         "enabled": true
+      },
+      {
+        "rule_id": "excl-frontend-backstop-baseline",
+        "action": "exclude",
+        "pattern": "frontend/e2e/backstop/baseline",
+        "pattern_kind": "directory",
+        "reason": "截图基线为二进制，无模型可读内容",
+        "source": "user",
+        "created_by": "DSH",
+        "order": 0,
+        "enabled": true
+      },
+      {
+        "rule_id": "excl-frontend-distnew",
+        "action": "exclude",
+        "pattern": "frontend/dist.new",
+        "pattern_kind": "directory",
+        "reason": "构建产物，由源码生成，不入认知索引",
+        "source": "user",
+        "created_by": "DSH",
+        "order": 0,
+        "enabled": true
+      },
+      {
+        "rule_id": "excl-frontend-public-redcon",
+        "action": "exclude",
+        "pattern": "frontend/public/redcon",
+        "pattern_kind": "directory",
+        "reason": "生成的大屏交付页（非源）",
+        "source": "user",
+        "created_by": "DSH",
+        "order": 0,
+        "enabled": true
+      },
+      {
+        "rule_id": "excl-frontend-redcon-archive",
+        "action": "exclude",
+        "pattern": "frontend/_redcon-archive",
+        "pattern_kind": "directory",
+        "reason": "归档目录",
+        "source": "user",
+        "created_by": "DSH",
+        "order": 0,
+        "enabled": true
+      },
+      {
+        "rule_id": "excl-scripts-archive",
+        "action": "exclude",
+        "pattern": "scripts/archive",
+        "pattern_kind": "directory",
+        "reason": "归档脚本不再维护；索引面只覆盖现役件",
+        "source": "user",
+        "created_by": "DSH",
+        "order": 0,
+        "enabled": true
       }
     ]
   },
