@@ -418,9 +418,16 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-19-refine-shadow-experiment.md[SH8T]: F:共享精选层影子实验上线 | R:code:backend/app/services/refine_shadow_service.py | A:实验设计依据（判据事前写死） | S:最终排序全交给同一个精选函数；佐证是该加分项在本样本无正向信息
 2026-09-26-e3-caliber-redefinition.md[SH9T]: F:E3 验收口径重定与回放喂进化的处置（老大拍重新定） | R:code:backend/app/services/replay_eval.py | A:验收口径依据（v2） | S:达标须报四件套：有效独立样本、试验次数、样本外指标、折减后指标
 2026-10-01-立项-情绪分可复现性缺陷-dsh.md[SH9T]: F:立项：情绪分可复现性缺陷（历史日取值随调用时刻漂移） | R:code:backend/app/services/emotion_service.py | A:缺陷立案依据 | S:现场证据已亲验非推测；缺陷未修前不得用历史情绪分做验收
+2026-09-19-gate-publish-guard.md[SH9T]: F:闸门判态「发布完成」护栏（已落地上线） | R:code:backend/app/services/regime_gate.py | A:护栏依据（上线证据） | S:闸门态同一交易日会变；同一天曾出现十条判高潮与九条判冰点，完整数据实为冰点即误拦
+2026-09-19-emotion-source-unified-to-db.md[SH9T]: F:情绪态真源统一：校准链改读生产库 | R:code:backend/app/services/regime_service.py | A:真源依据 | S:两条情绪态链长期被当成一件事：读库永远当前对读冻结快照已停更；真源为生产库
+2026-09-19-e2e-cross-env-write.md[SH9T]: F:E2E 测试实例跨环境写入的处置（老大拍板三条都做） | R:code:AGENTS.md | A:拍板依据 | S:E2E 只隔离了数据库没隔离文件落点，曾有三只被写进生产 JSON
+2026-08-28-plugin-research.md[SH6T]: F:GitHub 插件调研：本体可视化、指标、进化三线推荐清单 | R:code:AGENTS.md | A:选型参考 | S:全部只读、未下载未安装；实际安装范围以用户确认为准
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
 2026-09-11-dsh-plugin-audit.md[SH7M]: F:排障记录：DSH 插件审计 | R:code:knowledge/INDEX.md | A:排障检索入口 | S:插件审计件：装前四步口径的实证留痕
 2026-09-08-timer-engine-rootcauses.md[SH8T]: F:排障记录：定时引擎根因集 | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:根因集：每条根因带复现命令；新根因追加而不是覆盖
 2026-09-04-network-outage-scheduler-stall.md[SH8T]: F:断网与调度停摆处置记录 | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:时间线必须带证据来源，不许只写结论
+2026-09-11-sqlite-wal-lab.md[SH8T]: F:SQLite WAL 实验：三种 checkpoint 的真实差异与读数不一致机制实证 | R:code:scripts/dsh_sqlite_wal_lab.py | A:复跑：backend 下 venv 跑 scripts/dsh_sqlite_wal_lab.py | S:不是读书笔记，是可复跑实验；复跑命令写在头部
+2026-08-28-monitoring-findings.md[SH7T]: F:运行监控发现与修复（监控窗口内发现 4 个问题并全部修复） | R:code:AGENTS.md | A:监控复盘入口 | S:监控窗口与采样频率要写死，结论才可核对
+2026-08-28-overview-datasource-fail.md[SH6T]: F:主页数据源失败排障 | R:code:backend/app/services/market_service.py | A:排障检索入口 | S:排障件须现象根因处置三段齐；数据源失败要与自身故障区分
