@@ -260,6 +260,7 @@ seat_matcher.py[DB6T]: F:席位匹配服务：营业部名称到游资（纯函�
 zt_service.py[KA7T]: F:B3 涨停情绪纯函数（可单测，不依赖数据库与第三方库） | R:code:backend/app/services/emotion_service.py | A:merge_zt_detail 与 calc_sentiment | S:纯函数：炸板率、连板高度、梯队、晋级率速算，不得在此连库
 news_service.py[DB5T]: F:市场快讯聚合：实时财经快讯加利好利空与板块标注 | R:code:backend/app/services/fetch_news_flash_service.py | A:被主页与 API 调用 | S:展示层聚合件：数据已在采集侧过滤，此处不再改判据
 ingest_zt.py[PD6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的入库逻辑（幂等 upsert） | R:code:backend/app/services/fetch_zt_service.py | A:被采集链路调用 | S:采集记录可能缺字段，构造 ORM 时只传模型实际存在的列
+ingest_pledge.py[PD6T]: F:P2 排雷：股权质押数据入库逻辑（幂等 upsert，已存在则跳过） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:幂等靠已存在判断；跳过不等于更新，字段变更须显式处理
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -300,6 +301,10 @@ alert.py[EA5T]: F:预警 API 路由：规则 CRUD、触发记录、手动扫描 
 journal.py[EA5T]: F:P3 交易日记 API 路由：日记 CRUD 与复盘统计 | R:code:backend/app/services/journal_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 journal_service
 etf.py[EA5T]: F:ETF API 路由：场内场外筛选、板块分类、搜索、优质罗列 | R:code:backend/app/services/etf_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 etf_service
 qr.py[EA4T]: F:手机访问二维码 API：生成可被微信扫码打开的链接二维码 | R:code:AGENTS.md | A:HTTP 路由（挂 main.py） | S:生成的是内网地址二维码，只在同网段可用，别当公网入口
+sim.py[EA5T]: F:模拟盘 API 路由 | R:code:backend/app/services/sim_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；模拟盘与真实持仓分账
+screener.py[EA5T]: F:选股器 API 路由 | R:code:backend/app/services/screener_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 screener_service
+stock.py[EA4T]: F:个股分析 API 路由 | R:code:backend/app/services/stock_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 stock_service
+emotion.py[EA5T]: F:市场情绪周期 API 路由 | R:code:backend/app/services/emotion_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 emotion_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -333,6 +338,11 @@ strategy_parameter.py[PD9T]: F:策略因子参数进化模型：进化出的最�
 financial_factor.py[PD7T]: F:财务因子落库模型（首批 5 因子） | R:code:backend/app/services/financial_factor_service.py | A:被 ORM 层 import | S:口径按权威学习笔记与四表字段实测；主源 fina_indicator，字段含义不得改
 emotion.py[PD8T]: F:市场情绪周期数据模型：每日情绪指标快照 | R:code:backend/app/services/emotion_service.py | A:被 ORM 层 import | S:每日一个快照而不是截面；补历史只能回填，不可修改已发快照
 rebound_trigger.py[PD6T]: F:A 杀反抽战法触发记录 ORM 模型 | R:code:backend/app/models/rebound_watch.py | A:被 ORM 层 import | S:与观察池分表：池子是候选，本表是触发
+fundflow.py[PD6T]: F:资金流向 ORM 模型 | R:code:backend/app/services/fund_overview_service.py | A:被 ORM 层 import | S:东财个股主力资金接口在本环境不可用，采用替代组合
+alert.py[PD6T]: F:预警规则与触发记录 ORM 模型 | R:code:backend/app/services/alert_service.py | A:被 ORM 层 import | S:规则与触发表成对；触发记录只增不改，用于回溯误报
+watch_pick.py[PD7T]: F:明日关注记录模型：每日复盘生成的次日观察候选与回填验证 | R:code:backend/app/services/tomorrow_watch_service.py | A:被 ORM 层 import | S:多源组合生成；候选必须回填验证，否则无法算有效性
+futures_market.py[PD5T]: F:股指期货与国际市场 ORM 模型 | R:code:backend/app/collectors/fund_adapter.py | A:被 ORM 层 import | S:外围数据只作环境参考，不直接进选股信号
+dragon_pick.py[PD6T]: F:微龙战法选股记录模型：每日精选与回填涨跌（用于胜率验证） | R:code:backend/app/services/microdragon_service.py | A:被 ORM 层 import | S:独立战法：不参与终极进化且权重恒 1.0；回填只用于自身胜率验证
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
