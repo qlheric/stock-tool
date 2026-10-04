@@ -261,6 +261,7 @@ unlock_service.py[DB6T]: F:P2 限售解禁风控服务：解禁冲击分级与�
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
 trend.py[KA8M]: F:趋势状态机：单周期趋势判断、强度评分、多周期共振 | R:code:backend/app/signals/dimensions.py | A:被信号链路 import | S:多周期共振规则须与单周期口径一致，不得各写一套
 price_levels.py[KA7S]: F:参考价位计算：支撑/压力/买入/止损/目标 | R:code:backend/app/services/signal_service.py | A:被信号卡链路 import | S:支撑与压力口径固定（近20日极值加 BOLL 加均线加斐波那契），不得私改
+fusion.py[KA9T]: F:信号融合引擎：五维加权到综合分，输出方向、置信度、市场乘数 | R:code:backend/app/signals/dimensions.py | A:被信号卡链路 import | S:公式固定为各维度分值乘权重求和；权重改动等于改全部信号
 
 ===G:/workagent1/stock-tool/backend/app/quant/===
 ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | A:被量化引擎 import | S:复式追加不删：任何变动成对追加，绝不 UPDATE/DELETE 原记录
@@ -286,6 +287,7 @@ reports.py[EA6S]: F:复盘报告 API 路由（按日期做文件缓存） | R:co
 concept.py[EA6T]: F:东财概念板块与成分股 API 路由 | R:code:backend/app/services/concept_service.py | A:HTTP 路由（挂 main.py） | S:与 market_struct 的 concepts 不同源（东财成分股对同花顺指数），勿混用
 tail.py[EA5T]: F:盘尾宝 API 路由（收盘前综合选股） | R:code:backend/app/services/tail_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 tail_service
 morning.py[EA5T]: F:早盘宝 API 路由 | R:code:backend/app/services/morning_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 morning_service
+market.py[EA5T]: F:大盘总览 API 路由 | R:code:backend/app/services/market_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 market_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -303,12 +305,17 @@ evolution.py[PD8T]: F:策略自我进化 ORM 模型（每日选股快照、回�
 __init__.py[PD5T]: F:ORM 模型包出口：汇总各表模型供 import | R:code:backend/app/models/market_struct.py | A:被全后端 import（Base 与模型） | S:新表必须在此登记，否则建表与迁移会漏
 risk.py[PD9T]: F:P0 风控 ORM 模型：资金账本、权益快照、交易计划 | R:code:backend/app/services/risk_service.py | A:被 ORM 层 import | S:资金账本是年度收益的资金基准；权益快照是回撤预警的数据基础
 pledge.py[PD6T]: F:P2 排雷 ORM 模型：股权质押风险 | R:code:backend/app/services/pledge_service.py | A:被 ORM 层 import | S:质押行按公告日时点可用；不得使用未来公告
+concept.py[PD6T]: F:东财概念板块成分股映射模型 | R:code:backend/app/services/concept_service.py | A:被 ORM 层 import | S:数据源为东财自实现直连（akshare 封装在此环境不可靠）
+regime_gate_shadow.py[PD9T]: F:环境闸门影子记录模型（先影子后拦截阶段的证据表） | R:code:backend/app/services/regime_gate.py | A:被三入口写、被影子报告读 | S:落库须含当时反前视环境态与闸门档案，否则日后答不出若生效会少做多少单
+selection_run.py[PD9T]: F:选股层完成记录：区分跑了但 0 合格与没跑的唯一凭据 | R:code:backend/app/services/evolution_service.py | A:被各选股入口写 | S:生产端原先没有任何字段能区分这两件事；本表就是那个凭据
+morning_pick.py[PD6T]: F:早盘宝选股记录模型：每日选股与评分因子明细（按能力维度统计胜率） | R:code:backend/app/services/morning_service.py | A:被 ORM 层 import | S:设计目标为保留高胜率能力、清理低胜率能力；明细字段少一个就统计不出
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
 
 ===G:/workagent1/stock-tool/backend/app/indicators/===
 overlap.py[KA7T]: F:均线类指标：MA、EMA、BOLL | R:code:backend/app/services/indicator_service.py | A:传入含 close 的 DataFrame，函数追加列并返回 | S:2026-08-28 起改用 pandas-ta-classic，不要回头自写公式
+momentum.py[KA6T]: F:动量类指标：MACD、KDJ、RSI（通达信口径） | R:code:backend/app/indicators/overlap.py | A:被指标计算链路 import | S:按通达信口径（参数与算法照它），不得用别的库默认参数
 
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
