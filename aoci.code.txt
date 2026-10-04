@@ -880,3 +880,6 @@ uzi-skill.md[XO5S]: F:外部游资技能主定义 | R:code:skills-ref/uzi-readme
 uzi-trap-detector.md[XO5T]: F:外部排雷探测技能参考 | R:code:backend/app/services/finance_risk_service.py | A:比对排雷口径时读 | S:外部件；其排雷口径可能与本项目不同，比对后再用
 _download_log.txt[XO3T]: F:外部件下载日志（非源件） | R:code:skills-ref/uzi-skill.md | A:追溯来源时读 | S:下载过程记录非源件；只作来源追溯
 _download_log2.txt[XO3T]: F:外部件下载日志续（非源件） | R:code:skills-ref/_download_log.txt | A:追溯来源时读 | S:下载过程记录非源件；只作来源追溯
+uzi_seat_db_py.py[XO6M]: F:游资席位速查表（席位结构化镜像，便于导入） | R:code:skills-ref/uzi-seat-encyclopedia.md | A:查席位与匹配逻辑时读 | S:匹配逻辑是营业部名称含席位关键字即认定该游资在场；本件是数据真身
+youzi-readme.md[XO5M]: F:外部游资短线交易系统技能说明 | R:code:skills-ref/youzi-skill.md | A:引入前读 | S:外部件（宽松许可，版本二）：以情绪周期、龙头战法与概率思维为核心
+youzi-skill.md[XO5S]: F:外部游资短线交易系统技能定义 | R:code:skills-ref/youzi-readme.md | A:引入前读 | S:外部件定义：由短线风格素材提炼，触发词为股短线、游资、打板、龙头
