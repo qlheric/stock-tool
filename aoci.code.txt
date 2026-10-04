@@ -157,6 +157,8 @@ _proxy_guard.py[IN9S]: F:系统与环境代理守卫：死代理不得让外部�
 unlock_adapter.py[IN6S]: F:P2 限售解禁适配器（东财 datacenter-web，全市场区间查询） | R:code:backend/app/services/finance_risk_service.py | A:被排雷采集链路调用 | S:龙虎榜、解禁、两融共用同一东财接口；改参数会影响三处
 sentiment.py[KA6S]: F:金融新闻情感分析引擎（规则式） | R:code:backend/app/collectors/sentiment_lexicon.py | A:被新闻分析链路调用 | S:事件模式快速判定：强信号直接返回，不再走细粒度打分
 _timeout_patch.py[IN9T]: F:全局网络补丁：补默认超时；死代理不静默（直连优先） | R:code:backend/app/collectors/_proxy_guard.py | A:在 app 包导入时执行 | S:事故：无超时会让全市场补拉线程卡死并留锁残留；补丁随导入生效
+tencent_kline_adapter.py[IN7T]: F:腾讯前复权日K 适配器（HTTP，不封 IP） | R:code:backend/app/collectors/akshare_adapter.py | A:被 K 线补拉链路调用 | S:返回 qfqday 前复权行（日期/开/收/高/低/量），格式固定
+tencent_quote_adapter.py[IN7T]: F:腾讯实时行情适配器（指数与个股，2 秒滚动、HTTP 轻量） | R:code:backend/app/collectors/spot_adapter.py | A:被盘中秒级链路调用 | S:GBK 编码、字段以波浪号分隔；指数与个股同构且索引固定
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -251,6 +253,9 @@ rate_label.py[FA8T]: F:率到域标签的唯一出口：凡随样本域变化的
 money_effect_service.py[KD7S]: F:赚钱效应 3 到 5 日趋势：判断市场赚钱效应升温或降温 | R:code:backend/app/services/money_effect_gate.py | A:被选股与闸门链路调用 | S:单日值波动大，看最近三日均值对比再前三日；游资口径
 fetch_zt_service.py[IN6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的采集更新（定时入口，可手动回补） | R:code:backend/app/collectors/zt_adapter.py | A:定时任务入口，也可手动回补 | S:采集与入库分离；回补不得产生重复行
 factor_admission.py[KA9T]: F:因子显著性准入闸门（先数据后权重制度化） | R:code:backend/app/services/financial_factor_service.py | A:被因子准入与进化链路调用 | S:判据：t 绝对值不低于 2 且 p 小于 0.05 且方向跨窗口稳定才 PASS
+etf_pump.py[KA6T]: F:ETF 炒作甄别：识别情绪炒作标的（防卖情绪） | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路调用 | S:触发任一维度即降级或标记：宁可降级不可放过
+watch_service.py[DB5T]: F:自选股服务：CRUD 与盯盘列表数据 | R:code:backend/app/services/stock_service.py | A:被 API 调用 | S:自选股是用户面数据，不得混入选股与进化口径
+unlock_service.py[DB6T]: F:P2 限售解禁风控服务：解禁冲击分级与未来 N 天解禁预警 | R:code:backend/app/collectors/unlock_adapter.py | A:被排雷与风控链路调用 | S:预警窗口天数须可配；分级只分档、不预测涨跌
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -280,6 +285,7 @@ risk.py[EA6S]: F:P0 风控 API 路由：年度收益/回撤预警/交易计划/�
 reports.py[EA6S]: F:复盘报告 API 路由（按日期做文件缓存） | R:code:backend/app/services/report_service.py | A:HTTP 路由（挂 main.py） | S:报告生成约 60 到 90 秒，按日期落盘缓存、当天只生成一次
 concept.py[EA6T]: F:东财概念板块与成分股 API 路由 | R:code:backend/app/services/concept_service.py | A:HTTP 路由（挂 main.py） | S:与 market_struct 的 concepts 不同源（东财成分股对同花顺指数），勿混用
 tail.py[EA5T]: F:盘尾宝 API 路由（收盘前综合选股） | R:code:backend/app/services/tail_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 tail_service
+morning.py[EA5T]: F:早盘宝 API 路由 | R:code:backend/app/services/morning_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 morning_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -300,3 +306,9 @@ pledge.py[PD6T]: F:P2 排雷 ORM 模型：股权质押风险 | R:code:backend/ap
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
+
+===G:/workagent1/stock-tool/backend/app/indicators/===
+overlap.py[KA7T]: F:均线类指标：MA、EMA、BOLL | R:code:backend/app/services/indicator_service.py | A:传入含 close 的 DataFrame，函数追加列并返回 | S:2026-08-28 起改用 pandas-ta-classic，不要回头自写公式
+
+===G:/workagent1/stock-tool/backend/app/utils/===
+trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
