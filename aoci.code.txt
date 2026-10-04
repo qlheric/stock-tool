@@ -184,9 +184,16 @@ refine_shadow_service.py[TA8M]: F:影子实验服务：在真实 Top-N 之外按
 heartbeat_service.py[OO7M]: F:风控心跳聚合服务：把已有留痕聚合成一个响应 | R:code:backend/app/services/risk_service.py | A:被 API 与看板调用 | S:只读零副作用：不改任何 job 行为、不引入新写入
 position_signal_service.py[DA9M]: F:持仓卖出信号服务：趋势破坏/移动止损/情绪退潮/临近止盈 | R:code:backend/app/services/realtime_alert_service.py | A:纯函数 calc_position_signals 与 DB 函数 get_position_sell_signals | S:纯函数不连库；止损口径以本件为准，别处不得另立
 news_effect_service.py[KA7M]: F:消息有效性进化服务：新闻与政策事件到市场影响的把握与进化 | R:code:backend/app/services/fetch_enhance_service.py | A:被分析与进化链路调用 | S:新闻到影响必须可复算，不得只给定性结论
+alert_service.py[DB7M]: F:预警服务：规则 CRUD ＋ 触发判定 ＋ 冷却 ＋ 推送 | R:code:backend/app/services/realtime_alert_service.py | A:被 API 调用 | S:价格规则用日K收盘价判定；实时判止损在 realtime_alert_service
+stock_card_service.py[DB6M]: F:个股速查卡：聚合个股一页通（基本信息/板块/行情/财务/估值/解禁/质押/龙虎榜/题材） | R:code:backend/app/services/market_struct_service.py | A:被 API 调用 | S:数据全部来自现有表、无新数据源；StockBasic 按 symbol 精确匹配
+oos_split.py[TA8M]: F:真样本外切分（purged 加 embargo） | R:code:backend/app/services/backtest_service.py | A:被回测与验收链路调用 | S:原 split_dates 只切尾 30% 当对照、搜索仍用全窗口，属样本内自证
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
 
 ===G:/workagent1/stock-tool/backend/app/quant/===
 ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | A:被量化引擎 import | S:复式追加不删：任何变动成对追加，绝不 UPDATE/DELETE 原记录
+market_rules.py[KA9M]: F:A 股市场规则引擎（量化引擎地基） | R:code:backend/app/quant/ledger.py | A:被量化引擎 import | S:规则按本仓数据口径落地（涨跌停/停牌/费用），不得照抄外仓数值
+
+===G:/workagent1/stock-tool/backend/app/===
+main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
