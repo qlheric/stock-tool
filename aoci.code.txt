@@ -623,6 +623,12 @@ _posttrade_now.py[XZ4T]: F:手动触发盘后增量与胜率回填，验证样�
 _diag_sector.py[XZ3T]: F:诊断行业分类覆盖率 | R:code:backend/app/services/board_service.py | A:跑诊断 | S:只诊断覆盖率不做补齐，补齐另有件
 diag_fx8.py[XZ3T]: F:临时脚本：重拉外汇入库并补算涨跌幅前值 | R:code:backend/app/services/ingest_ext.py | A:跑重拉 | S:重拉单日会缺涨跌幅前值，必须一并补算否则涨跌幅为假
 _qt_probe.py[IN5T]: F:探测实时行情字段格式（指数与个股，秒级滚动用） | R:code:backend/app/collectors/tencent_quote_adapter.py | A:跑探测 | S:探测的是字段格式，因为秒级滚动链路依赖字段位置
+diag_market.py[XZ3T]: F:临时脚本：测试大盘指数实时与市场活跃度接口 | R:code:backend/app/services/market_service.py | A:跑测试 | S:临时脚本，只做接口可用性验证，不是常驻件
+fix_gaps.py[IN7T]: F:按交易日历补拉日线缺口 | R:code:backend/app/services/fetch_service.py | A:在 backend 下跑（默认全市场补缺） | S:按交易日历判断缺口，用自然日会误报
+_sina_hq_probe.py[IN5T]: F:探测实时行情接口（美股、港股、外汇）的字段格式 | R:code:backend/app/collectors/sina_realtime_adapter.py | A:跑探测 | S:探测字段格式，三个市场的字段布局各不相同
+count_rows.py[XZ3T]: F:表行数统计（仅按文件名可知，文件无文档字符串） | R:code:backend/app/core/database.py | A:跑计数 | S:无文档字符串，故只按文件名描述用途、未加任何推断；只读计数
+fetch_market.py[IN6T]: F:国际市场数据采集：美股指数、全球指数、外汇 | R:code:backend/app/services/fetch_ext_service.py | A:在 backend 下跑（默认近三十天） | S:外围数据只作环境参考，不直接进选股信号
+backfill_industry.py[PD6T]: F:行业分类回填（仅按文件名可知，文件无文档字符串） | R:code:backend/app/services/board_service.py | A:跑回填 | S:无文档字符串，故只按文件名描述；行业映射是证券归属的唯一口径
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
