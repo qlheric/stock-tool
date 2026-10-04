@@ -400,11 +400,17 @@ stock_code.py[FA6T]: F:股票代码通用工具函数 | R:code:backend/app/core/
 ===G:/workagent1/stock-tool/knowledge/===
 schedule.md[SH9L]: F:stock-tool 排期与待办清单（延时工作与定时工作） | R:code:AGENTS.md | A:被每日 cron 的到期提醒读取 | S:所有延时与定时工作的唯一权威记录；改完必须同步更新本文档状态
 INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:code:knowledge/schedule.md | A:检索入口（记忆库） | S:新增内容必须同步更新本索引；规则见 stock-tool 技能的记忆库节
+2026-09-07-deploy-checklist.md[SH7T]: F:部署检查清单 | R:code:AGENTS.md | A:部署前逐条勾 | S:部署清单逐条可核，不许写不可判定的注意事项
 
 ===G:/workagent1/stock-tool/knowledge/decisions/===
 2026-09-28-decision-log-reflection-loop-spec-dsh.md[SH8M]: F:决策日志与反思闭环的字段级 spec（老大已拍） | R:code:backend/app/models/decision_log.py | A:实现依据（字段级） | S:字段级 spec 即实现与验收的同一口径，改字段即改验收
 2026-09-11-winrate-methodology.md[SH8M]: F:胜率方法论（决策件） | R:code:backend/app/services/trading_style.py | A:口径依据（胜率与达标线） | S:胜率口径的方法论出处：改判据须回本件对齐
+2026-09-30-立项-情绪评分阈值回放校准-dsh.md[SH8T]: F:立项件：情绪评分阈值回放校准 | R:code:backend/app/services/emotion_service.py | A:立项依据（回放校准） | S:立项件：判据与验收线在此写死，实现须回本件对齐
+2026-09-26-expected-offline-window-and-no-slot-replay.md[SH8T]: F:决策件：预期断网窗口与不做补跑 | R:code:AGENTS.md | A:口径依据（断网处置） | S:窗口内失败属预期且不补跑；恢复后只核查补拉
+2026-09-25-concept-board-permanent-gap.md[SH8T]: F:概念板块覆盖缺口登记（板块表与成分股表） | R:code:backend/app/services/concept_service.py | A:缺口权威登记（改判据前先查） | S:缺口登记件：修订须写日期与轮次，范围一改标题同步改
+2026-09-06-collab-architecture-v2.md[SH8T]: F:协作架构 v2（决策件） | R:code:AGENTS.md | A:协作口径依据 | S:协作架构的权威版本；与 v1 冲突时以本件为准
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
 2026-09-11-dsh-plugin-audit.md[SH7M]: F:排障记录：DSH 插件审计 | R:code:knowledge/INDEX.md | A:排障检索入口 | S:插件审计件：装前四步口径的实证留痕
+2026-09-08-timer-engine-rootcauses.md[SH8T]: F:排障记录：定时引擎根因集 | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:根因集：每条根因带复现命令；新根因追加而不是覆盖
