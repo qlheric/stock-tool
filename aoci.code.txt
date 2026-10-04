@@ -476,3 +476,6 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
 2026-08-28-two-level-launch.md[SH7T]: F:两级架构启动执行记录 | R:code:knowledge/decisions/2026-08-26-two-level-arch.md | A:上线留痕（含验证列） | S:执行记录须带验证列，每项写清怎么验
 2026-08-30-d8-theory-batch.md[SH8T]: F:投资理论落地执行记录（Top5 全部落地） | R:code:backend/app/services/exit_rules.py | A:落地留痕（理论到实现） | S:主线是少亏大于选股：每项都是亏钱轻仓、破位快止损、让利润奔跑的机械实现
+
+===G:/workagent1/stock-tool/frontend/src/api/===
+client.ts[IE9L]: F:后端 API 客户端与类型定义（前端唯一出口） | R:code:backend/app/main.py | A:前端各页 import { api, type ... } | S:类型与调用的唯一出口；改字段即改前端契约，各页都从它取类型
