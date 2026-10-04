@@ -1,8 +1,9 @@
 """秒级实时预警服务（2026-09-22 立）—— 白名单秒级轮询，实时价判止损。
 
-现状问题（诊断，2026-09-22）：
-  - `alert_service._evaluate_rule` / `position_signal_service` 判的是 `KlineDaily.close`（日K收盘价），
+历史问题（诊断于 2026-09-22 · **2026-10-04 已消，见下行注记**）：
+  - 当时 `alert_service._evaluate_rule` / `position_signal_service` 判的是 `KlineDaily.close`（日K收盘价），
     盘中每 3 分钟扫一次、读的却是上一交易日收盘价 = 「盘后信号 + 盘中空扫」，止损晚一步。
+  - **⚠️ 本段为历史留档（2026-10-04 DSH 注）：`AlertRule` 价格类规则已接实时链** —— `alert_service.get_price_for_alert()` **实时优先**（腾讯 qt 秒级源）、失败才降级日K并强制标注（`price_source`／`price_ts`），判定分支见 `alert_service.py:237-251`（派单 `20261002-2221`）。**不要再据本段判断当前行为。**
   - 秒级腾讯源（`tencent_quote_adapter`，2s 滚动、一次批量约 50ms、88 字段）**现成，但没接进预警链**。
 
 本服务：白名单（止损盯盘 + 持仓，几十只）秒级拉实时价 → 实时判止损 → 触发即推送。
