@@ -572,6 +572,15 @@ dsh_status_scan.py[TA6M]: F:状态检查：队列与归档两份台账读数对�
 dsh_cron_herd_verify.py[RA8M]: F:雷群复核：精确到时分并区分 agent 与命令任务 | R:code:AGENTS.md | A:跑（退出码零即无红） | S:会话类任务同刻两条以上报红、全量同刻六条以上报黄；退出码零即无红
 dsh_preflight_check_20260915.py[TA5S]: F:盘前巡检只读查询 | R:code:backend/scripts/dsh_state_probe.py | A:跑（只读） | S:只读模式并设查询只读开关，不改任何数据
 dsh_timer_jobs_probe.py[RA7M]: F:定时任务台账与告警表状态探针（只读） | R:code:backend/app/collectors/scheduler.py | A:跑（只读） | S:台账与告警表必须一起看，只看台账会漏掉已告警但仍在跑的任务
+dsh_batch2_verify.py[TA7M]: F:batch2 验收：死守卫与六处交付件指纹 | R:code:backend/app/collectors/_proxy_guard.py | A:跑验收 | S:死守卫最关键，与交付件指纹分两类验
+dsh_morning_lock_guard.py[RA8M]: F:早盘宝产物守护（过渡护栏：只读加告警，不改任何生产逻辑） | R:code:backend/app/services/morning_service.py | A:跑守护（只读加告警） | S:早盘宝曾因外部源全灭整天消失且零告警，本件是正式单落地前的过渡护栏
+dsh_pendref_map.py[XD6M]: F:数字核对与待审件的引用映射（供机械销项定位） | R:code:backend/scripts/dsh_close_out.py | A:跑映射 | S:为机械销项提供定位，销项要能自动找到件
+dsh_morning_pick_diag.py[TA6M]: F:早盘宝当日产出诊断（只读） | R:code:backend/app/services/morning_service.py | A:跑诊断（只读） | S:只读诊断：先看今天到底产出了没有
+backfill_kline_tencent.py[IN7M]: F:腾讯前复权日线应急回补（替代方案，HTTP 不封 IP） | R:code:backend/app/collectors/tencent_kline_adapter.py | A:按股票代码跑回补 | S:应急回补指定股票，作为另一通道的替代且不封 IP
+sqlite_tune.py[PR7M]: F:数据库快速优化：建索引、清理超期估值、更新统计 | R:code:backend/app/core/database.py | A:跑优化 | S:三步顺序固定，更新统计必须在清理之后才有意义
+dsh_cron_collision.py[RA7M]: F:雷群排查：列出所有启用任务的调度并算出同刻启动碰撞 | R:code:backend/scripts/dsh_cron_herd_verify.py | A:跑排查 | S:要算同刻启动的碰撞，不是只看有没有配
+dsh_stagger_watch.py[RA7M]: F:错峰后的首轮真触发与进化守候取证（后台跑，定点出结果） | R:code:backend/scripts/dsh_cron_collision.py | A:后台跑并在定点收结果 | S:错峰是否真生效要看首轮是否真触发，而不是看配置
+backfill_emotion.py[PD6S]: F:回填情绪历史：最近十个交易日的计算与保存 | R:code:backend/app/services/emotion_service.py | A:跑回填 | S:窗口为最近十个交易日；回填不得修改已发快照
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
