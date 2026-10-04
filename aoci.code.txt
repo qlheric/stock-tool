@@ -446,6 +446,10 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-29-emotion-series-caliber-rebuilt-is-truth-dsh.md[SH9T]: F:情绪序列口径裁定：以重建 CSV 序列为准 | R:code:backend/app/services/emotion_service.py | A:真相源裁定 | S:真相源是重建序列文件；涨跌家数涨停跌停最高连板成交额一律引用它
 2026-09-20-panel-point-in-time-universe.md[SH9T]: F:面板前视性偏差处置：历史评估用时点宇宙，实盘清单不动 | R:code:scripts/claude_factor_panel_v1.py | A:偏差处置依据 | S:历史评估用时点宇宙，但实盘清单不动，两件事不能混
 2026-08-30-tushare-integration.md[SH7T]: F:外部数据源接入实测与档位记录 | R:code:backend/app/collectors/tushare_adapter.py | A:接口档位依据（限频） | S:真实限频是实测出来的；积分档位与用途一并记录
+2026-09-20-grayscale-expectation-downgrade.md[SH9T]: F:低分位灰度：继续跑，但只作记录与自动化载体，不作正收益预期 | R:code:scripts/claude_lowdecile_grayscale.py | A:老大拍定（拍甲） | S:继续跑但只作记录与自动化载体，不作正收益预期
+2026-09-18-windows-update-active-hours.md[SH8T]: F:系统自动更新：放行并盘中禁重启（结论为无需改动） | R:code:AGENTS.md | A:裁定口径（防再挂清单） | S:裁定是不阻断更新但盘中不得重启；本件存在的理由是该问题曾连挂多轮
+2026-09-12-prod-write-authorization-2.md[SH9T]: F:生产库写入授权书（第 2 号） | R:code:knowledge/decisions/2026-09-12-prod-write-authorization-register.md | A:授权书（扩池写入与每日 WAL 收缩） | S:只有追认没有授权书，故本件补正；写库授权必须成文
+2026-09-28-min-samples-caliber-ruling-dsh.md[SH9T]: F:最小样本数口径裁定：先激活、不动阈值、用真实读数决定 | R:code:backend/app/services/strategy_evolve_params.py | A:口径裁定（量纲澄清） | S:先澄清量纲否则会拍错：训练段天数与每组命中样本数是两个量纲
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
