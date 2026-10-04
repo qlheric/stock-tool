@@ -230,10 +230,14 @@ profit_effect_service.py[KD7S]: F:赚钱效应指标：个股层面近期持有�
 tushare_check_service.py[IN7S]: F:Tushare 每日交叉校验服务：捕捉数据源漏掉的新股等 | R:code:backend/app/collectors/tushare_adapter.py | A:每日一次（股票列表刷新后） | S:对账件：只报差异不自动改库；差异须留痕
 fetch_pledge_service.py[IN6S]: F:P2 排雷：股权质押数据采集编排（采集与幂等入库，逐接口独立容错） | R:code:backend/app/collectors/pledge_adapter.py | A:被定时采集调用 | S:逐接口独立容错：单接口失败不得拖垮整批
 fetch_market_struct_service.py[IN6S]: F:P1 市场结构数据采集编排（采集与幂等入库，逐接口独立容错） | R:code:backend/app/services/fetch_pledge_service.py | A:被定时采集调用 | S:与质押采集同构：逐接口独立容错、入库幂等
+emotion_factor_batch.py[KD7S]: F:跑批：K线聚合为情绪因子日频序列与全市场等权收益（零新源、可回放） | R:code:backend/app/services/emotion_factor_ic.py | A:跑批调用（产出 6 个日频因子序列） | S:情绪因子是全市场单值日频序列而非截面；零新源、可回放
+emotion_factor_ic.py[KA8S]: F:日频情绪因子的 IC 与 IR 校验工具 | R:code:backend/app/services/emotion_service.py | A:被因子验收链路调用 | S:情绪因子是全市场单值日频序列，月度截面 IC 不适用
+ingest_ext.py[PD6S]: F:资金、衍生品与国际化市场数据的入库逻辑（幂等 upsert） | R:code:backend/app/services/fetch_ext_service.py | A:被采集链路调用 | S:入库幂等：重复采集不得产生重复行
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
 trend.py[KA8M]: F:趋势状态机：单周期趋势判断、强度评分、多周期共振 | R:code:backend/app/signals/dimensions.py | A:被信号链路 import | S:多周期共振规则须与单周期口径一致，不得各写一套
+price_levels.py[KA7S]: F:参考价位计算：支撑/压力/买入/止损/目标 | R:code:backend/app/services/signal_service.py | A:被信号卡链路 import | S:支撑与压力口径固定（近20日极值加 BOLL 加均线加斐波那契），不得私改
 
 ===G:/workagent1/stock-tool/backend/app/quant/===
 ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | A:被量化引擎 import | S:复式追加不删：任何变动成对追加，绝不 UPDATE/DELETE 原记录
@@ -249,10 +253,16 @@ logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 impor
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
+risk.py[EA6S]: F:P0 风控 API 路由：年度收益/回撤预警/交易计划/持仓集中度 | R:code:backend/app/services/risk_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 risk_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
 signal_source.py[PA8S]: F:生产选股记录到 Signal 列表的适配（阶 1） | R:code:backend/app/quant/adapters/result_sink.py | A:被量化引擎 import | S:两条纪律都来自已付代价的教训：按来源日对齐、不得用未来信息
+market_source.py[PA7S]: F:数据库到引擎输入的适配（阶 1） | R:code:backend/app/quant/adapters/signal_source.py | A:只被影子脚本调用，不改现有链路 | S:只被影子脚本调用；四条契约硬条款在构造期强制
 
 ===G:/workagent1/stock-tool/backend/app/models/===
 market_struct.py[PD6S]: F:P1 市场结构 ORM 模型：龙虎榜/活跃营业部/概念指数/概念事件/北向历史 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import（建表与查询） | S:空桶语义与 service 一致：空返回 None 而非 0
+zt_pool.py[PD6S]: F:B3 涨停四池、涨停揭秘与同花顺热点 ORM 模型 | R:code:backend/app/collectors/zt_adapter.py | A:被 ORM 层 import | S:唯一键须能防重复采集：四池同日同票不得重复
+
+===G:/workagent1/stock-tool/backend/app/tools/===
+obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
