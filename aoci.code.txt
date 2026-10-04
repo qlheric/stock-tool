@@ -468,6 +468,10 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-19-no-switch-channels-to-ps7.md[SH8T]: F:员工通道不切 PowerShell 7（维持 5.1，全员不动） | R:code:AGENTS.md | A:老大裁定（不换） | S:裁定是不换；本件存在的理由是防止见新版就升级
 2026-09-09-financial-factor-ic-gate.md[SH8T]: F:财务因子 IC 结果驱动的策略决策（老大拍板 1A 到 5A） | R:code:backend/app/services/factor_admission.py | A:拍板口径（1A 到 5A） | S:IC 结果驱动决策：先看数据再定策略；拍板编号须引用
 2026-09-12-three-line-caliber-single-source.md[SH9T]: F:三线口径唯一真源为个股类型服务（发现并处置第三套自造分组） | R:code:backend/app/services/trading_style.py | A:口径对账依据（含看板侧） | S:唯一真源是指定服务；看板侧映射表逐条一致且已对账，勿双头维护
+2026-09-20-lowdecile-decile-is-inert.md[KP8M]: F:决策：低分位的百分之十是惰性修饰语（改文字不改行为） | R:code:backend/app/services/screener_service.py | A:改分位口径前必读 | S:取最小 N 只先于分位生效，只要 N 小于分位乘池则分位完全不起作用，已阳性对照实测
+2026-09-01-obsidian-collab-discipline.md[KP7M]: F:决策：Obsidian 协同工作纪律（老大指令） | R:code:AGENTS.md | A:协作与落库纪律依据 | S:记录即真相；任何动作完成后必须落库才算闭环；一致性铁律为双同步与联动文件
+2026-08-26-morning-evol-rebuild.md[KB7M]: F:决策：早盘宝进化重算与竞价能力维度独立进化 | R:code:briefs/b17_morning_evol_rebuild.md | A:早盘宝权重问题依据 | S:根因是早期批次污染胜率加独立功能被通用淘汰误伤，修法为淘汰开关独立化与胜率重算
+2026-09-22-portfolio-backtest-engine.md[KP8M]: F:决策：后端大工程首要项为组合级回测引擎（拍板） | R:code:backend/scripts/dsh_quant_replay_validate.py | A:量化工程排序依据 | S:五库审计的共同缺口是没有组合级资金曲线回测都是信号级评分；先做预警会回到胜率骗人老路
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -484,6 +488,12 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-27-board-market-empty.md[SH8T]: F:板块补齐失败：市场字段为空导致后缀误判 | R:code:backend/app/services/board_service.py | A:排障检索入口（板块补齐） | S:根因是用后缀猜市场：市场字段为空时误判交易所，补齐几乎全失败
 2026-09-01-tail-snapshot-timeout.md[SH9T]: F:尾盘宝空手事故（快照双源超时后抢救） | R:code:backend/app/services/tail_service.py | A:排障检索入口 | S:现象是快照初选为零并被锁定；抢救路径须留痕
 2026-09-02-plugin-marketplace-ssh-mirror.md[SH6T]: F:插件市场经镜像安装的排障 | R:code:AGENTS.md | A:排障检索入口（装插件） | S:装插件走镜像与密钥通道；失败要留痕、别反复重试
+2026-08-31-design-a-canvas-svg-color.md[KB5M]: F:排障：设计规范批次一踩坑（Canvas 取色与 SVG 火焰渐变） | R:code:frontend/src/styles/base.css | A:配色改动前先读 | S:图表库的 canvas 不能用 CSS 变量取色须用 token 对应 hex；火焰渐变是专用连续色不映射语义 token
+2026-08-29-morning-dim-dispatch-lost.md[KB7M]: F:排障：两级架构重构丢失维度权重下发循环 | R:code:backend/app/services/evolution_service.py | A:进化权重异常时先读 | S:症状是维度权重冻结在重构时刻而整体层仍在更新，只看整体层会漏诊
+2026-08-28-report-generation-fail.md[KB7M]: F:排障：复盘缓存未生成（推送成功但页面无数据） | R:code:backend/app/services/report_service.py | A:复盘缺数据时先读 | S:重任务在部署重启时被杀导致缓存从未落盘，推送成功不等于页面有数据；重试曾致内存失控
+2026-08-29-weekend-guards.md[KB6M]: F:排障：非交易日任务守卫修复 | R:code:backend/app/collectors/scheduler.py | A:新增每日任务前必读 | S:缺口是概念回填会写周末日期的污染行、日检兜底会因K线为零误报并告警，故每日任务须有守卫
+2026-08-27-weixin-system-path.md[KB6M]: F:排障：微信机器人定时任务失败（系统身份主目录错误） | R:code:scripts/watchdog.py | A:定时任务与手动行为不一致时先读 | S:用户身份手动成功而系统身份定时失败，即所谓有时成有时败的真相；已改硬编码绝对路径
+2026-08-27-review-datasource.md[KB6M]: F:排障澄清：复盘各段数据源与断网影响 | R:code:backend/app/services/report_service.py | A:断网后判断复盘是否失真时读 | S:复盘各段大多不依赖个股K线；涨跌家数来自外部接口而非K线容易误判，此前判断已更正
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
