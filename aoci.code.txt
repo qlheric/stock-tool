@@ -537,6 +537,11 @@ fetch_financial_factors_noproxy.py[IN8M]: F:全 A 财务因子扩池的无代理
 claude_r412_spotcheck.py[TA8M]: F:涨跌停边界取证的独立抽验（只读） | R:code:backend/app/quant/market_rules.py | A:跑抽验（只读） | S:背景是子代理报告反驳了我方读数，抽验用于定谁对，不是走过场
 dsh_intraday_acceptance_probe.py[TA8M]: F:秒级预警盘中真实性验收与影子库累积自检（只读） | R:code:backend/app/services/realtime_alert_service.py | A:跑（只读） | S:关键背景：修的是适配器拿不到价导致静默为零，修完从未在真实盘中验过
 cb_agents_md_p1p7_check.py[TA7M]: F:口径规则层落地的只读核验器（重建版） | R:code:knowledge/decisions/2026-09-23-ic-caliber-p1p7.md | A:跑核验（只读） | S:存在理由：原脚本按临时脚本用后即删被删且未归档，故重建为常驻核验器
+dsh_gap_first_acceptance.py[TA8M]: F:补拉缺口优先与中断可续的验收探针（只读加可回滚的定点删除） | R:code:backend/scripts/claude_verify_kline_backfill.py | A:跑（只读加定点删除后回滚） | S:造缺口用可回滚的定点删除，不污染生产；判据来自单的指定章节
+dsh_newstock_limit_urgency.py[TA7M]: F:无涨跌幅限制缺口的紧迫度分析（只读） | R:code:backend/app/quant/market_rules.py | A:跑分析（只读） | S:要回答之一是越档样本在时间上如何分布，是否集中在次新股潮
+dsh_independent_verify_0950.py[TA8M]: F:独立复核早盘宝静默失败与死代理依赖（不用员工脚本） | R:code:backend/app/collectors/_proxy_guard.py | A:跑复核（自己实现） | S:不用员工脚本：作者不能自证；首问是守卫是否真的接线进适配器，定义不等于接线
+dsh_alert_e2e_verify.py[TA8M]: F:秒级预警端到端验收（隔离造触发，零真实副作用） | R:code:backend/app/services/realtime_alert_service.py | A:跑（只伪造止损价，其余全走真路径） | S:只伪造止损价，其余真拉实时价、真比较、真落库；零真实副作用
+backward_caliber_compare.py[TA7M]: F:改前改后对照：盘尾宝回溯因子在两种口径下的差异 | R:code:backend/app/services/tail_service.py | A:跑对照（只读） | S:只读：仅查询不写库、不改生产路径；对应裁定选定的方案
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
