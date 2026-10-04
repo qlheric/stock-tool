@@ -7,6 +7,9 @@ README.md[SH7T]: F:项目对外说明（架构、用法、当前版本） | R:co
 .gitattributes[FA7T]: F:行尾与文本属性规范（入库统一 LF） | R:code:.gitignore | A:被 git 检出与提交使用 | S:行尾规范影响全员 diff 与 CRLF 判据，改前先量
 .env.example[FA6T]: F:环境变量样例（配置项清单，不含真实密钥） | R:code:backend/app/core/config.py | A:部署时照它填 .env | S:样例件不得含真实密钥；新增配置项须同步本件
 autostart.bat[XO5T]: F:本机自启入口（拉起后端与看护进程） | R:code:scripts/watchdog.py | A:本机开机自启调用 | S:机器级自启件：改动属机器级配置，须先报
+aoci.txt[FA9T]: F:索引卷根清单 | R:code:aoci.meta.txt | A:索引件：勿手改 | S:索引件本身由工具生成维护禁止手改，手改会让工具与磁盘状态失配
+aoci.meta.txt[FA9T]: F:索引元卷（对象协议、口径与配额声明） | R:code:aoci.txt | A:索引件：勿手改 | S:索引件本身禁止手改；含条目准入与配额声明，改它等于改全员口径
+aoci.code.txt[FA9T]: F:代码认知索引卷（全仓条目） | R:code:aoci.meta.txt | A:索引件：勿手改 | S:索引件本身只能经工具写入禁止手改；入库统一换行符，改行尾会污染全量差异
 
 ===G:/workagent1/stock-tool/scripts/===
 dsh_open_decisions.py[XQ7L]: F:把「开放待决策」台账切成三段并逐条给出判据与出处（待决策／已批未施工／已失效） | R:code:AGENTS.md,code:knowledge/decisions/2026-09-25-36项开放待拍筛选结论-dsh.md | A:aoci --json --selftest | S:跨文件前案面按 issue 号匹配，命中的历史结论一律判「已批」而非再推给老板；判据改动必须能红且真红过
@@ -787,3 +790,11 @@ b16_result.txt[XD6T]: F:任务 B16 的交付回执（员工自述） | R:code:br
 b8_result.txt[XD5T]: F:任务 B8 的交付回执（员工自述） | R:code:briefs/b8_journal.md | A:交付证据之一 | S:自述未注册模型、未改应用入口、未运行命令，与简报约束一致
 b13_result.txt[XD6T]: F:任务 B13 的交付回执（员工自述） | R:code:briefs/b13_environment.md | A:交付证据之一 | S:返回七个键与五个测试函数逐条列出，含数据不足判为未知
 b14_result.txt[XD5T]: F:任务 B14 的交付回执（员工自述） | R:code:briefs/b14_money_effect.md | A:交付证据之一 | S:返回五个键与五个测试函数；趋势与标签齐备
+
+===G:/workagent1/stock-tool/backend/===
+verify_factors.py[TA6S]: F:验证新因子策略（临时量具） | R:code:backend/app/services/factor_service.py | A:因子改动后验 | S:逐条接住加理由行：每段失败只打一行跳过加理由并继续，禁止单点失败打崩整脚本
+verify_news.py[TA5T]: F:验证新闻排雷策略（临时量具） | R:code:backend/app/services/screener_service.py | A:新闻排雷改动后验 | S:同口径：异常处理必须写在循环内，写在循环外则首条异常即截断整组
+pyproject.toml[FA7M]: F:后端依赖与打包清单 | R:code:backend/Dockerfile | A:改依赖前必读 | S:依赖版本下限即兼容承诺；改动须与运行环境一致，容器也读它
+Dockerfile[FA6T]: F:后端容器镜像定义 | R:code:backend/pyproject.toml | A:容器化改动前读 | S:容器内仍用八千端口，与主环境并存不要混用；只装打包声明的依赖
+.env.example[FA6T]: F:后端环境变量样例 | R:code:backend/app/core/config.py | A:部署照它填 | S:复制为环境文件后按需修改，环境文件已被忽略；样例不含真实密钥
+ck_morning_0828.py[XZ3T]: F:一次性晨间状态检查脚本 | R:code:backend/app/core/database.py | A:历史一次性件 | S:一次性脚本：只做只读晨检与状态打印
