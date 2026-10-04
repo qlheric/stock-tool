@@ -259,6 +259,7 @@ unlock_service.py[DB6T]: F:P2 限售解禁风控服务：解禁冲击分级与�
 seat_matcher.py[DB6T]: F:席位匹配服务：营业部名称到游资（纯函数，不碰数据库） | R:code:backend/app/services/market_struct_service.py | A:供龙虎榜席位行做标签增强时调用 | S:依赖席位映射数据；纯函数可单测
 zt_service.py[KA7T]: F:B3 涨停情绪纯函数（可单测，不依赖数据库与第三方库） | R:code:backend/app/services/emotion_service.py | A:merge_zt_detail 与 calc_sentiment | S:纯函数：炸板率、连板高度、梯队、晋级率速算，不得在此连库
 news_service.py[DB5T]: F:市场快讯聚合：实时财经快讯加利好利空与板块标注 | R:code:backend/app/services/fetch_news_flash_service.py | A:被主页与 API 调用 | S:展示层聚合件：数据已在采集侧过滤，此处不再改判据
+ingest_zt.py[PD6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的入库逻辑（幂等 upsert） | R:code:backend/app/services/fetch_zt_service.py | A:被采集链路调用 | S:采集记录可能缺字段，构造 ORM 时只传模型实际存在的列
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -284,6 +285,7 @@ logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 impor
 config.py[FA8T]: F:全局配置：环境变量优先于 .env 优先于代码默认值 | R:code:AGENTS.md | A:被全后端 import（settings） | S:优先级固定；database_url 默认指生产库，测试必须显式覆盖
 schema_selfheal.py[PA7T]: F:启动补列自愈闸门（灰度、默认关闭） | R:code:backend/app/models/__init__.py | A:应用启动时按开关执行 | S:治的病是缺列时运行期报 no such column；默认关闭，开启须显式
 database.py[PA9T]: F:数据库引擎与会话管理（SQLite WAL 加外键开启） | R:code:AGENTS.md | A:被全后端 import（SessionLocal） | S:起步 SQLite 且 WAL 加外键；迁 PostgreSQL 只改连接串，参数别处不得另设
+cache.py[PC6T]: F:轻量 TTL 内存缓存层（缓存实时数据接口，避免每次请求都拉外部源） | R:code:backend/app/services/market_service.py | A:被 overview 与 fund-overview 等实时接口调用 | S:内存 TTL 缓存：进程重启即失效；不得缓存需跨进程一致的数据
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
@@ -296,6 +298,8 @@ market.py[EA5T]: F:大盘总览 API 路由 | R:code:backend/app/services/market_
 real_position.py[EA5T]: F:真实持仓 API 路由（手动录入、买卖流水、实时盈亏） | R:code:backend/app/services/real_position_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；真实持仓不做自动交易
 alert.py[EA5T]: F:预警 API 路由：规则 CRUD、触发记录、手动扫描 | R:code:backend/app/services/alert_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；手动扫描不得绕过冷却
 journal.py[EA5T]: F:P3 交易日记 API 路由：日记 CRUD 与复盘统计 | R:code:backend/app/services/journal_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 journal_service
+etf.py[EA5T]: F:ETF API 路由：场内场外筛选、板块分类、搜索、优质罗列 | R:code:backend/app/services/etf_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 etf_service
+qr.py[EA4T]: F:手机访问二维码 API：生成可被微信扫码打开的链接二维码 | R:code:AGENTS.md | A:HTTP 路由（挂 main.py） | S:生成的是内网地址二维码，只在同网段可用，别当公网入口
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -324,6 +328,11 @@ tail_pick.py[PD6T]: F:盘尾宝选股记录模型：记录每日综合选股结�
 real_position.py[PD6T]: F:真实持仓 ORM 模型（手动录入、加权成本、实时盈亏、含买卖流水） | R:code:backend/app/services/real_position_service.py | A:被 ORM 层 import | S:与模拟盘不同：数量与成本自定，支持部分卖出与加仓加权
 north_margin.py[PD5T]: F:北向资金与融资融券 ORM 模型 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import | S:两个来源分表存；空值不得写 0，与展示层语义一致
 shadow_pick.py[PD8T]: F:影子选股记录模型（三件套接入的影子模式） | R:code:backend/app/services/shadow_service.py | A:被三入口写、被影子报告脚本读 | S:过滤前后两组评分并列落库；攒满十个交易日才决定是否切换
+etf.py[PD5T]: F:ETF 与指数基金 ORM 模型（场内与场外分开存储） | R:code:backend/app/services/etf_service.py | A:被 ORM 层 import | S:场内与场外分表存；查询时必须显式指定二者之一
+strategy_parameter.py[PD9T]: F:策略因子参数进化模型：进化出的最优因子参数 | R:code:backend/app/services/strategy_evolve_params.py | A:被 ORM 层 import | S:闭环是回填表现到历史回放到提炼最优参数；参数与所依据环境须同时留痕
+financial_factor.py[PD7T]: F:财务因子落库模型（首批 5 因子） | R:code:backend/app/services/financial_factor_service.py | A:被 ORM 层 import | S:口径按权威学习笔记与四表字段实测；主源 fina_indicator，字段含义不得改
+emotion.py[PD8T]: F:市场情绪周期数据模型：每日情绪指标快照 | R:code:backend/app/services/emotion_service.py | A:被 ORM 层 import | S:每日一个快照而不是截面；补历史只能回填，不可修改已发快照
+rebound_trigger.py[PD6T]: F:A 杀反抽战法触发记录 ORM 模型 | R:code:backend/app/models/rebound_watch.py | A:被 ORM 层 import | S:与观察池分表：池子是候选，本表是触发
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
