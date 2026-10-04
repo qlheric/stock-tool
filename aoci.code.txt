@@ -150,6 +150,8 @@ market_struct_adapter.py[IN6M]: F:P1 市场结构数据适配器（AkShare） | 
 pledge_adapter.py[IN6S]: F:P2 排雷：股权质押数据适配器（AkShare） | R:code:backend/app/services/finance_risk_service.py | A:被采集链路调用 | S:接口全部实测可用；失败要留痕不静默
 enhance_adapter.py[IN6S]: F:增强数据适配器：新闻（含情感）、财务指标、估值序列 | R:code:backend/app/services/fetch_enhance_service.py | A:被采集链路调用 | S:数据源已验证可用；失败要留痕不静默
 spot_adapter.py[IN7S]: F:实时快照多源适配：腾讯为主、新浪全量兜底 | R:code:backend/app/collectors/akshare_adapter.py | A:被盘中链路调用 | S:主源腾讯、兜底新浪；两源字段须归一成同一口径
+etf_adapter.py[IN6S]: F:ETF 与指数基金数据适配器 | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路采集调用 | S:数据源已验证可用；失败要留痕不静默
+sina_realtime_adapter.py[IN6S]: F:新浪实时行情适配器：美股指数与港股指数（HTTP 滚动） | R:code:backend/app/collectors/spot_adapter.py | A:被大盘与外围联动链路调用 | S:请求必须带 referer、响应为 GBK 编码，否则取不到数
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -225,6 +227,9 @@ money_effect_gate.py[DA8S]: F:赚钱效应市场级闸门：把昨日涨停今�
 position_service.py[DA8S]: F:仓位管理引擎：凯利公式加风控铁律 | R:code:backend/app/services/risk_service.py | A:被 API 与决策链路调用 | S:凯利公式算仓位；风控铁律优先于公式结果，重仓上限不得被突破
 portfolio_backtest_service.py[TA7S]: F:组合级回测：基于选股历史统计等权组合收益并按市场环境分档 | R:code:backend/app/services/backtest_service.py | A:被验收与分析链路调用 | S:组合级按等权并按环境分档，与单股回测不可互相替代
 profit_effect_service.py[KD7S]: F:赚钱效应指标：个股层面近期持有能否赚钱的综合度量 | R:code:backend/app/services/money_effect_gate.py | A:被选股与评分链路调用 | S:口径为近期上涨加持续加创新高；个股面在此，市场面闸门在 money_effect_gate
+tushare_check_service.py[IN7S]: F:Tushare 每日交叉校验服务：捕捉数据源漏掉的新股等 | R:code:backend/app/collectors/tushare_adapter.py | A:每日一次（股票列表刷新后） | S:对账件：只报差异不自动改库；差异须留痕
+fetch_pledge_service.py[IN6S]: F:P2 排雷：股权质押数据采集编排（采集与幂等入库，逐接口独立容错） | R:code:backend/app/collectors/pledge_adapter.py | A:被定时采集调用 | S:逐接口独立容错：单接口失败不得拖垮整批
+fetch_market_struct_service.py[IN6S]: F:P1 市场结构数据采集编排（采集与幂等入库，逐接口独立容错） | R:code:backend/app/services/fetch_pledge_service.py | A:被定时采集调用 | S:与质押采集同构：逐接口独立容错、入库幂等
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -234,6 +239,7 @@ trend.py[KA8M]: F:趋势状态机：单周期趋势判断、强度评分、多�
 ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | A:被量化引擎 import | S:复式追加不删：任何变动成对追加，绝不 UPDATE/DELETE 原记录
 market_rules.py[KA9M]: F:A 股市场规则引擎（量化引擎地基） | R:code:backend/app/quant/ledger.py | A:被量化引擎 import | S:规则按本仓数据口径落地（涨跌停/停牌/费用），不得照抄外仓数值
 hybrid.py[KA9M]: F:混合动态策略引擎（终极策略核心） | R:code:backend/app/quant/market_rules.py | A:逐日回放与运行（五层串成整体策略） | S:五层串法即策略定义；改任一层都会改全部回放结论
+metrics.py[KA8S]: F:绩效指标（量化引擎地基）：总收益/年化/最大回撤/夏普/索提诺/胜率/盈亏比/最大连亏 | R:code:backend/app/quant/hybrid.py | A:被量化回放与报告链路调用 | S:口径抄自 Vibe-Trading 指定行段，指标定义不得各写一套
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
@@ -246,3 +252,7 @@ evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
+signal_source.py[PA8S]: F:生产选股记录到 Signal 列表的适配（阶 1） | R:code:backend/app/quant/adapters/result_sink.py | A:被量化引擎 import | S:两条纪律都来自已付代价的教训：按来源日对齐、不得用未来信息
+
+===G:/workagent1/stock-tool/backend/app/models/===
+market_struct.py[PD6S]: F:P1 市场结构 ORM 模型：龙虎榜/活跃营业部/概念指数/概念事件/北向历史 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import（建表与查询） | S:空桶语义与 service 一致：空返回 None 而非 0
