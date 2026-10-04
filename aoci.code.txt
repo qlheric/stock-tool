@@ -298,6 +298,7 @@ schema_selfheal.py[PA7T]: F:启动补列自愈闸门（灰度、默认关闭） 
 database.py[PA9T]: F:数据库引擎与会话管理（SQLite WAL 加外键开启） | R:code:AGENTS.md | A:被全后端 import（SessionLocal） | S:起步 SQLite 且 WAL 加外键；迁 PostgreSQL 只改连接串，参数别处不得另设
 cache.py[PC6T]: F:轻量 TTL 内存缓存层（缓存实时数据接口，避免每次请求都拉外部源） | R:code:backend/app/services/market_service.py | A:被 overview 与 fund-overview 等实时接口调用 | S:内存 TTL 缓存：进程重启即失效；不得缓存需跨进程一致的数据
 constants.py[FA7T]: F:全局常量与枚举 | R:code:AGENTS.md | A:被全后端 import | S:全局常量唯一处；新常量进这里，别散落在各模块
+__init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
@@ -332,6 +333,7 @@ stock_card.py[EA4T]: F:个股速查卡 API 路由（P3 个股一页通） | R:co
 portfolio.py[EA5T]: F:组合级回测 API 路由 | R:code:backend/app/services/portfolio_backtest_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；组合级与单股回测不可互相替代
 knowledge.py[EA4T]: F:P3 战法知识库 API 路由（按流派筛选） | R:code:backend/app/services/knowledge_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；知识条只取要点不照抄原文
 fund_overview.py[EA4T]: F:市场资金概览 API 路由 | R:code:backend/app/services/fund_overview_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；受内存 TTL 缓存，进程重启即失效
+__init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -398,6 +400,7 @@ volatility.py[KA6T]: F:波动率指标：ATR | R:code:backend/app/indicators/__i
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
 listing.py[FA6T]: F:股票交易属性工具：上市天数判断（识别次新股与上市初期） | R:code:backend/app/utils/trade_calendar.py | A:被选股与指标链路 import | S:新股上市初期无涨跌停、波动异常，须识别，别把暴涨当趋势
 stock_code.py[FA6T]: F:股票代码通用工具函数 | R:code:backend/app/core/constants.py | A:被多条链路 import | S:代码前缀与六位归一化的唯一出口，别处不得自写剥离逻辑
+__init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
 
 ===G:/workagent1/stock-tool/knowledge/References/===
 2026-09-09-ai-team-management-research.md[SH7L]: F:多 AI 员工团队管理：深度文献调研与 DSH 插件选型核验 | R:code:knowledge/References/2026-09-09-ai-team-competitor-scan.md | A:检索入口（B 面调研件） | S:数据快照以调研日期为准；引用前复核外部页面，星数与提交量会变
@@ -519,3 +522,7 @@ dsh_recovery_chain.py[RA8M]: F:断网后恢复链一次跑完：补缺、补算�
 dsh_st_limit_dual_control.py[TA8M]: F:ST 档位双向对照量具（只读，直接调用生产代码） | R:code:backend/app/quant/market_rules.py | A:在 backend 下跑（只读） | S:直接调用生产代码、不另写一套规则，否则对照的是自己的实现而非生产
 evolution_trial_ledger.py[PA7M]: F:进化试验台账 CLI 与自检 | R:code:backend/app/services/evolution_trial_ledger.py | A:跑 CLI（判定逻辑在应用层） | S:判定与组装逻辑全在应用层，本文件只是入口
 dsh_bj_rounding_probe.py[TA8M]: F:北交所涨跌停价取整口径的独立实证复算 | R:code:backend/app/quant/market_rules.py | A:跑复算 | S:背景是复核查出取整函数恒用四舍五入，北交所实际口径可能不同
+__init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
+
+===G:/workagent1/stock-tool/backend/app/api/===
+__init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
