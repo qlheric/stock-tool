@@ -311,6 +311,10 @@ microdragon.py[EA4T]: F:微龙战法 API 路由（产业研究视角精选） | 
 rebound.py[EA5T]: F:龙头超跌反弹战法 API 路由 | R:code:backend/app/services/rebound_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；观察池模式，认证条件固定
 backtest.py[EA5T]: F:回测 API 路由 | R:code:backend/app/services/backtest_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；回测不得写生产表，只出读数
 trap.py[EA5T]: F:P2 个股排雷 API 路由：财务暴雷、限售解禁、股权质押 | R:code:backend/app/services/finance_risk_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；三类信号各自口径由对应 service 定
+signal.py[EA5T]: F:信号卡片 API 路由 | R:code:backend/app/services/signal_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；信号卡须带失效条件
+index.py[EA4T]: F:指数 API 路由：指数 K 线 | R:code:backend/app/services/index_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 index_service
+market_struct.py[EA6T]: F:P1 市场结构 API 路由：龙虎榜、概念热度、北向资金、连板梯队 | R:code:backend/app/services/market_struct_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；空桶返回 None 而不是 0，前端据此显示占位
+watchlist.py[EA4T]: F:自选股 API 路由 | R:code:backend/app/services/watch_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；自选股属于用户面数据
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -353,6 +357,10 @@ sim.py[PD8T]: F:模拟盘 ORM 模型：跟踪策略信号模拟交易 | R:code:b
 kline.py[PD9T]: F:K线行情 ORM 模型（日线与分钟线） | R:code:backend/app/services/fetch_service.py | A:被 ORM 层 import | S:代码与日期唯一键防重复落库；日线与分钟线口径须一致
 knowledge.py[PD5T]: F:P3 战法知识库 ORM 模型：游资心法知识 | R:code:backend/app/services/knowledge_service.py | A:被 ORM 层 import | S:按关键词唯一、分类建索引；首访由 service 幂等写入 8 条
 rebound_skill.py[PD8T]: F:A 杀反抽战法独立进化技能模型 | R:code:backend/app/services/rebound_service.py | A:被 ORM 层 import | S:独立于整体进化，只优化进入时机（按回撤档位乘 RSI 乘量比分组建模）
+journal.py[PD5T]: F:P3 交易日记 ORM 模型：交易日记与复盘日志 | R:code:backend/app/services/journal_service.py | A:被 ORM 层 import | S:每笔含买入逻辑、复盘结论、教训与情绪评分；字段少一个就查不出问题
+indicator.py[PD8T]: F:指标数据模型：预计算指标缓存 | R:code:backend/app/services/indicator_service.py | A:被 ORM 层 import | S:预计算缓存：个股页免重算、全市场扫描只查不重算；改公式须整表重算
+news_flash.py[PD6T]: F:财经快讯 ORM 模型（30 分钟轮询、板块标注、无用不入库） | R:code:backend/app/services/fetch_news_flash_service.py | A:被 ORM 层 import | S:无用不入库：表里不应出现中性且无板块的行
+unlock.py[PD6T]: F:P2 限售解禁 ORM 模型 | R:code:backend/app/services/unlock_service.py | A:被 ORM 层 import | S:解禁日与解禁数量是风控分级依据；不得使用未来公告
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
@@ -361,6 +369,8 @@ obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记�
 overlap.py[KA7T]: F:均线类指标：MA、EMA、BOLL | R:code:backend/app/services/indicator_service.py | A:传入含 close 的 DataFrame，函数追加列并返回 | S:2026-08-28 起改用 pandas-ta-classic，不要回头自写公式
 momentum.py[KA6T]: F:动量类指标：MACD、KDJ、RSI（通达信口径） | R:code:backend/app/indicators/overlap.py | A:被指标计算链路 import | S:按通达信口径（参数与算法照它），不得用别的库默认参数
 smooth.py[KA9T]: F:指标平滑函数（通达信口径） | R:code:backend/app/indicators/momentum.py | A:被 KDJ 与 RSI 等指标 import | S:通达信 SMA 是递归平滑，与国外 Wilder 口径不同，不得替换
+__init__.py[KA8T]: F:指标计算统一入口（传入日K DataFrame，返回追加全部指标列的新表） | R:code:backend/app/indicators/overlap.py | A:import app.indicators 后调用 | S:统一入口：指标一律从这里出，别绕过它各自调子模块
+volume.py[KA7T]: F:量能指标：量比与 OBV | R:code:backend/app/indicators/overlap.py | A:被指标统一入口调用 | S:OBV 用成熟库标准口径；量比保留自实现（日线近似，库中无对应）
 
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
