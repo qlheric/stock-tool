@@ -444,6 +444,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-28-mem0-evaluation.md[SH6T]: F:长期记忆方案评估：不引入 Mem0（决策） | R:code:knowledge/decisions/2026-09-06-memory-architecture-v2.md | A:选型结论（不引入） | S:结论是不引入；后续若要引入须回本件说明变因
 2026-09-11-shadow-table-prod-authorization.md[SH9T]: F:决策：影子链路与三新列的生产库写入授权 | R:code:backend/app/models/shadow_pick.py | A:写库授权裁定 | S:实测生产库出现影子表 84 行且与派单字面冲突，故须裁定授权与归因
 2026-09-29-emotion-series-caliber-rebuilt-is-truth-dsh.md[SH9T]: F:情绪序列口径裁定：以重建 CSV 序列为准 | R:code:backend/app/services/emotion_service.py | A:真相源裁定 | S:真相源是重建序列文件；涨跌家数涨停跌停最高连板成交额一律引用它
+2026-09-20-panel-point-in-time-universe.md[SH9T]: F:面板前视性偏差处置：历史评估用时点宇宙，实盘清单不动 | R:code:scripts/claude_factor_panel_v1.py | A:偏差处置依据 | S:历史评估用时点宇宙，但实盘清单不动，两件事不能混
+2026-08-30-tushare-integration.md[SH7T]: F:外部数据源接入实测与档位记录 | R:code:backend/app/collectors/tushare_adapter.py | A:接口档位依据（限频） | S:真实限频是实测出来的；积分档位与用途一并记录
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -456,6 +458,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-11-frontend-unreachable-and-nouac-reload.md[SH9T]: F:两个可复用的坑：前端不可达与无 UAC 重载后端代码 | R:code:AGENTS.md | A:排障检索入口（前端交付判据） | S:代码完成不等于可达：实现完整但没人接线，构建通过也不暴露
 2026-08-28-scheduler-stall.md[SH9T]: F:调度器静默停摆（现象到根因到处置） | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:现象是补拉完成后所有定时任务停止触发；排障先看最后一条日志是什么
 2026-08-31-uv-sync-venv-damage.md[SH9T]: F:包管理命令削毁生产虚拟环境事故（高危，已修复） | R:code:AGENTS.md | A:红线案例（禁在生产虚拟环境上跑包管理） | S:包管理命令打在正被生产服务占用的虚拟环境上，削掉了 pydantic 与 uvicorn 等依赖
+2026-09-09-task13-p2-income-tier.md[SH8T]: F:外部接口 period 批量假设不成立（外部 API 能力必须实测） | R:code:AGENTS.md | A:排障检索入口（外部接口能力） | S:外部接口的批量能力不能假设，必须实测；跑批次时暴露
+2026-08-27-board-market-empty.md[SH8T]: F:板块补齐失败：市场字段为空导致后缀误判 | R:code:backend/app/services/board_service.py | A:排障检索入口（板块补齐） | S:根因是用后缀猜市场：市场字段为空时误判交易所，补齐几乎全失败
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
