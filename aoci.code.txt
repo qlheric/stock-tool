@@ -256,6 +256,7 @@ factor_admission.py[KA9T]: F:因子显著性准入闸门（先数据后权重制
 etf_pump.py[KA6T]: F:ETF 炒作甄别：识别情绪炒作标的（防卖情绪） | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路调用 | S:触发任一维度即降级或标记：宁可降级不可放过
 watch_service.py[DB5T]: F:自选股服务：CRUD 与盯盘列表数据 | R:code:backend/app/services/stock_service.py | A:被 API 调用 | S:自选股是用户面数据，不得混入选股与进化口径
 unlock_service.py[DB6T]: F:P2 限售解禁风控服务：解禁冲击分级与未来 N 天解禁预警 | R:code:backend/app/collectors/unlock_adapter.py | A:被排雷与风控链路调用 | S:预警窗口天数须可配；分级只分档、不预测涨跌
+seat_matcher.py[DB6T]: F:席位匹配服务：营业部名称到游资（纯函数，不碰数据库） | R:code:backend/app/services/market_struct_service.py | A:供龙虎榜席位行做标签增强时调用 | S:依赖席位映射数据；纯函数可单测
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -271,6 +272,7 @@ metrics.py[KA8S]: F:绩效指标（量化引擎地基）：总收益/年化/最�
 engine.py[KA9S]: F:主循环引擎：回测、模拟盘、实盘共用一条流水线 | R:code:backend/app/quant/hybrid.py | A:被量化运行入口调用 | S:同一循环不同时钟与 broker；三模式差异只允许在 broker 层
 signal.py[KA9S]: F:统一选股信号模型（量化引擎地基） | R:code:backend/app/quant/engine.py | A:被量化引擎 import | S:含 REVIEW 哨兵（信号未定不硬判）；按 A 股口径落地
 construction.py[KA9T]: F:组合构建与风险硬钳（信心加权、弃权剔除、单票与总量上限、钳制审计） | R:code:backend/app/quant/engine.py | A:被量化引擎调用 | S:风险钳制必须留钳制审计：钳了多少、为何钳要可查
+execution.py[KA7T]: F:执行层：把组合意图落成成交（broker 抽象） | R:code:backend/app/quant/engine.py | A:被量化引擎调用（回测、模拟、实盘同构） | S:三模式的差异只允许在这一层，三种模式共用同一循环
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
@@ -279,6 +281,7 @@ main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.
 logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
 config.py[FA8T]: F:全局配置：环境变量优先于 .env 优先于代码默认值 | R:code:AGENTS.md | A:被全后端 import（settings） | S:优先级固定；database_url 默认指生产库，测试必须显式覆盖
 schema_selfheal.py[PA7T]: F:启动补列自愈闸门（灰度、默认关闭） | R:code:backend/app/models/__init__.py | A:应用启动时按开关执行 | S:治的病是缺列时运行期报 no such column；默认关闭，开启须显式
+database.py[PA9T]: F:数据库引擎与会话管理（SQLite WAL 加外键开启） | R:code:AGENTS.md | A:被全后端 import（SessionLocal） | S:起步 SQLite 且 WAL 加外键；迁 PostgreSQL 只改连接串，参数别处不得另设
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
@@ -288,6 +291,7 @@ concept.py[EA6T]: F:东财概念板块与成分股 API 路由 | R:code:backend/a
 tail.py[EA5T]: F:盘尾宝 API 路由（收盘前综合选股） | R:code:backend/app/services/tail_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 tail_service
 morning.py[EA5T]: F:早盘宝 API 路由 | R:code:backend/app/services/morning_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 morning_service
 market.py[EA5T]: F:大盘总览 API 路由 | R:code:backend/app/services/market_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 market_service
+real_position.py[EA5T]: F:真实持仓 API 路由（手动录入、买卖流水、实时盈亏） | R:code:backend/app/services/real_position_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；真实持仓不做自动交易
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -309,6 +313,9 @@ concept.py[PD6T]: F:东财概念板块成分股映射模型 | R:code:backend/app
 regime_gate_shadow.py[PD9T]: F:环境闸门影子记录模型（先影子后拦截阶段的证据表） | R:code:backend/app/services/regime_gate.py | A:被三入口写、被影子报告读 | S:落库须含当时反前视环境态与闸门档案，否则日后答不出若生效会少做多少单
 selection_run.py[PD9T]: F:选股层完成记录：区分跑了但 0 合格与没跑的唯一凭据 | R:code:backend/app/services/evolution_service.py | A:被各选股入口写 | S:生产端原先没有任何字段能区分这两件事；本表就是那个凭据
 morning_pick.py[PD6T]: F:早盘宝选股记录模型：每日选股与评分因子明细（按能力维度统计胜率） | R:code:backend/app/services/morning_service.py | A:被 ORM 层 import | S:设计目标为保留高胜率能力、清理低胜率能力；明细字段少一个就统计不出
+replay.py[PD9T]: F:历史回放样本模型：与实盘表严格分账 | R:code:backend/app/services/replay_service.py | A:被 ORM 层 import | S:权重下发仍只认实盘样本；独立表即分账，下游天然不受回放污染
+enhance.py[PD5T]: F:资讯、财务与估值 ORM 模型（增强功能） | R:code:backend/app/services/ingest_enhance.py | A:被 ORM 层 import | S:与入库幂等语义配套：唯一键须防重复采集
+rebound_watch.py[PD7T]: F:A 杀反抽战法观察池模型：跟踪历史上满足主升认证条件的妖股与龙头 | R:code:backend/app/services/rebound_service.py | A:被 ORM 层 import | S:观察池模式而不是每天选新股（认证条件固定）
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
@@ -319,3 +326,4 @@ momentum.py[KA6T]: F:动量类指标：MACD、KDJ、RSI（通达信口径） | R
 
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
+listing.py[FA6T]: F:股票交易属性工具：上市天数判断（识别次新股与上市初期） | R:code:backend/app/utils/trade_calendar.py | A:被选股与指标链路 import | S:新股上市初期无涨跌停、波动异常，须识别，别把暴涨当趋势
