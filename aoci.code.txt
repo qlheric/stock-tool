@@ -439,6 +439,9 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-19-host-privilege-posture.md[SH9T]: F:本机提权与存储口径（已定三条） | R:code:AGENTS.md | A:权限口径依据 | S:已定三条写死：防后人重提、防员工自行放权
 2026-08-29-dsh-plugins-install.md[SH7T]: F:DSH 插件安装记录 | R:code:AGENTS.md | A:安装留痕（可核对） | S:安装须核激活层与孤儿，记录了才可核对
 2026-09-01-doubao-skills-learning.md[SH8T]: F:豆包投研技能包学习闭环 | R:code:AGENTS.md | A:学习闭环留痕 | S:闭环为导出、派精读专员全文提炼、整合入库三步
+2026-08-26-two-level-arch.md[SH9T]: F:两级进化架构（板块内单独进化到总进化） | R:code:backend/app/services/master_strategy_service.py | A:架构决策要点（细化方案在 briefs） | S:目标为年盈利达标线；少亏大于选股；细化实施方案在 briefs 不在本件
+2026-08-28-datasource-fallback-audit.md[SH8T]: F:数据源容错审计与补齐 | R:code:backend/app/collectors/spot_adapter.py | A:数据源矩阵（现状） | S:补齐判据是用户可见的单源缺口；矩阵须随新增源同步
+2026-08-28-mem0-evaluation.md[SH6T]: F:长期记忆方案评估：不引入 Mem0（决策） | R:code:knowledge/decisions/2026-09-06-memory-architecture-v2.md | A:选型结论（不引入） | S:结论是不引入；后续若要引入须回本件说明变因
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -452,3 +455,5 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
+2026-08-28-two-level-launch.md[SH7T]: F:两级架构启动执行记录 | R:code:knowledge/decisions/2026-08-26-two-level-arch.md | A:上线留痕（含验证列） | S:执行记录须带验证列，每项写清怎么验
+2026-08-30-d8-theory-batch.md[SH8T]: F:投资理论落地执行记录（Top5 全部落地） | R:code:backend/app/services/exit_rules.py | A:落地留痕（理论到实现） | S:主线是少亏大于选股：每项都是亏钱轻仓、破位快止损、让利润奔跑的机械实现
