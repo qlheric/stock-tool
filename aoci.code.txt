@@ -409,6 +409,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-26-expected-offline-window-and-no-slot-replay.md[SH8T]: F:决策件：预期断网窗口与不做补跑 | R:code:AGENTS.md | A:口径依据（断网处置） | S:窗口内失败属预期且不补跑；恢复后只核查补拉
 2026-09-25-concept-board-permanent-gap.md[SH8T]: F:概念板块覆盖缺口登记（板块表与成分股表） | R:code:backend/app/services/concept_service.py | A:缺口权威登记（改判据前先查） | S:缺口登记件：修订须写日期与轮次，范围一改标题同步改
 2026-09-06-collab-architecture-v2.md[SH8T]: F:协作架构 v2（决策件） | R:code:AGENTS.md | A:协作口径依据 | S:协作架构的权威版本；与 v1 冲突时以本件为准
+2026-08-29-investment-theory-study.md[SH8L]: F:五主题投资理论学习：行为金融、仓位管理、趋势动量、情绪周期、止损盈亏比 | R:code:knowledge/decisions/2026-09-11-winrate-methodology.md | A:检索入口（理论依据） | S:理论出处件：判据与参数引用它时要写清来自哪一主题，不许凭印象
+2026-09-06-automation-health-dashboard.md[SH9L]: F:自动化健康看板需求规格（战报新增自动化健康区） | R:code:AGENTS.md | A:需求依据（看板字段与判据） | S:需求规格件：判据来源已实核；改看板须回本件对齐
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
