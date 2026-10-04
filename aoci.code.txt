@@ -450,6 +450,10 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-18-windows-update-active-hours.md[SH8T]: F:系统自动更新：放行并盘中禁重启（结论为无需改动） | R:code:AGENTS.md | A:裁定口径（防再挂清单） | S:裁定是不阻断更新但盘中不得重启；本件存在的理由是该问题曾连挂多轮
 2026-09-12-prod-write-authorization-2.md[SH9T]: F:生产库写入授权书（第 2 号） | R:code:knowledge/decisions/2026-09-12-prod-write-authorization-register.md | A:授权书（扩池写入与每日 WAL 收缩） | S:只有追认没有授权书，故本件补正；写库授权必须成文
 2026-09-28-min-samples-caliber-ruling-dsh.md[SH9T]: F:最小样本数口径裁定：先激活、不动阈值、用真实读数决定 | R:code:backend/app/services/strategy_evolve_params.py | A:口径裁定（量纲澄清） | S:先澄清量纲否则会拍错：训练段天数与每组命中样本数是两个量纲
+2026-09-23-discipline-table-validation-blindspot.md[SH9T]: F:决策：对表验证不是正确性证明 | R:code:AGENTS.md | A:验证纪律依据 | S:两套实现对表一致只能表述为互相同意，禁止表述为实现正确；正确性须外部裁判
+2026-09-29-ice-type-no-deploy-build-series-first-dsh.md[SH8T]: F:冰点分型不落刀，改为先用日线自建情绪序列再补测 | R:code:backend/app/services/emotion_service.py | A:老大认可（先建序列后补测） | S:不落刀的理由是实测数据而非判断；顺序必须先建序列再补测
+2026-09-19-no-switch-channels-to-ps7.md[SH8T]: F:员工通道不切 PowerShell 7（维持 5.1，全员不动） | R:code:AGENTS.md | A:老大裁定（不换） | S:裁定是不换；本件存在的理由是防止见新版就升级
+2026-09-09-financial-factor-ic-gate.md[SH8T]: F:财务因子 IC 结果驱动的策略决策（老大拍板 1A 到 5A） | R:code:backend/app/services/factor_admission.py | A:拍板口径（1A 到 5A） | S:IC 结果驱动决策：先看数据再定策略；拍板编号须引用
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
