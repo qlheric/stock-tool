@@ -616,6 +616,13 @@ dsh_kline_backfill_rate.py[RA7T]: F:当日日线补拉速率实测（只读）�
 _tx_kline_probe.py[IN5T]: F:探测某前复权日线源作为兜底通道的可用性 | R:code:backend/app/collectors/tencent_kline_adapter.py | A:跑探测 | S:用途是评估兜底源可用性而非日常采集；不封 IP 是选它的理由
 dsh_indicator_progress.py[RA6T]: F:指标预计算进度与预计完成时间（只读，采样两次） | R:code:backend/app/services/indicator_service.py | A:跑（采样两次） | S:采样两次才可能算预计完成时间，一次只能给快照
 migrate_replay_20260910.py[PD7T]: F:回放表补分账字段的结构迁移 | R:code:backend/app/models/replay.py | A:跑迁移（一次性） | S:建表命令补不了已存在表的列，必须先执行改表语句
+_pledge_probe.py[IN5T]: F:探测股权质押接口（每次调用带超时保护） | R:code:backend/app/collectors/pledge_adapter.py | A:跑探测 | S:每次调用带二十秒超时保护，探针也不许无限挂起
+dsh_universe_probe.py[TA7T]: F:检查因子回测宇宙是否含北交所与是否触发止损 | R:code:backend/app/services/volume_price_factor.py | A:跑（只读） | S:判断两项目标是否被这段样本覆盖；样本不覆盖则结论不成立
+fetch_minute.py[IN5T]: F:拉取分钟线数据入库（单源，仅最近约八个交易日） | R:code:backend/app/models/kline.py | A:在 backend 下跑并可限定只数 | S:数据源只给最近约八个交易日，拿不到更长历史，别指望久远回补
+_posttrade_now.py[XZ4T]: F:手动触发盘后增量与胜率回填，验证样本产生 | R:code:backend/app/services/evolution_service.py | A:手动跑 | S:目的是验证样本真能产生；触发后要看回填有没有落
+_diag_sector.py[XZ3T]: F:诊断行业分类覆盖率 | R:code:backend/app/services/board_service.py | A:跑诊断 | S:只诊断覆盖率不做补齐，补齐另有件
+diag_fx8.py[XZ3T]: F:临时脚本：重拉外汇入库并补算涨跌幅前值 | R:code:backend/app/services/ingest_ext.py | A:跑重拉 | S:重拉单日会缺涨跌幅前值，必须一并补算否则涨跌幅为假
+_qt_probe.py[IN5T]: F:探测实时行情字段格式（指数与个股，秒级滚动用） | R:code:backend/app/collectors/tencent_quote_adapter.py | A:跑探测 | S:探测的是字段格式，因为秒级滚动链路依赖字段位置
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
