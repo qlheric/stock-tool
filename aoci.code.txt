@@ -532,6 +532,11 @@ dsh_quant_hybrid_strategy.py[TA7M]: F:混合动态策略三年回放 CLI（调�
 replay_intensity_calib.py[TA7M]: F:情绪强度计回放校准表：重算已知情绪周期日的强度值 | R:code:backend/app/services/emotion_service.py | A:跑（隔离测试库） | S:用隔离测试库历史数据；只读、绝不写生产库；供校准三档阈值
 claude_p0st_acceptance.py[TA7M]: F:ST 档位废除单的验收机检（只读） | R:code:backend/app/quant/market_rules.py | A:在 backend 下跑（只读） | S:判据为三条加两处口径一致性；全程只读
 dsh_net_recovery_check.py[RA8M]: F:断网恢复核查与补拉（不依赖 AI，可由定时命令任务直接跑） | R:code:AGENTS.md | A:定时命令任务直接跑 | S:不依赖 AI 可被定时命令直接跑；窗口内失败属预期，恢复后核查补拉
+dsh_ret20_caliber_verify.py[TA8M]: F:验收：ret20 口径修正（含除权阳性对照、无除权阴性对照与空值面） | R:code:scripts/direction_audit_v1.py | A:跑验收（全部本脚本自算） | S:不引用被验方自报读数、全部自算；须含阳性与阴性对照
+fetch_financial_factors_noproxy.py[IN8M]: F:全 A 财务因子扩池的无代理包装 | R:code:AGENTS.md | A:跑扩池（绕开代理） | S:理由是线程栈实证而非猜测：卡死时停在代理相关调用，故作无代理包装
+claude_r412_spotcheck.py[TA8M]: F:涨跌停边界取证的独立抽验（只读） | R:code:backend/app/quant/market_rules.py | A:跑抽验（只读） | S:背景是子代理报告反驳了我方读数，抽验用于定谁对，不是走过场
+dsh_intraday_acceptance_probe.py[TA8M]: F:秒级预警盘中真实性验收与影子库累积自检（只读） | R:code:backend/app/services/realtime_alert_service.py | A:跑（只读） | S:关键背景：修的是适配器拿不到价导致静默为零，修完从未在真实盘中验过
+cb_agents_md_p1p7_check.py[TA7M]: F:口径规则层落地的只读核验器（重建版） | R:code:knowledge/decisions/2026-09-23-ic-caliber-p1p7.md | A:跑核验（只读） | S:存在理由：原脚本按临时脚本用后即删被删且未归档，故重建为常驻核验器
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
