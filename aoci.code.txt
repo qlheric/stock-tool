@@ -609,6 +609,13 @@ _sina_full.py[XZ3T]: F:行业全量重采：验证已知缺口能否被该源覆
 dsh_ultimate_strategy_probe.py[TA6T]: F:终极策略四层数据探针 | R:code:backend/app/services/ultimate_strategy_service.py | A:跑探针 | S:验的是四层数据结构是否齐，数值对错另有验收
 fetch_financial_factors.py[IN6S]: F:拉取财务因子并落库（首批五个因子） | R:code:backend/app/services/financial_factor_service.py | A:在 backend 下跑并可限定只数 | S:可限定只数即按成交额取活跃股；落库幂等
 fetch_stock_basic.py[IN6S]: F:拉取全量股票基础信息入库 | R:code:backend/app/models/stock.py | A:在 backend 下跑 | S:全量基础信息，须与交叉校验件配合，单源会漏新股
+dsh_check_c_delta.py[TA8T]: F:核查指纹变化是数据增长还是规则被改（只读） | R:code:backend/app/quant/market_rules.py | A:跑核查（只读） | S:逐日新增行都落在新交易日即数据增长；同一交易日行数变多则可能改了口径
+dsh_spot_fund_field_check.py[TA7T]: F:核实快照的资金字段是否真的缺（只读） | R:code:backend/app/collectors/spot_adapter.py | A:跑核实（只读） | S:字段缺失与代理故障是两件事：前者即使代理修好也会零入选
+dsh_evo_verify.py[TA7T]: F:进化补跑后的内容核验（只读） | R:code:backend/app/services/evolution_service.py | A:跑核验（只读） | S:补跑后要核内容，不是只看跑完了
+dsh_kline_backfill_rate.py[RA7T]: F:当日日线补拉速率实测（只读），判断硬时点能否补齐 | R:code:backend/app/services/fetch_service.py | A:跑（只读） | S:以速率和剩余量对照硬时点判断能否补齐，否则须提前换通道
+_tx_kline_probe.py[IN5T]: F:探测某前复权日线源作为兜底通道的可用性 | R:code:backend/app/collectors/tencent_kline_adapter.py | A:跑探测 | S:用途是评估兜底源可用性而非日常采集；不封 IP 是选它的理由
+dsh_indicator_progress.py[RA6T]: F:指标预计算进度与预计完成时间（只读，采样两次） | R:code:backend/app/services/indicator_service.py | A:跑（采样两次） | S:采样两次才可能算预计完成时间，一次只能给快照
+migrate_replay_20260910.py[PD7T]: F:回放表补分账字段的结构迁移 | R:code:backend/app/models/replay.py | A:跑迁移（一次性） | S:建表命令补不了已存在表的列，必须先执行改表语句
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
