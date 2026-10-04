@@ -629,6 +629,14 @@ _sina_hq_probe.py[IN5T]: F:探测实时行情接口（美股、港股、外汇�
 count_rows.py[XZ3T]: F:表行数统计（仅按文件名可知，文件无文档字符串） | R:code:backend/app/core/database.py | A:跑计数 | S:无文档字符串，故只按文件名描述用途、未加任何推断；只读计数
 fetch_market.py[IN6T]: F:国际市场数据采集：美股指数、全球指数、外汇 | R:code:backend/app/services/fetch_ext_service.py | A:在 backend 下跑（默认近三十天） | S:外围数据只作环境参考，不直接进选股信号
 backfill_industry.py[PD6T]: F:行业分类回填（仅按文件名可知，文件无文档字符串） | R:code:backend/app/services/board_service.py | A:跑回填 | S:无文档字符串，故只按文件名描述；行业映射是证券归属的唯一口径
+fetch_futures.py[IN5T]: F:股指期货主连数据采集（含基差计算） | R:code:backend/app/services/fetch_ext_service.py | A:在 backend 下跑（默认近三十天） | S:含基差计算，只取价不算基差下游用不上
+check_live.py[XZ3T]: F:存活检查脚本（仅按文件名可知，文件无文档字符串） | R:code:AGENTS.md | A:跑探活 | S:无文档字符串，故只按文件名描述、未加推断；只读探活
+_dsh_backfill_zt_0921.py[XZ3T]: F:补采指定日期的官方涨停四池（幂等写库） | R:code:backend/app/services/fetch_zt_service.py | A:在 backend 下跑 | S:一次性补采特定日期；幂等，重复跑不重复落
+collect_market_struct.py[IN6T]: F:市场结构数据首次回补（也可定期手动执行） | R:code:backend/app/services/fetch_market_struct_service.py | A:跑回补 | S:首次回补件；须逐接口独立容错
+diag_bj_kline.py[XZ3T]: F:临时脚本：补采特定板块日线 | R:code:backend/app/services/fetch_service.py | A:跑补采 | S:临时脚本，定向补一个板块的历史日线
+diag_m2.py[XZ3T]: F:临时脚本：测试早盘宝深度精选 | R:code:backend/app/services/morning_service.py | A:跑测试 | S:临时脚本，只测一个功能点
+_dsh_concept_collect_now.py[XZ3T]: F:一次性：用新的源链采当日板块行情入库 | R:code:backend/app/services/concept_service.py | A:跑一次 | S:一次性件，目的是验证新源链能采到当日板块行情
+init_db.py[XZ3T]: F:建库初始化脚本（仅按文件名可知，文件无文档字符串） | R:code:backend/app/models/__init__.py | A:跑初始化 | S:无文档字符串，故只按文件名描述；会创建库结构，不是只读件
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
