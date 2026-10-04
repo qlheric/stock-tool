@@ -396,6 +396,7 @@ stock_code.py[FA6T]: F:股票代码通用工具函数 | R:code:backend/app/core/
 ===G:/workagent1/stock-tool/knowledge/References/===
 2026-09-09-ai-team-management-research.md[SH7L]: F:多 AI 员工团队管理：深度文献调研与 DSH 插件选型核验 | R:code:knowledge/References/2026-09-09-ai-team-competitor-scan.md | A:检索入口（B 面调研件） | S:数据快照以调研日期为准；引用前复核外部页面，星数与提交量会变
 2026-09-09-ai-team-competitor-scan.md[SH7L]: F:竞品与同类扫描及差异化分析：多 AI 员工团队操作系统 | R:code:knowledge/References/2026-09-09-ai-team-management-research.md | A:检索入口（选型对照） | S:页面快照时间固定；引用前复核链接，数据会变
+2026-09-10-dsh-selfstudy-durable-ledger-orchestration.md[SH7T]: F:自学笔记：多智能体团队的账本与编排（一手材料精读） | R:code:knowledge/References/2026-09-09-ai-team-management-research.md | A:学习产出（动脑轮询第 4 句） | S:材料均本地抓取核读、非二手转述；引用须带出处
 
 ===G:/workagent1/stock-tool/knowledge/===
 schedule.md[SH9L]: F:stock-tool 排期与待办清单（延时工作与定时工作） | R:code:AGENTS.md | A:被每日 cron 的到期提醒读取 | S:所有延时与定时工作的唯一权威记录；改完必须同步更新本文档状态
@@ -411,8 +412,15 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-06-collab-architecture-v2.md[SH8T]: F:协作架构 v2（决策件） | R:code:AGENTS.md | A:协作口径依据 | S:协作架构的权威版本；与 v1 冲突时以本件为准
 2026-08-29-investment-theory-study.md[SH8L]: F:五主题投资理论学习：行为金融、仓位管理、趋势动量、情绪周期、止损盈亏比 | R:code:knowledge/decisions/2026-09-11-winrate-methodology.md | A:检索入口（理论依据） | S:理论出处件：判据与参数引用它时要写清来自哪一主题，不许凭印象
 2026-09-06-automation-health-dashboard.md[SH9L]: F:自动化健康看板需求规格（战报新增自动化健康区） | R:code:AGENTS.md | A:需求依据（看板字段与判据） | S:需求规格件：判据来源已实核；改看板须回本件对齐
+2026-09-01-evolution-ideal-plan.md[SH7T]: F:进化理想与分阶段计划讨论（老大主持） | R:code:backend/app/services/master_strategy_service.py | A:方向依据 | S:现状是理论足够而数据不足；本件为讨论稿，未定稿项别当结论
+2026-08-29-commander-playbook.md[SH9T]: F:发令者工作手册：本 agent 是发令者，该用工作流就直接用 | R:code:AGENTS.md | A:授权口径依据 | S:用户定方向与拍板、执行细节由 agent 主动推进，无需逐个征求确认
+2026-09-06-memory-architecture-v2.md[SH8T]: F:Obsidian 长期记忆架构优化方案 v2 | R:code:knowledge/INDEX.md | A:记忆体系依据（分层设计） | S:记忆分层设计的权威件；新增记忆类别须回本件对齐
+2026-09-19-refine-shadow-experiment.md[SH8T]: F:共享精选层影子实验上线 | R:code:backend/app/services/refine_shadow_service.py | A:实验设计依据（判据事前写死） | S:最终排序全交给同一个精选函数；佐证是该加分项在本样本无正向信息
+2026-09-26-e3-caliber-redefinition.md[SH9T]: F:E3 验收口径重定与回放喂进化的处置（老大拍重新定） | R:code:backend/app/services/replay_eval.py | A:验收口径依据（v2） | S:达标须报四件套：有效独立样本、试验次数、样本外指标、折减后指标
+2026-10-01-立项-情绪分可复现性缺陷-dsh.md[SH9T]: F:立项：情绪分可复现性缺陷（历史日取值随调用时刻漂移） | R:code:backend/app/services/emotion_service.py | A:缺陷立案依据 | S:现场证据已亲验非推测；缺陷未修前不得用历史情绪分做验收
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
 2026-09-11-dsh-plugin-audit.md[SH7M]: F:排障记录：DSH 插件审计 | R:code:knowledge/INDEX.md | A:排障检索入口 | S:插件审计件：装前四步口径的实证留痕
 2026-09-08-timer-engine-rootcauses.md[SH8T]: F:排障记录：定时引擎根因集 | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:根因集：每条根因带复现命令；新根因追加而不是覆盖
+2026-09-04-network-outage-scheduler-stall.md[SH8T]: F:断网与调度停摆处置记录 | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:时间线必须带证据来源，不许只写结论
