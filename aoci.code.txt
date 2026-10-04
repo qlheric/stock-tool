@@ -165,6 +165,7 @@ clean_inline_styles.mjs[XO5M]: F:内联样式清理（同族增强版） | R:cod
 vector_index_sync.ps1[XP7M]: F:向量索引增量同步（挂在每日知识同步第四步，零模型额度） | R:code:scripts/daily_knowledge_sync.ps1 | A:检索质量下降时读 | S:模型目录必须带环境变量才可见；只嵌新增或改动片段，并每日记一行检索评测
 watchdog.cmd[XO6T]: F:自愈看护（计划任务每五分钟） | R:code:scripts/watchdog.py | A:服务掉线时读 | S:探活端口则直接退出、否则拉起，天然幂等；运行前先建日志目录
 wb_schedule_deep.py[XP5T]: F:读工作助手库的日程（只读） | R:code:AGENTS.md | A:跨库读取时读 | S:以只读方式打开第三方数据库，绝不写入
+dsh_paper_trade_curve.py[KA5S]: F:把「精选 top5＋严格止损」模拟盘结果逐日沉淀成曲线（一行一 JSON） | R:code:backend/scripts/dsh_quant_paper_trade.py | A:由 jobs_paper_trade 以 --run 调用；--dry 只解析不落盘 | S:摘要格式变了必须解析失败并非零退出（不许静默），同日按 as_of 覆盖
 
 ===G:/workagent1/stock-tool/backend/app/collectors/===
 jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
@@ -188,6 +189,7 @@ _timeout_patch.py[IN9T]: F:全局网络补丁：补默认超时；死代理不�
 tencent_kline_adapter.py[IN7T]: F:腾讯前复权日K 适配器（HTTP，不封 IP） | R:code:backend/app/collectors/akshare_adapter.py | A:被 K 线补拉链路调用 | S:返回 qfqday 前复权行（日期/开/收/高/低/量），格式固定
 tencent_quote_adapter.py[IN7T]: F:腾讯实时行情适配器（指数与个股，2 秒滚动、HTTP 轻量） | R:code:backend/app/collectors/spot_adapter.py | A:被盘中秒级链路调用 | S:GBK 编码、字段以波浪号分隔；指数与个股同构且索引固定
 __init__.py[PD6T]: F:数据采集包出口：各数据源适配器与调度器 | R:code:backend/app/collectors/base.py | A:被采集相关模块 import | S:包出口：新增适配器在各自模块内实现，勿把逻辑堆在本文件
+jobs_paper_trade.py[AW4T]: F:模拟盘曲线日更任务：调只读引擎给「≤5 只＋严格止损」组合落一个曲线点 | R:code:scripts/dsh_paper_trade_curve.py | A:被 scheduler 注册，交易日 20:50 触发 | S:排期按星期不看日历 ⇒ 函数内先过 is_trade_day 闸，非交易日不追加点
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
