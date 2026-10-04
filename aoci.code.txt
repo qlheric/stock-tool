@@ -700,3 +700,10 @@ main.tsx[EU8T]: F:前端入口（挂载根节点并按序引入样式） | R:cod
 
 ===G:/workagent1/stock-tool/frontend/src/hooks/===
 useRealtimeQuotes.ts[EU8T]: F:实时行情钩子（轮询、交易时段判定、代码前缀处理） | R:code:frontend/src/api/client.ts | A:被多个页面 import | S:交易时段判定集中在此；页面不得自建轮询，否则会出现多份时钟
+
+===G:/workagent1/stock-tool/frontend/e2e/===
+README.md[TU8M]: F:前端 E2E 冒烟 SOP（冒烟、视觉回归与截图脚本的前置条件与跑法权威说明） | R:code:AGENTS.md | A:E2E 前必读 | S:前置是隐性的：环境变量加隔离栈加代理指向，少一项整轮归零且报错指向错误方向
+
+===G:/workagent1/stock-tool/frontend/e2e/backstop/===
+manifest.json[TU6L]: F:视觉回归场景清单（场景名、基线图与阈值） | R:code:frontend/e2e/README.md | A:被视觉回归跑批读取 | S:场景名是基线与报告之间的唯一键，改名等于基线失联，须同步基线文件
+test_report.json[TU5M]: F:视觉回归跑批产物（每次运行覆盖） | R:code:frontend/e2e/backstop/manifest.json | A:被跑批写入 | S:跑批产物每次运行覆盖，不得作为判据来源；缺交易日标记则结果无效
