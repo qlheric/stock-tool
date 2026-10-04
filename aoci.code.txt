@@ -602,6 +602,13 @@ make_mobile_qr.py[XO5M]: F:生成固定二维码图片：手机扫码打开工�
 ic_check_financial.py[KA7S]: F:财务因子 IC 与 IR 校验（先出数据再谈权重） | R:code:backend/app/services/financial_factor_service.py | A:跑批（月度截面） | S:验收口径是先出 IC 与 IR 数据再谈权重；对已落库因子逐一跑
 cleanup_caches.py[XO5M]: F:缓存清理：清除使用后产生的无用缓存 | R:code:.gitignore | A:跑清理 | S:只清用后产生的缓存，不碰数据与产物
 replay_backtest.py[TA6S]: F:回放与回测串联的试跑脚本 | R:code:backend/app/services/replay_service.py | A:跑（先回放后回测） | S:回放与回测串联，先出样本再评估，顺序不可颠倒
+diag_final.py[XZ3T]: F:临时脚本：最终数据全景统计 | R:code:backend/app/core/database.py | A:跑统计 | S:临时脚本，一次性全景统计，不是常驻量具
+fetch_kline.py[IN6S]: F:拉取日线数据入库（全市场近三年） | R:code:backend/app/services/fetch_service.py | A:在 backend 下跑 | S:脚本是入口，采集编排在服务层；入库幂等
+tushare_probe.py[IN5S]: F:备用源适配器功能验证与本地股票列表交叉校验 | R:code:backend/app/collectors/tushare_adapter.py | A:跑验证 | S:交叉校验：可用性要与本地列表对账，只看能不能连不够
+_sina_full.py[XZ3T]: F:行业全量重采：验证已知缺口能否被该源覆盖 | R:code:backend/app/services/board_service.py | A:跑重采 | S:目的是验证一个具体缺口能否被覆盖，不是常规采集
+dsh_ultimate_strategy_probe.py[TA6T]: F:终极策略四层数据探针 | R:code:backend/app/services/ultimate_strategy_service.py | A:跑探针 | S:验的是四层数据结构是否齐，数值对错另有验收
+fetch_financial_factors.py[IN6S]: F:拉取财务因子并落库（首批五个因子） | R:code:backend/app/services/financial_factor_service.py | A:在 backend 下跑并可限定只数 | S:可限定只数即按成交额取活跃股；落库幂等
+fetch_stock_basic.py[IN6S]: F:拉取全量股票基础信息入库 | R:code:backend/app/models/stock.py | A:在 backend 下跑 | S:全量基础信息，须与交叉校验件配合，单源会漏新股
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
