@@ -15,14 +15,24 @@ from __future__ import annotations
 import os
 import subprocess
 
+from app.utils.trade_calendar import is_trade_day
+
 ST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # = stock-tool
 PY = os.path.join(ST, "backend", ".venv", "Scripts", "python.exe")
 SCRIPT = os.path.join(ST, "scripts", "dsh_paper_trade_curve.py")
 
 
 def job_paper_trade_curve() -> None:
-    """每个交易日 20:50：跑一次「≤5 只 + 严格止损」模拟盘并把结果落成曲线点。"""
+    """每个交易日 20:50：跑一次「≤5 只 + 严格止损」模拟盘并把结果落成曲线点。
+
+    ⚠️ 排期用的是 `mon-fri`（按**星期**，不看交易日历）⇒ 长假里的工作日同样会被触发。
+    故与 `jobs.job_emotion_daily` **同款**加一道 `is_trade_day()` 闸（该件 2026-10-04 确立的惯例）：
+    非交易日直接记录并返回，**不追加曲线点** —— 否则假期会多出同一窗口的重复点。
+    """
     try:
+        if not is_trade_day():
+            print("[paper_trade_curve] 今日非交易日，跳过（不追加曲线点）")
+            return
         if not os.path.isfile(PY) or not os.path.isfile(SCRIPT):
             print("[paper_trade_curve] **缺件**：PY=%s SCRIPT=%s" % (PY, SCRIPT))
             return
