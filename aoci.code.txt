@@ -508,3 +508,8 @@ dsh_market_rules_ledger_check.py[TA8M]: F:市场规则台账的机器校对量�
 dsh_stage2_verify.py[TA8M]: F:阶段二验收：独立复核产物指纹、单测与从逐日数据复算头条读数 | R:code:AGENTS.md | A:跑验收（不引用被验通道的数字） | S:不引用被验方或代验通道的数字；判据面为五条硬约束与六道硬门
 recalc_caliber_tables.py[PD8M]: F:多表前向收益口径重算（默认只读干跑，覆盖四张选股表） | R:code:backend/app/services/forward_return.py | A:跑（默认只读干跑） | S:已处理表实测零处变化即已统一；本件只做余下四表，干跑不写库
 dsh_jev_p0_cases.py[TA6M]: F:模型校准验证的案例集构建（严格时点） | R:code:AGENTS.md | A:构建案例集（状态与真值分离存放） | S:状态只放决策日可见事实且真值另存；状态内不得出现我们自己的打分
+shadow_pool_replay.py[TA7M]: F:影子候选池离线回放器（埋点配套件，只读） | R:code:knowledge/decisions/2026-09-20-shadow-candidate-pool-instrumentation.md | A:跑回放（只读） | S:出处为埋点决策件；只读、不写生产
+dsh_recovery_chain.py[RA8M]: F:断网后恢复链一次跑完：补缺、补算、回填闭环 | R:code:backend/app/services/fetch_service.py | A:自跑（不依赖人盯） | S:不依赖人盯：每步都有读数与判据，源自断网夜链条被压住的教训
+dsh_st_limit_dual_control.py[TA8M]: F:ST 档位双向对照量具（只读，直接调用生产代码） | R:code:backend/app/quant/market_rules.py | A:在 backend 下跑（只读） | S:直接调用生产代码、不另写一套规则，否则对照的是自己的实现而非生产
+evolution_trial_ledger.py[PA7M]: F:进化试验台账 CLI 与自检 | R:code:backend/app/services/evolution_trial_ledger.py | A:跑 CLI（判定逻辑在应用层） | S:判定与组装逻辑全在应用层，本文件只是入口
+dsh_bj_rounding_probe.py[TA8M]: F:北交所涨跌停价取整口径的独立实证复算 | R:code:backend/app/quant/market_rules.py | A:跑复算 | S:背景是复核查出取整函数恒用四舍五入，北交所实际口径可能不同
