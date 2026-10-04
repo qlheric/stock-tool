@@ -674,6 +674,10 @@ WatchPage.tsx[EU6L]: F:自选股页 | R:code:frontend/src/api/client.ts | A:被�
 SignalCard.tsx[EU6L]: F:信号卡组件（买入、卖出、观望展示） | R:code:frontend/src/api/client.ts | A:被个股页等挂载 | S:方向标签由前端映射文案；判据不在这里，由后端定
 KnowledgePage.tsx[EU6L]: F:知识库页（战法分类浏览） | R:code:frontend/src/api/client.ts | A:被路由挂载 | S:分类标签样式与情绪风险页共用同一样式表；分页由标签驱动
 TempGauge.tsx[EU5T]: F:市场温度计组件（纯展示） | R:code:frontend/src/api/client.ts | A:被首页挂载 | S:纯展示组件：数据由属性传入，组件内不取数；颜色按区间映射
+ErrorBoundary.tsx[EU7T]: F:错误边界组件（子组件异常不炸整页） | R:code:frontend/src/App.tsx | A:包裹易崩页面 | S:用途是单页防御，新页面有渲染风险就套它
+Skeleton.tsx[EU5T]: F:骨架屏组件（加载占位） | R:code:frontend/src/App.tsx | A:被页面挂载（加载态） | S:动画定义在全局样式，组件只给结构；加载态优先用它而不是转圈
+EmptyState.tsx[EU6T]: F:空状态组件（无数据引导） | R:code:frontend/src/App.tsx | A:被页面挂载（无数据态） | S:空态与零必须区分：无数据显示引导，而不是显示零
+ThsHotPanel.tsx[EU5T]: F:外部热榜面板 | R:code:frontend/src/api/client.ts | A:被首页与个股页挂载 | S:空值一律显示占位符；热榜是外部平台口径，不参与自有因子评分
 
 ===G:/workagent1/stock-tool/frontend/src/styles/===
 emotion-risk.css[EU6L]: F:情绪与风险样式表（圆环仪表盘等） | R:code:AGENTS.md | A:被多个页面 import | S:样式类跨页复用（注释里写明复用对象）；改它会影响多个页面
@@ -688,6 +692,11 @@ base.css[EU8L]: F:黑金风格 token 层（背景、玻璃拟态卡片、金色�
 utilities.css[EU6L]: F:设计规范工具类 | R:code:frontend/src/App.tsx | A:被全局 import | S:已有同名类且取值不同，须跳过以保布局不变；改前先查重名
 screener.css[EU6L]: F:选股器样式表 | R:code:frontend/src/App.tsx | A:被选股器页 import | S:样式只服务选股器页；跨页复用要显式说明
 home.css[EU7L]: F:首页样式表（温度计、涨跌分布、中排布局） | R:code:frontend/src/App.tsx | A:被首页 import | S:栅格布局在中排调整，改列比例会影响首页首屏；样式只服务首页
+stock.css[EU6S]: F:个股页样式表 | R:code:frontend/src/App.tsx | A:被个股页 import | S:样式只服务个股页，页宽已限定；跨页复用要显式说明
 
 ===G:/workagent1/stock-tool/frontend/src/===
 App.tsx[EU8L]: F:前端应用外壳（路由与页面装配） | R:code:frontend/src/api/client.ts | A:前端入口（被页面挂载） | S:新页面必须在此注册路由；漏挂载等于页面存在但访问不到
+main.tsx[EU8T]: F:前端入口（挂载根节点并按序引入样式） | R:code:frontend/src/App.tsx | A:被页面加载 | S:样式引入顺序为 base 最先、utilities 最后，保证层叠零变化，改序会改视觉
+
+===G:/workagent1/stock-tool/frontend/src/hooks/===
+useRealtimeQuotes.ts[EU8T]: F:实时行情钩子（轮询、交易时段判定、代码前缀处理） | R:code:frontend/src/api/client.ts | A:被多个页面 import | S:交易时段判定集中在此；页面不得自建轮询，否则会出现多份时钟
