@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-03T23:10:20Z",
-  "updated_at": "2026-10-04T00:56:07Z",
+  "updated_at": "2026-10-04T00:56:31Z",
   "files": {
     ".env.example": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "5b5d3ee9633922a3b1cfdc84408316d35b2f202e195681d0769cbeb7cc95ee19",
-      "size": 162842,
-      "normalized_sha256": "5b5d3ee9633922a3b1cfdc84408316d35b2f202e195681d0769cbeb7cc95ee19"
+      "sha256": "392f7af0bc8fd0af67eb035e87a625a3f65e30c96fe5cc5e2f6210a65ab17899",
+      "size": 164095,
+      "normalized_sha256": "392f7af0bc8fd0af67eb035e87a625a3f65e30c96fe5cc5e2f6210a65ab17899"
     },
     "aoci.meta.txt": {
       "role": "index",
