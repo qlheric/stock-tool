@@ -392,3 +392,19 @@ volatility.py[KA6T]: F:波动率指标：ATR | R:code:backend/app/indicators/__i
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
 listing.py[FA6T]: F:股票交易属性工具：上市天数判断（识别次新股与上市初期） | R:code:backend/app/utils/trade_calendar.py | A:被选股与指标链路 import | S:新股上市初期无涨跌停、波动异常，须识别，别把暴涨当趋势
 stock_code.py[FA6T]: F:股票代码通用工具函数 | R:code:backend/app/core/constants.py | A:被多条链路 import | S:代码前缀与六位归一化的唯一出口，别处不得自写剥离逻辑
+
+===G:/workagent1/stock-tool/knowledge/References/===
+2026-09-09-ai-team-management-research.md[SH7L]: F:多 AI 员工团队管理：深度文献调研与 DSH 插件选型核验 | R:code:knowledge/References/2026-09-09-ai-team-competitor-scan.md | A:检索入口（B 面调研件） | S:数据快照以调研日期为准；引用前复核外部页面，星数与提交量会变
+2026-09-09-ai-team-competitor-scan.md[SH7L]: F:竞品与同类扫描及差异化分析：多 AI 员工团队操作系统 | R:code:knowledge/References/2026-09-09-ai-team-management-research.md | A:检索入口（选型对照） | S:页面快照时间固定；引用前复核链接，数据会变
+
+===G:/workagent1/stock-tool/knowledge/===
+schedule.md[SH9L]: F:stock-tool 排期与待办清单（延时工作与定时工作） | R:code:AGENTS.md | A:被每日 cron 的到期提醒读取 | S:所有延时与定时工作的唯一权威记录；改完必须同步更新本文档状态
+INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:code:knowledge/schedule.md | A:检索入口（记忆库） | S:新增内容必须同步更新本索引；规则见 stock-tool 技能的记忆库节
+
+===G:/workagent1/stock-tool/knowledge/decisions/===
+2026-09-28-decision-log-reflection-loop-spec-dsh.md[SH8M]: F:决策日志与反思闭环的字段级 spec（老大已拍） | R:code:backend/app/models/decision_log.py | A:实现依据（字段级） | S:字段级 spec 即实现与验收的同一口径，改字段即改验收
+2026-09-11-winrate-methodology.md[SH8M]: F:胜率方法论（决策件） | R:code:backend/app/services/trading_style.py | A:口径依据（胜率与达标线） | S:胜率口径的方法论出处：改判据须回本件对齐
+
+===G:/workagent1/stock-tool/knowledge/troubleshooting/===
+2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
+2026-09-11-dsh-plugin-audit.md[SH7M]: F:排障记录：DSH 插件审计 | R:code:knowledge/INDEX.md | A:排障检索入口 | S:插件审计件：装前四步口径的实证留痕
