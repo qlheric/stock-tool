@@ -762,6 +762,8 @@ useRealtimeQuotes.ts[EU8T]: F:实时行情钩子（轮询、交易时段判定�
 README.md[TU8M]: F:前端 E2E 冒烟 SOP（冒烟、视觉回归与截图脚本的前置条件与跑法权威说明） | R:code:AGENTS.md | A:E2E 前必读 | S:前置是隐性的：环境变量加隔离栈加代理指向，少一项整轮归零且报错指向错误方向
 backstop.py[TU8L]: F:视觉回归基线与比对（Python Playwright 实现） | R:code:frontend/e2e/README.md | A:改视觉后必跑 | S:项目铁律：前端端到端测试不引依赖包，复用 Python 浏览器库
 freeze_e2e_db.py[TU7M]: F:端到端基线的冻结数据态（母本冻结加每轮工作副本） | R:code:frontend/e2e/backstop.py | A:跑基线前必读 | S:母本冻结、每轮用工作副本，保证可复现且不污染母本
+ui20_p0_shot.py[TU6M]: F:三宽度无头截图（主页，供视觉复核） | R:code:frontend/e2e/backstop.py | A:截图前读 | S:主页有实时轮询故等网络空闲永不满足，须等文档加载加特征文本；用视口截图
+start_isolated_backend.ps1[TU6L]: F:起隔离测试后端（供端到端测试） | R:code:frontend/e2e/README.md | A:跑端到端前读 | S:隔离栈使用独立端口与测试库，不碰生产数据
 
 ===G:/workagent1/stock-tool/frontend/e2e/backstop/===
 manifest.json[TU6L]: F:视觉回归场景清单（场景名、基线图与阈值） | R:code:frontend/e2e/README.md | A:被视觉回归跑批读取 | S:场景名是基线与报告之间的唯一键，改名等于基线失联，须同步基线文件
@@ -813,3 +815,21 @@ pyproject.toml[FA7M]: F:后端依赖与打包清单 | R:code:backend/Dockerfile 
 Dockerfile[FA6T]: F:后端容器镜像定义 | R:code:backend/pyproject.toml | A:容器化改动前读 | S:容器内仍用八千端口，与主环境并存不要混用；只装打包声明的依赖
 .env.example[FA6T]: F:后端环境变量样例 | R:code:backend/app/core/config.py | A:部署照它填 | S:复制为环境文件后按需修改，环境文件已被忽略；样例不含真实密钥
 ck_morning_0828.py[XZ3T]: F:一次性晨间状态检查脚本 | R:code:backend/app/core/database.py | A:历史一次性件 | S:一次性脚本：只做只读晨检与状态打印
+
+===G:/workagent1/stock-tool/frontend/===
+package.json[FA6T]: F:前端包清单（依赖与脚本，版本处于 Beta 阶段） | R:code:frontend/vite.config.ts | A:加依赖前必读 | S:版本号即里程碑位置；加依赖须与前端端到端测试不引包的项目铁律对齐
+vite.config.ts[FA6T]: F:开发服务器与构建配置（含接口代理） | R:code:frontend/package.json | A:改端口或代理前读 | S:端到端测试可用环境变量指向隔离后端；默认端口不变，日常与生产不受影响
+tsconfig.json[FA5T]: F:前端 TypeScript 编译配置 | R:code:frontend/package.json | A:改严格度前读 | S:编译目标与严格度是全员约束，改动会影响所有页面的类型检查结果
+index.html[FA5T]: F:前端页面骨架（挂载点与标题） | R:code:frontend/src/main.tsx | A:改首屏前读 | S:只有挂载点与标题，改动直接影响首屏
+nginx.conf[FA6T]: F:容器内静态托管与接口反向代理 | R:code:frontend/Dockerfile | A:容器化前读 | S:前端容器内由它托管并反代接口，改路径须与后端路由前缀一致
+Dockerfile[FA5T]: F:前端镜像定义（构建产物加静态托管） | R:code:frontend/nginx.conf | A:容器化前读 | S:构建使用国内镜像源加速；产物由静态服务器托管
+
+===G:/workagent1/stock-tool/diagrams/===
+stock-tool-daily-timeline.json[DP6M]: F:一天运行时间轴的图源（结构化图定义） | R:code:diagrams/stock-tool-daily-timeline.html | A:改图前读 | S:图源与渲染页成对：结构化文件是源、网页是产物，改图改源再重新渲染
+stock-tool-dataflow.json[DP6M]: F:全流程运行图的图源（结构化图定义） | R:code:diagrams/stock-tool-dataflow.html | A:改图前读 | S:结构化文件是唯一图源，渲染产物勿手改
+jev_smoke_request.json[DP4T]: F:模型冒烟请求样例（严格时点状态） | R:code:backend/scripts/dsh_jev_p0_cases.py | A:改样例时读 | S:请求状态只含决策日可见事实，与校准纪律一致；真值不在此件
+jev_smoke_response.json[DP4T]: F:模型冒烟响应样例 | R:code:diagrams/jev_smoke_request.json | A:看输出形态时读 | S:是模型原样输出含分位与类型；样例件，非判据来源
+stock-tool-daily-timeline.visual-check.json[DP3T]: F:时间轴图的自动化浏览器视觉检查证据 | R:code:diagrams/stock-tool-daily-timeline.json | A:视觉检查后读 | S:是自动浏览器证据产物，重跑即覆盖
+stock-tool-dataflow.visual-check.json[DP3T]: F:全流程图的自动化浏览器视觉检查证据 | R:code:diagrams/stock-tool-dataflow.json | A:视觉检查后读 | S:证据产物由工具生成，重跑即覆盖
+stock-tool-daily-timeline.visual-check.html[DP3T]: F:视觉检查证据的浏览页（时间轴图） | R:code:diagrams/stock-tool-daily-timeline.visual-check.json | A:看证据时读 | S:证据产物：由工具生成非手写，含被判图名与检查项
+stock-tool-dataflow.visual-check.html[DP3T]: F:视觉检查证据的浏览页（全流程图） | R:code:diagrams/stock-tool-dataflow.visual-check.json | A:看证据时读 | S:证据产物由工具生成非手写
