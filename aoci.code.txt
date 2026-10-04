@@ -542,6 +542,11 @@ dsh_newstock_limit_urgency.py[TA7M]: F:无涨跌幅限制缺口的紧迫度分�
 dsh_independent_verify_0950.py[TA8M]: F:独立复核早盘宝静默失败与死代理依赖（不用员工脚本） | R:code:backend/app/collectors/_proxy_guard.py | A:跑复核（自己实现） | S:不用员工脚本：作者不能自证；首问是守卫是否真的接线进适配器，定义不等于接线
 dsh_alert_e2e_verify.py[TA8M]: F:秒级预警端到端验收（隔离造触发，零真实副作用） | R:code:backend/app/services/realtime_alert_service.py | A:跑（只伪造止损价，其余全走真路径） | S:只伪造止损价，其余真拉实时价、真比较、真落库；零真实副作用
 backward_caliber_compare.py[TA7M]: F:改前改后对照：盘尾宝回溯因子在两种口径下的差异 | R:code:backend/app/services/tail_service.py | A:跑对照（只读） | S:只读：仅查询不写库、不改生产路径；对应裁定选定的方案
+dsh_prevolution_check_0924.py[TA7M]: F:进化前检查（只读）：链上各环节就绪度与关键缺口 | R:code:backend/app/services/evolution_service.py | A:跑（只读） | S:按重要性排序；头号项是当日 K 线覆盖率，有缺口先补再进化
+caliber_change_attribution.py[TA8M]: F:重算变更归因：把复权口径与基准退出收益计算两条来源分开 | R:code:backend/app/services/forward_return.py | A:跑归因（只读） | S:必须与复权口径分开讲；只读
+dsh_1716_verify.py[TA8M]: F:独立复核三处生产改动、除权正面对照与对方两条无害判定 | R:code:AGENTS.md | A:跑验收（不引用通道读数） | S:不引用通道读数；连对方判为无害的项也要复核，不能只验改动
+dsh_caliber_upstream_check.py[TA8M]: F:前置核对：日线收盘价到底是原始价还是复权价 | R:code:backend/app/models/kline.py | A:跑（只读） | S:只回答这一件事，不下别的结论；上层判定取决于上游是否已复权
+ic_check_emotion.py[KA7M]: F:情绪因子滚动时序 IC 与 IR 校验跑批 | R:code:backend/app/services/emotion_factor_ic.py | A:跑批（窗口六十、最少二十观测、一到三到五日） | S:验收口径是先出 IC 与 IR 数据再谈权重；情绪因子走时序而非截面
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
