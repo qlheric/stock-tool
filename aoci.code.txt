@@ -726,3 +726,12 @@ b11_position_signal.md[XD6M]: F:B11 持仓卖出信号派单 | R:code:backend/ap
 b10_plan_odds.md[XD5M]: F:B10 交易计划盈亏比与期望值自动测算派单 | R:code:backend/app/services/risk_service.py | A:派给执行者的任务说明 | S:复用已有纯函数做判定，不另起一套判据
 b15_loss_attribution.md[XD5M]: F:B15 亏损归因聚合派单 | R:code:backend/app/services/journal_service.py | A:派给执行者的任务说明 | S:数据源为交易日记表；归因分类须与该表字段一致
 b13_environment.md[XD6M]: F:B13 市场环境状态机派单（全新服务） | R:code:backend/app/services/regime_service.py | A:派给执行者的任务说明 | S:禁命令行、禁联网；只修改或创建列出的文件
+b16_monitor_env.md[XD6M]: F:B16 策略失效监控按市场环境分层派单 | R:code:backend/app/services/strategy_monitor_service.py | A:派给执行者的任务说明 | S:在已有的失效判定函数上扩展分层，不重写判定逻辑
+b14_money_effect.md[XD5M]: F:B14 赚钱效应三到五日趋势派单 | R:code:backend/app/services/emotion_service.py | A:派给执行者的任务说明 | S:只创建两个文件且不注册应用入口，注册由我方负责
+b3_result.txt[XD5T]: F:任务 B3 的交付回执（员工自述） | R:code:briefs/b3_zt_pools.md | A:交付证据之一 | S:自述未运行任何命令，符合简报的禁用命令行约束；文件清单可核
+b10_result.txt[XD5T]: F:任务 B10 的交付回执（员工自述） | R:code:briefs/b10_plan_odds.md | A:交付证据之一 | S:自述严守只改指定文件、禁命令行与禁联网；新增纯函数并在两处暴露
+b7_result.txt[XD6T]: F:任务 B7 的交付回执（员工自述，含一处如实纠错） | R:code:briefs/b7_knowledge.md | A:交付证据之一 | S:内含如实纠错：简报路由路径写错，员工按实际目录实现并报知；注册由我方补
+b1_result.txt[XD5T]: F:任务 B1 的交付回执（员工自述） | R:code:briefs/b1_seat_map.md | A:交付证据之一 | S:如实说明未新建包标记文件，理由是该目录原先不存在且依赖命名空间包机制
+b6_result.txt[XD5T]: F:任务 B6 的交付回执（员工自述，含环境限制披露） | R:code:briefs/b6_ztpool_ui.md | A:交付证据之一 | S:如实披露环境限制：检索工具因权限错误不可用，仅用读写编辑完成
+review_test.txt[XD5T]: F:每日复盘推送样例（测试输出） | R:code:backend/app/services/review_push_service.py | A:推送格式样例 | S:测试样例：含指数、涨跌、情绪与操作建议四段结构
+review_v2_test.txt[XD5T]: F:每日复盘推送样例第二版（测试输出） | R:code:briefs/review_test.txt | A:推送格式样例 | S:第二版样例，与第一版并存用于对照格式差异
