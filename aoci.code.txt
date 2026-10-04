@@ -547,6 +547,12 @@ caliber_change_attribution.py[TA8M]: F:重算变更归因：把复权口径与�
 dsh_1716_verify.py[TA8M]: F:独立复核三处生产改动、除权正面对照与对方两条无害判定 | R:code:AGENTS.md | A:跑验收（不引用通道读数） | S:不引用通道读数；连对方判为无害的项也要复核，不能只验改动
 dsh_caliber_upstream_check.py[TA8M]: F:前置核对：日线收盘价到底是原始价还是复权价 | R:code:backend/app/models/kline.py | A:跑（只读） | S:只回答这一件事，不下别的结论；上层判定取决于上游是否已复权
 ic_check_emotion.py[KA7M]: F:情绪因子滚动时序 IC 与 IR 校验跑批 | R:code:backend/app/services/emotion_factor_ic.py | A:跑批（窗口六十、最少二十观测、一到三到五日） | S:验收口径是先出 IC 与 IR 数据再谈权重；情绪因子走时序而非截面
+verify_mootdx.py[IN6M]: F:通达信 TCP 连通性验证脚本（需在正常网络下运行） | R:code:backend/app/collectors/tencent_kline_adapter.py | A:在真实网络跑（沙箱内结果不作数） | S:沙箱内可连但二进制取数为空，必须在真实网络验证；可用即作主备源
+dsh_close_out.py[XD7M]: F:机械销项：把亲验结论写回对应派单件 | R:code:AGENTS.md | A:跑（幂等） | S:只在件尾追加、不改动任何既有内容；判据串用台账认得的形态；已存在则跳过
+ic_check_volume_price.py[KA7M]: F:量价因子 IC 与 IR 校验（八个因子） | R:code:backend/app/services/volume_price_factor.py | A:跑批（对未来一到二十日收益） | S:收益口径为逐日累乘净值比值，属价格口径铁律
+claude_st_caliber_recheck.py[TA7M]: F:ST 身份口径自核（只读） | R:code:backend/app/quant/market_rules.py | A:跑自核（只读） | S:已亲验的基线是注册制板块含 ST 五十七只，自核须与之对齐
+dsh_state_probe.py[RA7M]: F:断网后状态探针：快讯、K线、情绪、指标的覆盖度与最新时点 | R:code:AGENTS.md | A:跑（只读加计数） | S:零副作用：只查询不写入；回答现在到哪个时点、缺哪些面
+dsh_targeted_kline_fill.py[IN7M]: F:定向补缺：只补当日日线缺失的股票 | R:code:backend/app/services/fetch_service.py | A:跑补缺 | S:绕过全表扫描，改为定向补齐以节省整个扫描的时间
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
