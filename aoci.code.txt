@@ -559,6 +559,12 @@ dsh_prevolution_check.py[TA7M]: F:进化链起飞前检查（只读）：数据�
 dsh_verify_morning_health.py[TA8M]: F:离线亲验早盘自检任务（捕获推送，不发真消息） | R:code:backend/app/services/morning_service.py | A:跑（捕获推送） | S:缺失必须报错并推送、临时造一个必须静默，两侧都要验到
 check_kline_quality.py[TA7M]: F:数据质量校验：用交易日历检查日线连续性与基本范围 | R:code:backend/app/utils/trade_calendar.py | A:在 backend 下跑并指定只数 | S:判据以交易日历为准而非自然日，否则节假日会报假缺口
 dsh_st_limit_empirical.py[TA7M]: F:ST 涨跌幅档位：用自有行情数据反证档位是否仍成立（只读） | R:code:backend/app/quant/market_rules.py | A:跑反证（只读） | S:用自有数据反证常量，不照抄规则文档
+dsh_backfill_stop_price.py[PD8M]: F:回填进化记录的止损字段（给无止损字段的策略补全） | R:code:backend/app/services/evolution_service.py | A:跑回填 | S:三件套接入只覆盖两个入口，其余策略止损为空即无法执行破位快止损
+migrate_valuation_source_20260916.py[PD7M]: F:迁移：给估值日表加来源溯源列 | R:code:backend/app/models/enhance.py | A:跑迁移（一次性） | S:加溯源列后每行估值须能回答来自哪个数据源
+dsh_prevolution_db_check.py[TA7M]: F:进化链起飞前的项目侧逐项体检（只读） | R:code:backend/scripts/dsh_prevolution_check.py | A:跑体检（只读） | S:只读体检：逐项列就绪与否，不修数据
+dsh_build_ultimate_validation.py[PA7M]: F:生成终极策略验证层缓存（混合策略三年回测），供接口只读 | R:code:backend/app/services/ultimate_strategy_service.py | A:跑预计算并落盘 | S:回测慢故预计算落盘，读接口只读该文件，绝不在请求里触发回测
+dsh_f5_gate_live.py[TA7M]: F:补验：只读地取段区体积门的在线读数 | R:code:AGENTS.md | A:跑（只导入并调只读函数） | S:只导入并调只读函数、不改任何文件；不滚段也不写盘
+fetch_enhance.py[IN6M]: F:增强数据采集入口：新闻、财务、估值 | R:code:backend/app/services/fetch_enhance_service.py | A:跑采集 | S:脚本只是入口，编排在服务层；重复采集须幂等
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
