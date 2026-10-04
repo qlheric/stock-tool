@@ -428,6 +428,12 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-01-team-skills-audit.md[SH7T]: F:全员技能盘点与采用决策（老大指令） | R:code:AGENTS.md | A:技能采用依据 | S:盘点方法为派勘察专员只读深读四员工技能库，结论可复盘
 2026-09-26-beta4-milestone.md[SH9T]: F:Beta 4 里程碑决策（老大定） | R:code:knowledge/schedule.md | A:里程碑口径依据 | S:版本轨迹是权威序列；报版本进度须回本件对齐
 2026-09-29-concept-member-code-space-bk-ruling-dsh.md[SH9T]: F:概念成员码空间裁定：成员表码等于东财 BK 码 | R:code:backend/app/models/concept.py | A:码空间裁定依据 | S:码空间为东财 BK 码，同花顺合成码不入库，混用即配对失败
+2026-09-25-baseline-commit-and-commit-discipline.md[SH8T]: F:决策：基线提交与提交纪律 | R:code:AGENTS.md | A:提交纪律依据 | S:基线提交须记范围与件数，数字要能复算
+2026-08-28-ultimate-evolution-deepening.md[SH9T]: F:终极进化五项深化执行记录 | R:code:backend/app/services/master_strategy_service.py | A:定义依据（L1 到 L2） | S:用户重新定义：L2 是所有板块 L1 中胜率达标的策略组合汇总；建议须展示达标组合与建仓档位
+2026-09-28-true-oos-split-not-activated-correction-dsh.md[SH9T]: F:更正：真样本外切分在生产仍是默认关（撤回事实激活结论） | R:code:backend/app/services/oos_split.py | A:更正件（判据须知） | S:生产进化链没有激活真样本外切分；据日志推断事实上线是错的，本件撤回
+2026-09-11-price-caliber-adjustment.md[SH9T]: F:决策：价格复权口径（数据红线，影响全部因子与回测结论） | R:code:backend/app/services/forward_return.py | A:唯一权威表述 | S:日线收盘价是前复权快照加之后裸价增量追加的混合序列，反例可复现
+2026-08-27-three-feature-positioning.md[SH8T]: F:三功能定位优化落地 | R:code:AGENTS.md | A:定位依据 | S:三功能定位是用户强调口径，各司其职不得混
+2026-09-12-prod-write-authorization-register.md[SH9T]: F:生产库写入授权登记表 | R:code:AGENTS.md | A:写库权限依据 | S:谁有权写生产库过去从未登记，P0 举报查出的正是这个根因；新增写库者必须登记
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
