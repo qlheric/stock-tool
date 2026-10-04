@@ -589,6 +589,12 @@ dsh_find_killer_job.py[RA8M]: F:找出可能杀进程的定时任务与事发时
 dsh_patrol_20260925_source_probe.py[IN6M]: F:补跑巡检的源侧就绪探针（只读、不写库） | R:code:backend/app/services/fetch_ext_service.py | A:跑探针（只读） | S:补拉前先证明源侧已有数据；源侧未就绪就不补，宁缺毋滥
 dsh_timer_p1_probe.py[RA7M]: F:定时任务健康：定位优先任务定义与最近失败执行 | R:code:backend/app/collectors/jobs.py | A:跑（只读） | S:定义在哪与最近失败执行要分开看
 dsh_kline_progress_now.py[RA6M]: F:日线补拉进度与兜底链状态（只读） | R:code:backend/app/services/fetch_service.py | A:跑（只读） | S:进度与兜底链一起看，只看进度会漏掉兜底尚未运行
+dsh_alert_price_chain.py[TA7M]: F:盘中验收：秒级预警取价链路的真实字段（只读） | R:code:backend/app/collectors/tencent_quote_adapter.py | A:跑（只读） | S:要回答适配器返回的全部键与取值，价格究竟是哪个键；取价错位会让预警恒零
+backfill_margin.py[PD7M]: F:回补存量财务数据的毛利率字段（接口该列为空，改用主营业务利润率） | R:code:backend/app/services/financial_factor_service.py | A:跑回补并可限定只数 | S:替代口径要写清：接口该列为空故用主营业务利润率代，不可与真毛利率混称
+fetch_indicators.py[PD7M]: F:批量预计算指标落库 | R:code:backend/app/services/indicator_service.py | A:在 backend 下跑（默认全市场） | S:只处理已有 K 线的股票，没有 K 线算不出指标；落库幂等
+dsh_preflight_online.py[TA7M]: F:上线前预检（只读）：导入、路由在册、任务数、新模块可加载 | R:code:backend/app/main.py | A:跑（只读） | S:四项都是能不能起来的前置检查，不是功能验收
+fetch_skills.py[PD5S]: F:席位百科与席位映射数据的采集 | R:code:backend/app/services/seat_matcher.py | A:跑采集 | S:数据供席位到游资的标签使用，须与映射表保持一致
+fetch_fundflow.py[IN6M]: F:资金数据采集：大单成交、行业资金流、北向、融资融券 | R:code:backend/app/services/fetch_ext_service.py | A:在 backend 下跑（默认全量） | S:四类数据一起采；大单须过读取守卫以防翻页重复行
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
