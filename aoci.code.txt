@@ -192,6 +192,10 @@ oos_split.py[TA8M]: F:真样本外切分（purged 加 embargo） | R:code:backen
 stock_service.py[DB6M]: F:个股分析服务：K线/指标/资金/基础信息聚合 | R:code:backend/app/services/stock_card_service.py | A:被 API 调用 | S:聚合件：只读现有表，不改口径
 shadow_service.py[DA8M]: F:影子模式服务（三件套接入的胶水层）：把方向过滤与环境闸门接进三入口 | R:code:backend/app/services/regime_gate.py | A:被三入口（morning/tail/screener）调用 | S:先影子后切换——影子期不改生产输出
 finance_risk_service.py[KA7M]: F:P2 排雷：财务暴雷预警（按季度序列识别 7 类信号，输出风险评分与证据） | R:code:backend/app/services/financial_factor_service.py | A:纯函数 detect_finance_risk 与 API | S:纯函数不依赖数据库、可直接单测；须给证据不只给分
+fetch_ext_service.py[IN7M]: F:资金/衍生品/国际市场采集服务（供脚本与调度器共用） | R:code:backend/app/collectors/fund_adapter.py | A:被脚本与调度器共用 | S:与 fetch_service 同构：采集口径只有一份，脚本与定时同源
+push_service.py[OO6M]: F:多渠道消息推送服务：企业微信与个人微信（PushPlus/Server酱/WxPusher） | R:code:backend/app/services/realtime_alert_service.py | A:被告警、复盘与推送链路调用（渠道由 .env 配置） | S:任一渠道配置即生效、多渠道可并存；失败要留痕
+news_analyzer.py[KA6S]: F:快讯新闻分析器：利好利空方向、利好板块识别、无用新闻判定 | R:code:backend/app/services/news_effect_service.py | A:被采集与分析链路 import | S:宁缺毋滥：板块最多 3 个避免噪音；判据须写清
+forward_return.py[KA9S]: F:前向收益的复权红线唯一口径：逐日累乘 Π(1+pct_chg/100) | R:code:backend/app/services/financial_factor_service.py | A:被回测、评估与因子链路 import | S:唯一口径、不得再用 close 比值（2026-09-11 有量化证据）；别处不得另立
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -202,3 +206,6 @@ market_rules.py[KA9M]: F:A 股市场规则引擎（量化引擎地基） | R:cod
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
+
+===G:/workagent1/stock-tool/backend/app/core/===
+logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
