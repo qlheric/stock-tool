@@ -595,6 +595,13 @@ fetch_indicators.py[PD7M]: F:批量预计算指标落库 | R:code:backend/app/se
 dsh_preflight_online.py[TA7M]: F:上线前预检（只读）：导入、路由在册、任务数、新模块可加载 | R:code:backend/app/main.py | A:跑（只读） | S:四项都是能不能起来的前置检查，不是功能验收
 fetch_skills.py[PD5S]: F:席位百科与席位映射数据的采集 | R:code:backend/app/services/seat_matcher.py | A:跑采集 | S:数据供席位到游资的标签使用，须与映射表保持一致
 fetch_fundflow.py[IN6M]: F:资金数据采集：大单成交、行业资金流、北向、融资融券 | R:code:backend/app/services/fetch_ext_service.py | A:在 backend 下跑（默认全量） | S:四类数据一起采；大单须过读取守卫以防翻页重复行
+dsh_timer_history_probe.py[RA7M]: F:定时任务执行史探针：判断断网窗口是否漏跑与是否补跑堆叠 | R:code:backend/app/collectors/scheduler.py | A:跑（只读） | S:两问是漏跑与补跑堆叠，恢复后最怕重复跑
+dsh_dispatch_audit.py[TA6M]: F:当日派单销项盘点（只读）：解析台账状态字段 | R:code:backend/scripts/dsh_status_scan.py | A:跑（只读） | S:只解析状态字段不解释内容，销项盘点以台账为准
+dsh_1716_spotcheck.py[TA8M]: F:抽查复权口径修正对低波动因子的实际效果（独立计算） | R:code:backend/app/services/volume_price_factor.py | A:跑抽查（独立实现） | S:独立计算、不用被验方的判定函数，否则等于问它自己
+make_mobile_qr.py[XO5M]: F:生成固定二维码图片：手机扫码打开工具 | R:code:backend/app/api/routers/qr.py | A:地址变化后重跑 | S:地址变化后必须重跑，因为码里含地址；生成的是内网地址
+ic_check_financial.py[KA7S]: F:财务因子 IC 与 IR 校验（先出数据再谈权重） | R:code:backend/app/services/financial_factor_service.py | A:跑批（月度截面） | S:验收口径是先出 IC 与 IR 数据再谈权重；对已落库因子逐一跑
+cleanup_caches.py[XO5M]: F:缓存清理：清除使用后产生的无用缓存 | R:code:.gitignore | A:跑清理 | S:只清用后产生的缓存，不碰数据与产物
+replay_backtest.py[TA6S]: F:回放与回测串联的试跑脚本 | R:code:backend/app/services/replay_service.py | A:跑（先回放后回测） | S:回放与回测串联，先出样本再评估，顺序不可颠倒
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
