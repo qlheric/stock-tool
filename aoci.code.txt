@@ -487,3 +487,9 @@ cbw_relpool_replay.py[TA8L]: F:相对轨分池归一 改前改后受控 A/B 回�
 claude_verify_kline_backfill.py[TA8L]: F:验收：K 线补拉的缺口优先与中断可续 | R:code:backend/app/services/fetch_service.py | A:跑验收（隔离栈） | S:为造缺口必须隔离栈：数据与日志目录指到临时目录，生产库只读
 dsh_claude_abc_recheck.py[TA8L]: F:对三项读数的独立重算（只读，不引用被验方脚本） | R:code:AGENTS.md | A:跑重算（独立实现） | S:独立重算的存在理由是与被验脚本的方法学差异，不得复用对方脚本
 dsh_quant_direction_scan.py[KA8L]: F:方向扫描：用组合级引擎（含涨停封板建模）测各因子方向的真实可成交 alpha | R:code:backend/app/quant/hybrid.py | A:跑批（三年乘多方向） | S:低量能方向已被证伪：表面收益是涨停幻觉，真实收益大幅缩水，必须剔除
+dsh_gapfirst_verify.py[TA8L]: F:验收：今日补拉的缺口优先与中断可续是否真的成立 | R:code:backend/app/services/fetch_service.py | A:DSH 亲跑验收 | S:作者交了实现、没跑过、没回执就掉线，故由 DSH 亲跑，不许把写了当验了
+dsh_claude_cage_quant.py[KA8L]: F:价格笼子量化（只读）独立取证 | R:code:backend/app/quant/market_rules.py | A:跑取证（只读） | S:规则：限价申报有效价格范围为百分之二与十个最小变动单位取孰高
+dsh_morning_fix_verify.py[TA8L]: F:验收：早盘宝三项修复（零扫描判失败并告警、外部源不依赖系统代理、自检告警） | R:code:backend/app/services/morning_service.py | A:跑验收（构造必然发生的输入） | S:构造必然发生的输入，必须看到报错与告警，而不是今日无入选股票
+shadow_report.py[TA8M]: F:影子模式对比报告：方向过滤的旧组与新组对比（满十个交易日） | R:code:backend/app/models/shadow_pick.py | A:跑报告（影子数据满十个交易日） | S:是否切换的判据在本脚本；不足十个交易日不得下结论
+recalc_forward_return_caliber.py[PD8M]: F:前向收益口径重算：按新口径逐日累乘重算并给改前改后对照 | R:code:backend/app/services/forward_return.py | A:跑（默认只读干跑） | S:默认只读干跑；只导出可执行更新语句与回滚语句供人审，不自己改库
+dsh_alert_coverage_verify.py[TA8M]: F:验收：秒级预警覆盖面可审计（心跳须报明细与期望来源） | R:code:backend/app/services/realtime_alert_service.py | A:跑验收 | S:覆盖面等于可审计，心跳必须报明细与期望来源，不是触发数
