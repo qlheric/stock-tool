@@ -883,3 +883,6 @@ _download_log2.txt[XO3T]: F:外部件下载日志续（非源件） | R:code:ski
 uzi_seat_db_py.py[XO6M]: F:游资席位速查表（席位结构化镜像，便于导入） | R:code:skills-ref/uzi-seat-encyclopedia.md | A:查席位与匹配逻辑时读 | S:匹配逻辑是营业部名称含席位关键字即认定该游资在场；本件是数据真身
 youzi-readme.md[XO5M]: F:外部游资短线交易系统技能说明 | R:code:skills-ref/youzi-skill.md | A:引入前读 | S:外部件（宽松许可，版本二）：以情绪周期、龙头战法与概率思维为核心
 youzi-skill.md[XO5S]: F:外部游资短线交易系统技能定义 | R:code:skills-ref/youzi-readme.md | A:引入前读 | S:外部件定义：由短线风格素材提炼，触发词为股短线、游资、打板、龙头
+
+===G:/workagent1/stock-tool/frontend/public/===
+concept-no-em-caliber.json[FU5M]: F:概念口径排除清单：供市场结构页筛选的概念名，共二百四十一名 | R:code:frontend/src/components/MarketStructPage.tsx | A:被市场结构页以 fetch 读取 | S:二百四十一名＝C2＋C3；C1 待审核，届时替换本文件即可
