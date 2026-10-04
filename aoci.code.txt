@@ -665,6 +665,9 @@ MicroDragonPage.tsx[EU6L]: F:微龙战法页（产业研究视角精选） | R:c
 StockCardPage.tsx[EU6L]: F:个股速查卡页（个股一页通） | R:code:frontend/src/api/client.ts | A:被路由挂载（用实时行情 hook） | S:空值一律显示占位符；数据全来自现有表，无新数据源
 E3HomeStrip.tsx[EU8L]: F:首屏三线达标与环境横条 | R:code:frontend/src/api/client.ts | A:被首页挂载 | S:使用 v2 契约类型；字段名不得改，契约已锁
 AlertPage.tsx[EU6L]: F:预警页（规则增删改查、触发记录、手动扫描） | R:code:frontend/src/App.tsx | A:被路由挂载 | S:手动扫描不得绕过冷却，与后端同一约束
+KlineChart.tsx[EU6L]: F:K 线图组件（图表库封装） | R:code:frontend/src/App.tsx | A:被个股页等挂载 | S:图表组件：数据由父页传入，组件不自己取数，换数据源只改父页
+SimPage.tsx[EU6L]: F:模拟盘页（开仓、止损监控、组合统计） | R:code:frontend/src/api/client.ts | A:被路由挂载（用实时行情 hook） | S:空值一律显示占位符；模拟盘与真实持仓分账，不得混算
+BacktestPage.tsx[EU6L]: F:回测页（条件组合选择与结果展示） | R:code:frontend/src/api/client.ts | A:被路由挂载 | S:回测不得写生产表只出读数；页面不自算指标
 
 ===G:/workagent1/stock-tool/frontend/src/styles/===
 emotion-risk.css[EU6L]: F:情绪与风险样式表（圆环仪表盘等） | R:code:AGENTS.md | A:被多个页面 import | S:样式类跨页复用（注释里写明复用对象）；改它会影响多个页面
@@ -672,6 +675,8 @@ morning-etf.css[EU6L]: F:早盘宝与 ETF 样式表 | R:code:AGENTS.md | A:被�
 tail-microdragon.css[EU6L]: F:盘尾宝与微龙样式表 | R:code:AGENTS.md | A:被相关页面 import | S:与早盘宝样式分表；跨表复用要显式说明
 report.css[EU6L]: F:复盘报告样式表（含操作预判面板） | R:code:frontend/src/App.tsx | A:被报告相关页面 import | S:样式类按面板分块；跨面板复用要显式说明
 e3.css[EU8L]: F:E3 三线达标仪表盘样式表 | R:code:frontend/src/App.tsx | A:被仪表盘页 import | S:色值全走 token 组件不硬编码；区间底色用低饱和金系明暗，不铺红绿
+layout.css[EU7L]: F:通用布局样式表（磨砂玻璃面板等） | R:code:frontend/src/App.tsx | A:被全局 import | S:通用面板类全站复用，改它会影响所有页面，动前先搜影响面
+e3-guide.css[EU8L]: F:E3 进化引导 UI 样式表 | R:code:frontend/src/App.tsx | A:被进化引导页 import | S:定位是决策辅助（下一步该干什么）而非展示层；色值全走 token
 
 ===G:/workagent1/stock-tool/frontend/src/===
 App.tsx[EU8L]: F:前端应用外壳（路由与页面装配） | R:code:frontend/src/api/client.ts | A:前端入口（被页面挂载） | S:新页面必须在此注册路由；漏挂载等于页面存在但访问不到
