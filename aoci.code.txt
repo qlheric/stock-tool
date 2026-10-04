@@ -527,6 +527,11 @@ dsh_st_limit_dual_control.py[TA8M]: F:ST 档位双向对照量具（只读，直
 evolution_trial_ledger.py[PA7M]: F:进化试验台账 CLI 与自检 | R:code:backend/app/services/evolution_trial_ledger.py | A:跑 CLI（判定逻辑在应用层） | S:判定与组装逻辑全在应用层，本文件只是入口
 dsh_bj_rounding_probe.py[TA8M]: F:北交所涨跌停价取整口径的独立实证复算 | R:code:backend/app/quant/market_rules.py | A:跑复算 | S:背景是复核查出取整函数恒用四舍五入，北交所实际口径可能不同
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
+dsh_quant_backtest_probe.py[TA7M]: F:量化引擎最小回测探针：信号到组合级回测到净值曲线与绩效 | R:code:backend/app/quant/engine.py | A:跑探针（只读生产库） | S:用途是验证地基能正确跑通全链；只读、不写任何数据
+dsh_quant_hybrid_strategy.py[TA7M]: F:混合动态策略三年回放 CLI（调用生产模块） | R:code:backend/app/quant/hybrid.py | A:跑回放（数据加载、选股、调引擎、出报告） | S:分层纪律：本脚本只做数据加载与调引擎，策略口径在生产模块
+replay_intensity_calib.py[TA7M]: F:情绪强度计回放校准表：重算已知情绪周期日的强度值 | R:code:backend/app/services/emotion_service.py | A:跑（隔离测试库） | S:用隔离测试库历史数据；只读、绝不写生产库；供校准三档阈值
+claude_p0st_acceptance.py[TA7M]: F:ST 档位废除单的验收机检（只读） | R:code:backend/app/quant/market_rules.py | A:在 backend 下跑（只读） | S:判据为三条加两处口径一致性；全程只读
+dsh_net_recovery_check.py[RA8M]: F:断网恢复核查与补拉（不依赖 AI，可由定时命令任务直接跑） | R:code:AGENTS.md | A:定时命令任务直接跑 | S:不依赖 AI 可被定时命令直接跑；窗口内失败属预期，恢复后核查补拉
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
