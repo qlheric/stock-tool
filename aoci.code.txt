@@ -262,6 +262,8 @@ news_service.py[DB5T]: F:市场快讯聚合：实时财经快讯加利好利空�
 ingest_zt.py[PD6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的入库逻辑（幂等 upsert） | R:code:backend/app/services/fetch_zt_service.py | A:被采集链路调用 | S:采集记录可能缺字段，构造 ORM 时只传模型实际存在的列
 ingest_pledge.py[PD6T]: F:P2 排雷：股权质押数据入库逻辑（幂等 upsert，已存在则跳过） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:幂等靠已存在判断；跳过不等于更新，字段变更须显式处理
 ingest_etf.py[PD6T]: F:ETF 与指数基金入库逻辑（滚动快照与幂等 upsert） | R:code:backend/app/services/etf_service.py | A:被采集链路调用 | S:滚动快照语义：每次采集落一批并按日期区分，不是覆盖
+fetch_unlock_service.py[IN5T]: F:P2 限售解禁采集更新（定时任务入口，也可手动回补） | R:code:backend/app/collectors/unlock_adapter.py | A:定时任务入口，也可手动回补 | S:采集与入库分离；回补不得产生重复行（靠唯一键）
+ingest_unlock.py[PD6T]: F:P2 限售解禁入库逻辑（幂等） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:幂等键为标的加解禁日加解禁类型，三者缺一即会重复
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -278,6 +280,7 @@ engine.py[KA9S]: F:主循环引擎：回测、模拟盘、实盘共用一条流�
 signal.py[KA9S]: F:统一选股信号模型（量化引擎地基） | R:code:backend/app/quant/engine.py | A:被量化引擎 import | S:含 REVIEW 哨兵（信号未定不硬判）；按 A 股口径落地
 construction.py[KA9T]: F:组合构建与风险硬钳（信心加权、弃权剔除、单票与总量上限、钳制审计） | R:code:backend/app/quant/engine.py | A:被量化引擎调用 | S:风险钳制必须留钳制审计：钳了多少、为何钳要可查
 execution.py[KA7T]: F:执行层：把组合意图落成成交（broker 抽象） | R:code:backend/app/quant/engine.py | A:被量化引擎调用（回测、模拟、实盘同构） | S:三模式的差异只允许在这一层，三种模式共用同一循环
+__init__.py[KA9T]: F:量化交易引擎（组合级回测、模拟盘、未来实盘共用一条纯函数流水线） | R:code:backend/app/quant/engine.py | A:import app.quant 后调用 | S:共用一条纯函数流水线；设计来源是五库审计后按 A 股口径改造
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
@@ -315,12 +318,16 @@ signal.py[EA5T]: F:信号卡片 API 路由 | R:code:backend/app/services/signal_
 index.py[EA4T]: F:指数 API 路由：指数 K 线 | R:code:backend/app/services/index_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 index_service
 market_struct.py[EA6T]: F:P1 市场结构 API 路由：龙虎榜、概念热度、北向资金、连板梯队 | R:code:backend/app/services/market_struct_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；空桶返回 None 而不是 0，前端据此显示占位
 watchlist.py[EA4T]: F:自选股 API 路由 | R:code:backend/app/services/watch_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；自选股属于用户面数据
+heartbeat.py[EA6T]: F:风控心跳总览路由（只读） | R:code:backend/app/services/heartbeat_service.py | A:挂载：main.py 自动发现，前缀 api/v1 加 heartbeat | S:只读；契约逐字段对齐设计件，改字段即改契约
+backup.py[EA6T]: F:备份 API 路由（手动触发与查看列表） | R:code:backend/app/services/backup_service.py | A:HTTP 路由（挂 main.py） | S:手动触发备份要留操作人与时间；备份走在线备份接口，别直接拷文件
+health.py[EA8T]: F:健康检查：验证服务与数据库连通性 | R:code:backend/app/core/database.py | A:HTTP 路由（挂 main.py） | S:探活件：只报连通性；外部数据源不可用不应让它变红
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
 signal_source.py[PA8S]: F:生产选股记录到 Signal 列表的适配（阶 1） | R:code:backend/app/quant/adapters/result_sink.py | A:被量化引擎 import | S:两条纪律都来自已付代价的教训：按来源日对齐、不得用未来信息
 market_source.py[PA7S]: F:数据库到引擎输入的适配（阶 1） | R:code:backend/app/quant/adapters/signal_source.py | A:只被影子脚本调用，不改现有链路 | S:只被影子脚本调用；四条契约硬条款在构造期强制
 contracts.py[PA9S]: F:适配层纯数据类型（阶 1），无数据库依赖 | R:code:backend/app/quant/adapters/market_source.py | A:被适配器 import | S:四条契约硬条款在这里落地为构造期断言，不是注释里的君子协定
+__init__.py[PA9T]: F:量化引擎到生产链路的适配层（阶 1） | R:code:backend/app/quant/adapters/contracts.py | A:被量化入口 import | S:不改引擎现有文件：转换全收在这一层，三链路共用同一循环
 
 ===G:/workagent1/stock-tool/backend/app/models/===
 market_struct.py[PD6S]: F:P1 市场结构 ORM 模型：龙虎榜/活跃营业部/概念指数/概念事件/北向历史 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import（建表与查询） | S:空桶语义与 service 一致：空返回 None 而非 0
@@ -361,6 +368,9 @@ journal.py[PD5T]: F:P3 交易日记 ORM 模型：交易日记与复盘日志 | R
 indicator.py[PD8T]: F:指标数据模型：预计算指标缓存 | R:code:backend/app/services/indicator_service.py | A:被 ORM 层 import | S:预计算缓存：个股页免重算、全市场扫描只查不重算；改公式须整表重算
 news_flash.py[PD6T]: F:财经快讯 ORM 模型（30 分钟轮询、板块标注、无用不入库） | R:code:backend/app/services/fetch_news_flash_service.py | A:被 ORM 层 import | S:无用不入库：表里不应出现中性且无板块的行
 unlock.py[PD6T]: F:P2 限售解禁 ORM 模型 | R:code:backend/app/services/unlock_service.py | A:被 ORM 层 import | S:解禁日与解禁数量是风控分级依据；不得使用未来公告
+stock.py[PD8T]: F:股票基础信息 ORM 模型 | R:code:backend/app/services/stock_service.py | A:被 ORM 层 import | S:全表最小依赖：多数服务按代码精确匹配本表
+board.py[PD6T]: F:个股所属板块映射模型（新浪行业，供个股页展示） | R:code:backend/app/services/board_service.py | A:被 ORM 层 import | S:映射表的唯一口径，与补齐逻辑配套
+watch.py[PD5T]: F:自选股 ORM 模型 | R:code:backend/app/services/watch_service.py | A:被 ORM 层 import | S:用户面数据；唯一键防同一用户重复加同一只票
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
@@ -371,6 +381,7 @@ momentum.py[KA6T]: F:动量类指标：MACD、KDJ、RSI（通达信口径） | R
 smooth.py[KA9T]: F:指标平滑函数（通达信口径） | R:code:backend/app/indicators/momentum.py | A:被 KDJ 与 RSI 等指标 import | S:通达信 SMA 是递归平滑，与国外 Wilder 口径不同，不得替换
 __init__.py[KA8T]: F:指标计算统一入口（传入日K DataFrame，返回追加全部指标列的新表） | R:code:backend/app/indicators/overlap.py | A:import app.indicators 后调用 | S:统一入口：指标一律从这里出，别绕过它各自调子模块
 volume.py[KA7T]: F:量能指标：量比与 OBV | R:code:backend/app/indicators/overlap.py | A:被指标统一入口调用 | S:OBV 用成熟库标准口径；量比保留自实现（日线近似，库中无对应）
+volatility.py[KA6T]: F:波动率指标：ATR | R:code:backend/app/indicators/__init__.py | A:被指标统一入口调用 | S:ATR 口径按标准参数；别处不得自算
 
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
