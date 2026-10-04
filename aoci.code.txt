@@ -472,6 +472,13 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-01-obsidian-collab-discipline.md[KP7M]: F:决策：Obsidian 协同工作纪律（老大指令） | R:code:AGENTS.md | A:协作与落库纪律依据 | S:记录即真相；任何动作完成后必须落库才算闭环；一致性铁律为双同步与联动文件
 2026-08-26-morning-evol-rebuild.md[KB7M]: F:决策：早盘宝进化重算与竞价能力维度独立进化 | R:code:briefs/b17_morning_evol_rebuild.md | A:早盘宝权重问题依据 | S:根因是早期批次污染胜率加独立功能被通用淘汰误伤，修法为淘汰开关独立化与胜率重算
 2026-09-22-portfolio-backtest-engine.md[KP8M]: F:决策：后端大工程首要项为组合级回测引擎（拍板） | R:code:backend/scripts/dsh_quant_replay_validate.py | A:量化工程排序依据 | S:五库审计的共同缺口是没有组合级资金曲线回测都是信号级评分；先做预警会回到胜率骗人老路
+2026-08-26-evolution-philosophy.md[KP9M]: F:核心决策：进化增强而非放弃 | R:code:AGENTS.md | A:策略去留判断依据 | S:策略会因进化不断增强直到胜率达标，绝不因进化被放弃；失效监控只是参考信号
+2026-08-26-memory-design.md[KP7M]: F:长期记忆库设计 | R:code:AGENTS.md | A:记忆体系设计依据 | S:建项目级知识库收决策排障与进化依据，配索引与技能供自动加载复用
+2026-08-28-port-change.md[KP7M]: F:服务端口变更（八千改八千七百六十五） | R:code:scripts/watchdog.py | A:改端口前必读 | S:端口散落七处：看护启动与探活、心跳、二维码、开发代理与手册，改端口必须全改
+2026-09-03-omtm-kpi.md[KP7M]: F:阶段关键指标口径定稿 | R:code:AGENTS.md | A:阶段目标与战报依据 | S:每阶段唯一关键指标：回放样本量到三线达标到模拟盘胜率到实盘；北极星为年盈利八成
+2026-09-03-replay-calibration-rule.md[KP8M]: F:阈值任务回放校准规则（固化） | R:code:AGENTS.md | A:参数类任务必读 | S:阈值与参数类任务必须带回放校准，并区分能历史回放与只能盘中实时的数据源
+2026-09-05-beta3-milestone.md[KP6S]: F:Beta 3 里程碑决策 | R:code:AGENTS.md | A:版本里程碑依据 | S:全员交付收口后进入 Beta 3
+2026-09-29-zaopanbao-zero-pick-no-push-ruling-dsh.md[KP7M]: F:早盘宝零入选不推送的裁定（维持现状） | R:code:backend/app/services/morning_service.py | A:零入选行为依据 | S:裁定为维持现状即建议不采纳，零入选仍不推送
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -494,11 +501,23 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-29-weekend-guards.md[KB6M]: F:排障：非交易日任务守卫修复 | R:code:backend/app/collectors/scheduler.py | A:新增每日任务前必读 | S:缺口是概念回填会写周末日期的污染行、日检兜底会因K线为零误报并告警，故每日任务须有守卫
 2026-08-27-weixin-system-path.md[KB6M]: F:排障：微信机器人定时任务失败（系统身份主目录错误） | R:code:scripts/watchdog.py | A:定时任务与手动行为不一致时先读 | S:用户身份手动成功而系统身份定时失败，即所谓有时成有时败的真相；已改硬编码绝对路径
 2026-08-27-review-datasource.md[KB6M]: F:排障澄清：复盘各段数据源与断网影响 | R:code:backend/app/services/report_service.py | A:断网后判断复盘是否失真时读 | S:复盘各段大多不依赖个股K线；涨跌家数来自外部接口而非K线容易误判，此前判断已更正
+2026-08-26-em-push2delay.md[KB6M]: F:排障：概念接口不可用改用延迟行情服 | R:code:backend/app/collectors/concept_adapter.py | A:概念采集失败时先读 | S:主域被地址风控断开连续六次全败；改用延迟行情服务后稳定可用
+2026-08-26-legu-activity.md[KB5S]: F:排障：外部活跃度接口盘中无数据 | R:code:backend/app/services/market_service.py | A:盘中报错先读再判断 | S:是外源时序问题：盘中未就绪而收盘正常，无需修复且有兜底
+2026-08-26-morning-empty.md[KB7M]: F:排障：早盘宝推送为空（权重被误淘汰） | R:code:knowledge/decisions/2026-08-26-morning-evol-rebuild.md | A:早盘宝为空时先读 | S:根因是早期批次污染胜率致被误判淘汰，独立功能被通用淘汰误伤
+2026-08-26-screener-industry-empty.md[KB6M]: F:排障：选股结果行业空值与口径不一致 | R:code:backend/app/services/screener_service.py | A:行业字段为空时先读 | S:根因是用了一张行业全空的表且与进化分组口径不一致，已统一到分组口径
+2026-08-26-tail-fail-alert.md[KB6M]: F:排障：尾盘宝疑似失效误判 | R:code:backend/app/services/strategy_monitor_service.py | A:失效告警先读 | S:近十笔集中在单日即误判非缺陷；策略靠进化增强，绝不因短期胜率放弃
+2026-08-27-disconnect-evol-protect.md[KB7M]: F:排障：断网污染进化与自动保护 | R:code:backend/app/services/evolution_service.py | A:断网后必读 | S:进化前自动校验 K 线完整度，不完整则暂停进化，避免基于残缺数据决策
+2026-08-27-review-cache-push.md[KB6M]: F:排障：前端复盘缓存与手机推送割裂 | R:code:backend/app/services/review_push_service.py | A:复盘有推送无页面时先读 | S:推送与前端页是两套：推送不落盘而前端按需生成；已改为推送后同步生成缓存
+2026-08-28-plugin-install.md[KB6M]: F:排障：插件安装踩坑（无包管理器、导入名差异、缺依赖） | R:code:requirements.txt | A:装插件前必读 | S:虚拟环境无包管理器需引导安装；导入名与包名不同；有依赖需手动补装
+2026-08-31-money-gate-pending.md[KB7M]: F:排障：赚钱效应闸门当日数据未产生的修复 | R:code:backend/app/services/morning_service.py | A:早盘闸门异常时先读 | S:闸门依赖盘后才落库的 K 线，早盘必然待定并锁整天；修为分层判定
+2026-09-07-lock-semantics-review.md[KB5S]: F:锁语义统一复盘 | R:code:briefs/b19_launch_checklist.md | A:并发与锁改动前读 | S:三类锁语义对照与失效机制的复盘归档件
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
 2026-08-28-two-level-launch.md[SH7T]: F:两级架构启动执行记录 | R:code:knowledge/decisions/2026-08-26-two-level-arch.md | A:上线留痕（含验证列） | S:执行记录须带验证列，每项写清怎么验
 2026-08-30-d8-theory-batch.md[SH8T]: F:投资理论落地执行记录（Top5 全部落地） | R:code:backend/app/services/exit_rules.py | A:落地留痕（理论到实现） | S:主线是少亏大于选股：每项都是亏钱轻仓、破位快止损、让利润奔跑的机械实现
+2026-08-26-weight-rebase.md[KP6S]: F:早盘宝胜率基准重算 | R:code:briefs/b17_morning_evol_rebuild.md | A:胜率口径变更依据 | S:剔除早期污染批次后重算，整体一日胜率回到六成，权重回到稳定值
+2026-08-27-evol-complete.md[KP6S]: F:进化正常完成记录（K 线补全后） | R:code:backend/app/services/evolution_service.py | A:断网保护验证记录 | S:验证断网保护与 K 线补全机制生效；本轮无淘汰策略
 
 ===G:/workagent1/stock-tool/frontend/src/api/===
 client.ts[IE9L]: F:后端 API 客户端与类型定义（前端唯一出口） | R:code:backend/app/main.py | A:前端各页 import { api, type ... } | S:类型与调用的唯一出口；改字段即改前端契约，各页都从它取类型
