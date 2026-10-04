@@ -650,3 +650,14 @@ ReportPage.tsx[EU7L]: F:复盘报告页（日报与进化看板、中枢看板�
 RiskPage.tsx[EU8L]: F:风控页（年度收益、回撤预警、交易计划、持仓集中度） | R:code:backend/app/main.py | A:被路由挂载 | S:只读展示件：不在此页做交易动作，写操作走后端受控入口
 E3EvolutionGuide.tsx[EU8L]: F:E3 进化引导页（三线达标与口径引导） | R:code:backend/app/main.py | A:被路由挂载（样式在 e3-guide 样式表） | S:口径文案要与后端一致，前端不得自成一套判据
 E3Dashboard.tsx[EU9L]: F:E3 三线达标仪表盘 v2 | R:code:backend/app/main.py | A:被路由挂载（echarts） | S:v2 契约字段名不得改（客户端已锁）；改前端先看口径重定件
+MorningPage.tsx[EU7L]: F:早盘宝页（集合竞价选股结果展示） | R:code:AGENTS.md | A:被路由挂载 | S:空值一律显示占位符：本页格式化函数的实测约定，不得显示零或空串
+TailPage.tsx[EU7L]: F:盘尾宝页（收盘前综合选股结果展示） | R:code:AGENTS.md | A:被路由挂载 | S:空值一律显示占位符：本页格式化函数的实测约定
+ReboundPage.tsx[EU7L]: F:龙头超跌反弹页（观察池） | R:code:AGENTS.md | A:被路由挂载 | S:空值一律显示占位符；观察池展示候选不等于已触发
+ScreenerPage.tsx[EU7L]: F:选股器页（策略、自定义、行业三种模式） | R:code:AGENTS.md | A:被路由挂载 | S:空值一律显示占位符；三种模式共用同一结果表
+StockPage.tsx[EU7L]: F:个股分析页 | R:code:AGENTS.md | A:被路由挂载 | S:空值一律显示占位符；指标与信号来自后端，前端不重算
+MarketStructPage.tsx[EU7L]: F:市场结构页（龙虎榜、概念热度、北向资金、连板梯队） | R:code:AGENTS.md | A:被路由挂载 | S:四块数据的空桶语义须与后端一致，后端空返回空值而非零
+
+===G:/workagent1/stock-tool/frontend/src/styles/===
+emotion-risk.css[EU6L]: F:情绪与风险样式表（圆环仪表盘等） | R:code:AGENTS.md | A:被多个页面 import | S:样式类跨页复用（注释里写明复用对象）；改它会影响多个页面
+morning-etf.css[EU6L]: F:早盘宝与 ETF 样式表 | R:code:AGENTS.md | A:被相关页面 import | S:样式类与其它表共用，改前先查影响面
+tail-microdragon.css[EU6L]: F:盘尾宝与微龙样式表 | R:code:AGENTS.md | A:被相关页面 import | S:与早盘宝样式分表；跨表复用要显式说明
