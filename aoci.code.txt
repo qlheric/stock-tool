@@ -434,6 +434,11 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-11-price-caliber-adjustment.md[SH9T]: F:决策：价格复权口径（数据红线，影响全部因子与回测结论） | R:code:backend/app/services/forward_return.py | A:唯一权威表述 | S:日线收盘价是前复权快照加之后裸价增量追加的混合序列，反例可复现
 2026-08-27-three-feature-positioning.md[SH8T]: F:三功能定位优化落地 | R:code:AGENTS.md | A:定位依据 | S:三功能定位是用户强调口径，各司其职不得混
 2026-09-12-prod-write-authorization-register.md[SH9T]: F:生产库写入授权登记表 | R:code:AGENTS.md | A:写库权限依据 | S:谁有权写生产库过去从未登记，P0 举报查出的正是这个根因；新增写库者必须登记
+2026-09-14-prod-restart-authorization-paths.md[SH9T]: F:生产重启授权路径登记（后端 8765） | R:code:AGENTS.md | A:重启授权依据 | S:自愈通道的重启按设计不需要人工授权，所以归档里不会有它的授权书
+2026-08-28-independent-tactics.md[SH9T]: F:独立战法：微龙与 A 杀反抽不参与终极进化 | R:code:backend/app/services/rebound_service.py | A:口径依据（独立战法） | S:用户拍板：这两战法权重不要过高，可以不参与终极进化
+2026-09-19-host-privilege-posture.md[SH9T]: F:本机提权与存储口径（已定三条） | R:code:AGENTS.md | A:权限口径依据 | S:已定三条写死：防后人重提、防员工自行放权
+2026-08-29-dsh-plugins-install.md[SH7T]: F:DSH 插件安装记录 | R:code:AGENTS.md | A:安装留痕（可核对） | S:安装须核激活层与孤儿，记录了才可核对
+2026-09-01-doubao-skills-learning.md[SH8T]: F:豆包投研技能包学习闭环 | R:code:AGENTS.md | A:学习闭环留痕 | S:闭环为导出、派精读专员全文提炼、整合入库三步
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -443,6 +448,7 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-11-sqlite-wal-lab.md[SH8T]: F:SQLite WAL 实验：三种 checkpoint 的真实差异与读数不一致机制实证 | R:code:scripts/dsh_sqlite_wal_lab.py | A:复跑：backend 下 venv 跑 scripts/dsh_sqlite_wal_lab.py | S:不是读书笔记，是可复跑实验；复跑命令写在头部
 2026-08-28-monitoring-findings.md[SH7T]: F:运行监控发现与修复（监控窗口内发现 4 个问题并全部修复） | R:code:AGENTS.md | A:监控复盘入口 | S:监控窗口与采样频率要写死，结论才可核对
 2026-08-28-overview-datasource-fail.md[SH6T]: F:主页数据源失败排障 | R:code:backend/app/services/market_service.py | A:排障检索入口 | S:排障件须现象根因处置三段齐；数据源失败要与自身故障区分
+2026-09-11-frontend-unreachable-and-nouac-reload.md[SH9T]: F:两个可复用的坑：前端不可达与无 UAC 重载后端代码 | R:code:AGENTS.md | A:排障检索入口（前端交付判据） | S:代码完成不等于可达：实现完整但没人接线，构建通过也不暴露
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
