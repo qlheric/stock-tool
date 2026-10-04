@@ -643,3 +643,10 @@ __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A
 
 ===G:/workagent1/stock-tool/backend/app/schemas/===
 __init__.py[PD5T]: F:请求响应模型包出口（Pydantic） | R:code:backend/app/main.py | A:被路由层 import | S:包出口：模型字段即接口契约，改字段等于改前端契约
+
+===G:/workagent1/stock-tool/frontend/src/components/===
+MarketOverview.tsx[EU8L]: F:市场总览页（主页顶部：指数、情绪、资金、外围聚合） | R:code:backend/app/main.py | A:被路由挂载（主页） | S:聚合页：数据全来自客户端类型；任一接口失败须降级显示而非白屏
+ReportPage.tsx[EU7L]: F:复盘报告页（日报与进化看板、中枢看板） | R:code:backend/app/main.py | A:被路由挂载 | S:报告生成慢且后端按日期缓存，前端须给加载态而不是重复请求
+RiskPage.tsx[EU8L]: F:风控页（年度收益、回撤预警、交易计划、持仓集中度） | R:code:backend/app/main.py | A:被路由挂载 | S:只读展示件：不在此页做交易动作，写操作走后端受控入口
+E3EvolutionGuide.tsx[EU8L]: F:E3 进化引导页（三线达标与口径引导） | R:code:backend/app/main.py | A:被路由挂载（样式在 e3-guide 样式表） | S:口径文案要与后端一致，前端不得自成一套判据
+E3Dashboard.tsx[EU9L]: F:E3 三线达标仪表盘 v2 | R:code:backend/app/main.py | A:被路由挂载（echarts） | S:v2 契约字段名不得改（客户端已锁）；改前端先看口径重定件
