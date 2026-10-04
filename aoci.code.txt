@@ -493,3 +493,8 @@ dsh_morning_fix_verify.py[TA8L]: F:验收：早盘宝三项修复（零扫描判
 shadow_report.py[TA8M]: F:影子模式对比报告：方向过滤的旧组与新组对比（满十个交易日） | R:code:backend/app/models/shadow_pick.py | A:跑报告（影子数据满十个交易日） | S:是否切换的判据在本脚本；不足十个交易日不得下结论
 recalc_forward_return_caliber.py[PD8M]: F:前向收益口径重算：按新口径逐日累乘重算并给改前改后对照 | R:code:backend/app/services/forward_return.py | A:跑（默认只读干跑） | S:默认只读干跑；只导出可执行更新语句与回滚语句供人审，不自己改库
 dsh_alert_coverage_verify.py[TA8M]: F:验收：秒级预警覆盖面可审计（心跳须报明细与期望来源） | R:code:backend/app/services/realtime_alert_service.py | A:跑验收 | S:覆盖面等于可审计，心跳必须报明细与期望来源，不是触发数
+claude_shadow_stage1_run.py[TA7M]: F:影子通道阶 1 首跑脚本（真跑一次并落盘产物） | R:code:backend/app/quant/adapters/market_source.py | A:跑首跑（只读生产库） | S:只读生产库且只调用不改应用层；产物落盘可核
+claude_verify_0950_proxy.py[TA8M]: F:验收量具：死代理不再静默归零与零扫描判失败 | R:code:backend/app/collectors/_proxy_guard.py | A:四测，每测可单独复跑 | S:测一是阴性对照：注入死代理并还原改前行为，必须返回零条以证明读数归因
+claude_b1_gray_20260912.py[TA7M]: F:微龙基准口径 B1 灰度对照（只读） | R:code:backend/app/services/microdragon_service.py | A:跑灰度对照 | S:只换基准取值口径，其余同批同日同 K 线，属受控对照
+replay_eval.py[PA8M]: F:回放评估通道 CLI：把样本外读数落成机读 JSON | R:code:backend/app/services/replay_eval.py | A:跑 CLI（产物落在日志目录） | S:判定逻辑全在应用层；本文件只是入口，应用层不依赖脚本层
+collision_lint.py[TA8S]: F:碰撞清单格式校验器（输出契约） | R:code:AGENTS.md | A:跑（不合规就别交） | S:首轮教训是三票格式各异导致机器无法归集；本器把契约变成可执行的门
