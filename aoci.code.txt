@@ -660,12 +660,18 @@ JournalPage.tsx[EU6L]: F:交易日记页（日记增删改查与复盘统计） 
 EtfPage.tsx[EU6L]: F:ETF 页（场内场外筛选、板块分类、搜索、优质罗列） | R:code:frontend/src/App.tsx | A:被路由挂载（用实时行情 hook） | S:空值一律显示占位符；实时行情经统一 hook 取，页面不自建轮询
 RealPositionPanel.tsx[EU6L]: F:真实持仓面板（手动录入、买卖流水、实时盈亏） | R:code:frontend/src/App.tsx | A:被市场总览页挂载 | S:空值一律显示占位符；真实持仓只做记录与展示，不接自动交易
 UltimateStrategyPage.tsx[EU7L]: F:终极策略页（四层决策展示） | R:code:frontend/src/api/client.ts | A:被路由挂载 | S:四层数据来自后端预计算缓存，读接口不触发回测；页面不自算
+TrapPage.tsx[EU6L]: F:个股排雷页（财务暴雷、限售解禁、股权质押） | R:code:frontend/src/App.tsx | A:被路由挂载 | S:三类信号各自由后端服务定口径，页面只展示不重判
+MicroDragonPage.tsx[EU6L]: F:微龙战法页（产业研究视角精选） | R:code:frontend/src/App.tsx | A:被路由挂载 | S:空值一律显示占位符；微龙是独立战法，不参与终极进化
+StockCardPage.tsx[EU6L]: F:个股速查卡页（个股一页通） | R:code:frontend/src/api/client.ts | A:被路由挂载（用实时行情 hook） | S:空值一律显示占位符；数据全来自现有表，无新数据源
+E3HomeStrip.tsx[EU8L]: F:首屏三线达标与环境横条 | R:code:frontend/src/api/client.ts | A:被首页挂载 | S:使用 v2 契约类型；字段名不得改，契约已锁
+AlertPage.tsx[EU6L]: F:预警页（规则增删改查、触发记录、手动扫描） | R:code:frontend/src/App.tsx | A:被路由挂载 | S:手动扫描不得绕过冷却，与后端同一约束
 
 ===G:/workagent1/stock-tool/frontend/src/styles/===
 emotion-risk.css[EU6L]: F:情绪与风险样式表（圆环仪表盘等） | R:code:AGENTS.md | A:被多个页面 import | S:样式类跨页复用（注释里写明复用对象）；改它会影响多个页面
 morning-etf.css[EU6L]: F:早盘宝与 ETF 样式表 | R:code:AGENTS.md | A:被相关页面 import | S:样式类与其它表共用，改前先查影响面
 tail-microdragon.css[EU6L]: F:盘尾宝与微龙样式表 | R:code:AGENTS.md | A:被相关页面 import | S:与早盘宝样式分表；跨表复用要显式说明
 report.css[EU6L]: F:复盘报告样式表（含操作预判面板） | R:code:frontend/src/App.tsx | A:被报告相关页面 import | S:样式类按面板分块；跨面板复用要显式说明
+e3.css[EU8L]: F:E3 三线达标仪表盘样式表 | R:code:frontend/src/App.tsx | A:被仪表盘页 import | S:色值全走 token 组件不硬编码；区间底色用低饱和金系明暗，不铺红绿
 
 ===G:/workagent1/stock-tool/frontend/src/===
 App.tsx[EU8L]: F:前端应用外壳（路由与页面装配） | R:code:frontend/src/api/client.ts | A:前端入口（被页面挂载） | S:新页面必须在此注册路由；漏挂载等于页面存在但访问不到
