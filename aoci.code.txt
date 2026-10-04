@@ -220,6 +220,11 @@ market_environment_service.py[DA7S]: F:市场环境状态机：基于上证 20 �
 knowledge_service.py[DB5S]: F:P3 战法知识库服务：内置 8 条游资心法，支持按流派检索 | R:code:backend/app/services/journal_service.py | A:被 API 调用（首次读取时幂等写入） | S:SEED_KNOWLEDGE 只取要点不照抄原文；首次读取自动幂等写入
 big_deal_guard.py[PD7S]: F:大单读取守卫：下游聚合前丢掉页整段复现的重复行 | R:code:backend/app/collectors/fund_adapter.py | A:在聚合（求和/计数/均价）前调用 | S:不去重就会把翻页重复行算进求和计数；守卫必须在聚合之前
 strategy_monitor_service.py[DA7S]: F:策略失效监控：滚动窗口胜率，检测策略近期是否走弱 | R:code:backend/app/services/master_strategy_service.py | A:被 API 与看板调用 | S:参考性观察信号，不自动停策略——停不停由人拍
+backtest_framework.py[TA8S]: F:回测框架 v1：时间序列样本外切分、三线评估、markdown 报告 | R:code:backend/app/services/oos_split.py | A:被回测与验收链路调用 | S:防过拟合底线：参数只在训练段调，测试段只评不调
+money_effect_gate.py[DA8S]: F:赚钱效应市场级闸门：把昨日涨停今日表现转成选股前的操作指令 | R:code:backend/app/services/regime_gate.py | A:被选股入口调用 | S:个股策略再强也要看大盘是否在发钱；度量是昨日涨停今日平均涨幅
+position_service.py[DA8S]: F:仓位管理引擎：凯利公式加风控铁律 | R:code:backend/app/services/risk_service.py | A:被 API 与决策链路调用 | S:凯利公式算仓位；风控铁律优先于公式结果，重仓上限不得被突破
+portfolio_backtest_service.py[TA7S]: F:组合级回测：基于选股历史统计等权组合收益并按市场环境分档 | R:code:backend/app/services/backtest_service.py | A:被验收与分析链路调用 | S:组合级按等权并按环境分档，与单股回测不可互相替代
+profit_effect_service.py[KD7S]: F:赚钱效应指标：个股层面近期持有能否赚钱的综合度量 | R:code:backend/app/services/money_effect_gate.py | A:被选股与评分链路调用 | S:口径为近期上涨加持续加创新高；个股面在此，市场面闸门在 money_effect_gate
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -238,3 +243,6 @@ logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 impor
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
+
+===G:/workagent1/stock-tool/backend/app/quant/adapters/===
+result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
