@@ -179,6 +179,11 @@ factor_combo_service.py[KA7M]: F:动态因子组合服务（AlphaForge 简化版
 replay_service.py[PD8M]: F:历史回放引擎：用历史日期回放技术面选股，产出分账回放样本 | R:code:backend/app/services/evolution_service.py | A:被参数进化与能力验证调用（表 strategy_evolution_replay） | S:只用截至 T 日收盘可见的数据重算；与实盘表分账
 trading_style.py[DA9M]: F:炒股类型与策略周期体系：短线/波段/长线各自评估与进化 | R:code:backend/app/services/master_strategy_service.py | A:被三线与进化链路调用（LINE_TARGETS/evaluate_line） | S:评估窗口必须与持仓周期匹配（短线 1-5 日用 1/3 日评估）
 report_service.py[DB6M]: F:复盘报告服务：生成每日复盘报告（市场概览＋今日信号＋明日关注＋策略胜率） | R:code:backend/app/services/review_push_service.py | A:被 API 与复盘链路调用 | S:报告按四段固定结构；数据源复用现有服务
+backtest_service.py[TA7M]: F:回测引擎：策略历史回测 | R:code:backend/app/services/strategy_evolve_params.py | A:被分析与验收链路调用 | S:规则：收盘命中且空仓则次日开盘买入（不得用当日收盘价）
+refine_shadow_service.py[TA8M]: F:影子实验服务：在真实 Top-N 之外按反向分另排一遍候选池 | R:code:backend/app/services/refine_service.py | A:被进化链路调用（真实结果算出后另排） | S:只记录，绝不改生产输出；判据事前写死
+heartbeat_service.py[OO7M]: F:风控心跳聚合服务：把已有留痕聚合成一个响应 | R:code:backend/app/services/risk_service.py | A:被 API 与看板调用 | S:只读零副作用：不改任何 job 行为、不引入新写入
+position_signal_service.py[DA9M]: F:持仓卖出信号服务：趋势破坏/移动止损/情绪退潮/临近止盈 | R:code:backend/app/services/realtime_alert_service.py | A:纯函数 calc_position_signals 与 DB 函数 get_position_sell_signals | S:纯函数不连库；止损口径以本件为准，别处不得另立
+news_effect_service.py[KA7M]: F:消息有效性进化服务：新闻与政策事件到市场影响的把握与进化 | R:code:backend/app/services/fetch_enhance_service.py | A:被分析与进化链路调用 | S:新闻到影响必须可复算，不得只给定性结论
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
