@@ -10,6 +10,9 @@ autostart.bat[XO5T]: F:本机自启入口（拉起后端与看护进程） | R:c
 aoci.txt[FA9T]: F:索引卷根清单 | R:code:aoci.meta.txt | A:索引件：勿手改 | S:索引件本身由工具生成维护禁止手改，手改会让工具与磁盘状态失配
 aoci.meta.txt[FA9T]: F:索引元卷（对象协议、口径与配额声明） | R:code:aoci.txt | A:索引件：勿手改 | S:索引件本身禁止手改；含条目准入与配额声明，改它等于改全员口径
 aoci.code.txt[FA9T]: F:代码认知索引卷（全仓条目） | R:code:aoci.meta.txt | A:索引件：勿手改 | S:索引件本身只能经工具写入禁止手改；入库统一换行符，改行尾会污染全量差异
+cleanup_autostart.bat[XO4T]: F:清理多余自启路径（只留计划任务） | R:code:register_autostart.bat | A:一次性清理时读 | S:删两处冗余自启即启动文件夹与注册表运行键；跑一次后本件自己也可删
+register_autostart.bat[XO5T]: F:注册自启计划任务（管理员跑一次） | R:code:cleanup_autostart.bat | A:换机器时读 | S:卸载命令写在文件内；任务以固定工作目录与虚拟环境解释器启动
+docker-compose.yml[FA6T]: F:生产部署骨架 | R:code:backend/Dockerfile | A:容器化前读 | S:开发期直接本地运行见说明；本件是骨架、后期完善
 
 ===G:/workagent1/stock-tool/scripts/===
 dsh_open_decisions.py[XQ7L]: F:把「开放待决策」台账切成三段并逐条给出判据与出处（待决策／已批未施工／已失效） | R:code:AGENTS.md,code:knowledge/decisions/2026-09-25-36项开放待拍筛选结论-dsh.md | A:aoci --json --selftest | S:跨文件前案面按 issue 号匹配，命中的历史结论一律判「已批」而非再推给老板；判据改动必须能红且真红过
@@ -146,6 +149,18 @@ dsh_manual_kline_fetch_20260924.py[XO4T]: F:DSH 手动补拉今日日K（断网/
 evening_opener_2100.py[XW3T]: F:21:00 微信复盘开场（对话启动，非单向简报） | R:code:AGENTS.md | A:python scripts/evening_opener_2100.py | S:开场是对话启动，不是单向简报
 claude_shortline_probe3.py[TQ6T]: F:前置排查探针 3：adj_factor 家底（后复权红线前提是否成立） | R:code:scripts/claude_shortline_probe2.py | A:python scripts/claude_shortline_probe3.py | S:只读；决定后复权红线前提是否成立
 run_tail_history_0908.py[XZ2T]: F:9-08 尾盘宝盘后补生成 | R:code:scripts/run_evolution_manual_0908.py | A:python scripts/run_tail_history_0908.py | S:一次性件 9-08 盘后补生成
+daily_knowledge_sync.ps1[XP7M]: F:知识镜像每日收口自检（零成本定时任务） | R:code:scripts/sync_knowledge_mirror.py | A:知识同步改动前读 | S:知识根层漂移不能悄悄回来；根层文件按白名单单向同步，其余故意只报告不复制
+fix_tasks_admin.ps1[XO6M]: F:提权脚本：看护任务加开机触发并把自愈频率改为每分钟 | R:code:scripts/watchdog.py | A:改动自愈机制时读 | S:三件一起改：开机触发不等五分钟、每分钟自愈、系统账户后台运行
+kill_service_admin.ps1[XO5T]: F:提权杀服务进程 | R:code:scripts/restart_service_oneclick.ps1 | A:手工重启时读 | S:普通用户身份杀不掉系统起的服务，必须提权；杀完靠看护自动拉起
+recovery_watch.ps1[XO3T]: F:网络恢复哨兵（已被取代） | R:code:scripts/dsh_offline_alert.py | A:勿再启用 | S:已废弃并被带推送与缺口报告的件取代；本件只记转换且不走代理绕过
+restart_service_oneclick.ps1[XO6M]: F:一键重启服务（自提权） | R:code:scripts/watchdog.py | A:手工重启时读 | S:双击或右键即跑并弹权限确认；顺序为杀服务、看护拉起、验健康；有专门日志
+run_factor_full.cmd[XO5T]: F:全市场财务因子采集启动器 | R:code:scripts/fetch_financial_factors_noproxy.py | A:跑全量采集时读 | S:文件必须纯 ASCII，否则命令行按本地代码页解析会乱码并致退出码一
+scoreboard_failsafe.ps1[XO6M]: F:战报兜底（自动化漏跑时自动生成当日战报） | R:code:scripts/scoreboard.py | A:战报缺失时读 | S:总是重算覆盖而非存在即跳过，否则晚间产出进不了当日战报；幂等
+secure_env_admin.ps1[XO5T]: F:提权收紧环境文件权限 | R:code:backend/.env.example | A:改权限时读 | S:只留当前用户与系统账户与管理员，去掉普通用户组；改权限前列清继承
+validate_all_ps51.ps1[XO5T]: F:批量验证脚本的 PowerShell 5.1 语法 | R:code:scripts/validate_ps51.ps1 | A:改脚本后必跑 | S:必须用 Windows PowerShell 5.1 本体验证，新解析器会放过 5.1 的转义坑
+validate_ps51.ps1[XO5T]: F:验证两个运维脚本的 PowerShell 5.1 语法 | R:code:scripts/validate_all_ps51.ps1 | A:改脚本后必跑 | S:必须用 5.1 本体解析，换解析器就失去意义
+design_clean.mjs[XO5M]: F:内联样式清理（增强版，部分映射） | R:code:frontend/src/main.tsx | A:清理内联样式时读 | S:能提取的转工具类、无法映射的属性保留内联，不强行全清
+clean_inline_styles.mjs[XO5M]: F:内联样式清理（同族增强版） | R:code:scripts/design_clean.mjs | A:清理内联样式时读 | S:与同族清理器同源；处理范围是全部前端源码
 
 ===G:/workagent1/stock-tool/backend/app/collectors/===
 jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
