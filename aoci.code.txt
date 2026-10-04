@@ -707,3 +707,13 @@ README.md[TU8M]: F:前端 E2E 冒烟 SOP（冒烟、视觉回归与截图脚本�
 ===G:/workagent1/stock-tool/frontend/e2e/backstop/===
 manifest.json[TU6L]: F:视觉回归场景清单（场景名、基线图与阈值） | R:code:frontend/e2e/README.md | A:被视觉回归跑批读取 | S:场景名是基线与报告之间的唯一键，改名等于基线失联，须同步基线文件
 test_report.json[TU5M]: F:视觉回归跑批产物（每次运行覆盖） | R:code:frontend/e2e/backstop/manifest.json | A:被跑批写入 | S:跑批产物每次运行覆盖，不得作为判据来源；缺交易日标记则结果无效
+
+===G:/workagent1/stock-tool/briefs/===
+b18_two_level_evolution.md[XD7L]: F:B18 两级进化架构细化实施方案（规划稿） | R:code:AGENTS.md | A:进化架构规划依据 | S:两级为板块内按功能策略单独进化再到总进化；坚持少亏优先于选股与宁缺毋滥
+b17_morning_evol_rebuild.md[XD7L]: F:B17 早盘宝进化重算与竞价能力维度独立进化（变更记录） | R:code:AGENTS.md | A:本轮变更依据 | S:根因是早期批次污染胜率加独立功能被通用淘汰误伤，不是数据故障，定因别猜错
+b3_zt_pools.md[XD6M]: F:B3 涨停四池、涨停揭秘与热点采集落库派单 | R:code:backend/app/collectors/market_struct_adapter.py | A:派给执行者的任务说明 | S:派单硬约束：只用读写编辑检索工具，禁命令行、禁联网测试，只改指定文件
+b7_knowledge.md[XD6M]: F:B7 战法知识库（全新功能后端部分）派单 | R:code:AGENTS.md | A:派给执行者的任务说明 | S:禁改简报未列出的文件；全新功能已确认库内无相关实现，先学模式再写
+b5_pledge.md[XD6M]: F:B5 股权质押风险排雷派单 | R:code:backend/app/collectors/market_struct_adapter.py | A:派给执行者的任务说明 | S:数据源已在本机实测可用；数据源中文列名有坑，须用位置索引取值
+b4_unlock.md[XD5M]: F:B4 限售解禁提醒派单 | R:code:backend/app/collectors/market_struct_adapter.py | A:派给执行者的任务说明 | S:东财数据中心接口已实测可用，龙虎榜、解禁与融资融券共用同一接口
+b2_finance_risk.md[XD6M]: F:B2 财务暴雷预警服务派单 | R:code:backend/app/models/enhance.py | A:派给执行者的任务说明 | S:先读模型确认表结构再写；只创建列出的新文件，不得改动其它
+b12_emotion_upgrade.md[XD6M]: F:B12 情绪引擎升级派单（接入官方涨停池、炸板率与分层晋级率） | R:code:backend/app/services/emotion_service.py | A:派给执行者的任务说明 | S:派单原话：只改列出的文件，不改入口、不改任务表、不改路由
