@@ -165,6 +165,7 @@ sentiment.py[KA6S]: F:金融新闻情感分析引擎（规则式） | R:code:bac
 _timeout_patch.py[IN9T]: F:全局网络补丁：补默认超时；死代理不静默（直连优先） | R:code:backend/app/collectors/_proxy_guard.py | A:在 app 包导入时执行 | S:事故：无超时会让全市场补拉线程卡死并留锁残留；补丁随导入生效
 tencent_kline_adapter.py[IN7T]: F:腾讯前复权日K 适配器（HTTP，不封 IP） | R:code:backend/app/collectors/akshare_adapter.py | A:被 K 线补拉链路调用 | S:返回 qfqday 前复权行（日期/开/收/高/低/量），格式固定
 tencent_quote_adapter.py[IN7T]: F:腾讯实时行情适配器（指数与个股，2 秒滚动、HTTP 轻量） | R:code:backend/app/collectors/spot_adapter.py | A:被盘中秒级链路调用 | S:GBK 编码、字段以波浪号分隔；指数与个股同构且索引固定
+__init__.py[PD6T]: F:数据采集包出口：各数据源适配器与调度器 | R:code:backend/app/collectors/base.py | A:被采集相关模块 import | S:包出口：新增适配器在各自模块内实现，勿把逻辑堆在本文件
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -270,12 +271,14 @@ ingest_pledge.py[PD6T]: F:P2 排雷：股权质押数据入库逻辑（幂等 up
 ingest_etf.py[PD6T]: F:ETF 与指数基金入库逻辑（滚动快照与幂等 upsert） | R:code:backend/app/services/etf_service.py | A:被采集链路调用 | S:滚动快照语义：每次采集落一批并按日期区分，不是覆盖
 fetch_unlock_service.py[IN5T]: F:P2 限售解禁采集更新（定时任务入口，也可手动回补） | R:code:backend/app/collectors/unlock_adapter.py | A:定时任务入口，也可手动回补 | S:采集与入库分离；回补不得产生重复行（靠唯一键）
 ingest_unlock.py[PD6T]: F:P2 限售解禁入库逻辑（幂等） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:幂等键为标的加解禁日加解禁类型，三者缺一即会重复
+__init__.py[PD6T]: F:业务服务包出口：大盘、个股、选股、预警、回测等 | R:code:backend/app/services/fetch_service.py | A:被 API 与脚本 import | S:包出口：服务逻辑放各自模块，本文件不做业务
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
 trend.py[KA8M]: F:趋势状态机：单周期趋势判断、强度评分、多周期共振 | R:code:backend/app/signals/dimensions.py | A:被信号链路 import | S:多周期共振规则须与单周期口径一致，不得各写一套
 price_levels.py[KA7S]: F:参考价位计算：支撑/压力/买入/止损/目标 | R:code:backend/app/services/signal_service.py | A:被信号卡链路 import | S:支撑与压力口径固定（近20日极值加 BOLL 加均线加斐波那契），不得私改
 fusion.py[KA9T]: F:信号融合引擎：五维加权到综合分，输出方向、置信度、市场乘数 | R:code:backend/app/signals/dimensions.py | A:被信号卡链路 import | S:公式固定为各维度分值乘权重求和；权重改动等于改全部信号
+__init__.py[PD6T]: F:信号引擎包出口：趋势状态机、五维信号、融合评分 | R:code:backend/app/signals/dimensions.py | A:被信号卡与评分链路 import | S:包出口：口径在各子模块，本文件不定义判据
 
 ===G:/workagent1/stock-tool/backend/app/quant/===
 ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | A:被量化引擎 import | S:复式追加不删：任何变动成对追加，绝不 UPDATE/DELETE 原记录
@@ -290,6 +293,7 @@ __init__.py[KA9T]: F:量化交易引擎（组合级回测、模拟盘、未来�
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
+__init__.py[PA9T]: F:应用包入口：导入即加载全局超时补丁（服务进程与所有脚本共用） | R:code:backend/app/collectors/_timeout_patch.py | A:被所有 app.* 导入触发 | S:导入即启用全局超时补丁；漏 import 就不打补丁，长跑链条会失去超时保护
 
 ===G:/workagent1/stock-tool/backend/app/core/===
 logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
@@ -526,3 +530,6 @@ __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
+
+===G:/workagent1/stock-tool/backend/app/schemas/===
+__init__.py[PD5T]: F:请求响应模型包出口（Pydantic） | R:code:backend/app/main.py | A:被路由层 import | S:包出口：模型字段即接口契约，改字段等于改前端契约
