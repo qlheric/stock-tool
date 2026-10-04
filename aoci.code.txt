@@ -154,6 +154,8 @@ etf_adapter.py[IN6S]: F:ETF 与指数基金数据适配器 | R:code:backend/app/
 sina_realtime_adapter.py[IN6S]: F:新浪实时行情适配器：美股指数与港股指数（HTTP 滚动） | R:code:backend/app/collectors/spot_adapter.py | A:被大盘与外围联动链路调用 | S:请求必须带 referer、响应为 GBK 编码，否则取不到数
 sentiment_lexicon.py[FA6S]: F:金融领域情感词典（结构化、可扩展） | R:code:backend/app/services/news_analyzer.py | A:被新闻分析链路 import | S:词汇分三档强度（强中弱），正负各一组；扩展只加词不改档
 _proxy_guard.py[IN9S]: F:系统与环境代理守卫：死代理不得让外部数据源静默归零 | R:code:backend/app/collectors/base.py | A:被各采集入口调用 | S:事故：代理指到无监听端口会让采集静默归零；守卫须显式报错
+unlock_adapter.py[IN6S]: F:P2 限售解禁适配器（东财 datacenter-web，全市场区间查询） | R:code:backend/app/services/finance_risk_service.py | A:被排雷采集链路调用 | S:龙虎榜、解禁、两融共用同一东财接口；改参数会影响三处
+sentiment.py[KA6S]: F:金融新闻情感分析引擎（规则式） | R:code:backend/app/collectors/sentiment_lexicon.py | A:被新闻分析链路调用 | S:事件模式快速判定：强信号直接返回，不再走细粒度打分
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -240,6 +242,8 @@ ingest.py[PD6S]: F:基础数据入库逻辑（股票列表与日K线），提供
 ingest_enhance.py[PD6S]: F:增强数据入库逻辑（新闻/财务/估值，幂等 upsert） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:与 ingest 同构：幂等 upsert、重复采集不产生重复行
 fetch_news_flash_service.py[IN7S]: F:财经快讯采集服务：东财快讯到分析（板块/方向/无用过滤）到入库 | R:code:backend/app/services/news_analyzer.py | A:30 分钟轮询（ak.stock_info_global_em） | S:无用过滤：无板块且中性则丢弃，不落库不缓存不备份
 index_service.py[DB6S]: F:指数服务：指数 K 线数据（新浪）与指数信息 | R:code:backend/app/services/market_service.py | A:被大盘与信号链路调用 | S:指数代码映射固定（上证/深成/创业板），不得混用前缀
+etf_categories.py[FA6T]: F:ETF 板块分类：基于名称关键词（场内与场外统一） | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路 import | S:分类靠名称关键词、无外部源；加板块只加关键词不动层级
+fund_overview_service.py[DB6S]: F:市场资金概览：当日资金流入流出展示（市场温度计配套） | R:code:backend/app/services/market_service.py | A:被 API 与看板调用 | S:主力净流入取自腾讯快照的指定字段，字段变更即失效
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -251,6 +255,8 @@ ledger.py[PD9M]: F:不可变账本（量化引擎地基） | R:code:AGENTS.md | 
 market_rules.py[KA9M]: F:A 股市场规则引擎（量化引擎地基） | R:code:backend/app/quant/ledger.py | A:被量化引擎 import | S:规则按本仓数据口径落地（涨跌停/停牌/费用），不得照抄外仓数值
 hybrid.py[KA9M]: F:混合动态策略引擎（终极策略核心） | R:code:backend/app/quant/market_rules.py | A:逐日回放与运行（五层串成整体策略） | S:五层串法即策略定义；改任一层都会改全部回放结论
 metrics.py[KA8S]: F:绩效指标（量化引擎地基）：总收益/年化/最大回撤/夏普/索提诺/胜率/盈亏比/最大连亏 | R:code:backend/app/quant/hybrid.py | A:被量化回放与报告链路调用 | S:口径抄自 Vibe-Trading 指定行段，指标定义不得各写一套
+engine.py[KA9S]: F:主循环引擎：回测、模拟盘、实盘共用一条流水线 | R:code:backend/app/quant/hybrid.py | A:被量化运行入口调用 | S:同一循环不同时钟与 broker；三模式差异只允许在 broker 层
+signal.py[KA9S]: F:统一选股信号模型（量化引擎地基） | R:code:backend/app/quant/engine.py | A:被量化引擎 import | S:含 REVIEW 哨兵（信号未定不硬判）；按 A 股口径落地
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
