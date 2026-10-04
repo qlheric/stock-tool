@@ -454,6 +454,7 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-29-ice-type-no-deploy-build-series-first-dsh.md[SH8T]: F:冰点分型不落刀，改为先用日线自建情绪序列再补测 | R:code:backend/app/services/emotion_service.py | A:老大认可（先建序列后补测） | S:不落刀的理由是实测数据而非判断；顺序必须先建序列再补测
 2026-09-19-no-switch-channels-to-ps7.md[SH8T]: F:员工通道不切 PowerShell 7（维持 5.1，全员不动） | R:code:AGENTS.md | A:老大裁定（不换） | S:裁定是不换；本件存在的理由是防止见新版就升级
 2026-09-09-financial-factor-ic-gate.md[SH8T]: F:财务因子 IC 结果驱动的策略决策（老大拍板 1A 到 5A） | R:code:backend/app/services/factor_admission.py | A:拍板口径（1A 到 5A） | S:IC 结果驱动决策：先看数据再定策略；拍板编号须引用
+2026-09-12-three-line-caliber-single-source.md[SH9T]: F:三线口径唯一真源为个股类型服务（发现并处置第三套自造分组） | R:code:backend/app/services/trading_style.py | A:口径对账依据（含看板侧） | S:唯一真源是指定服务；看板侧映射表逐条一致且已对账，勿双头维护
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -468,6 +469,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-31-uv-sync-venv-damage.md[SH9T]: F:包管理命令削毁生产虚拟环境事故（高危，已修复） | R:code:AGENTS.md | A:红线案例（禁在生产虚拟环境上跑包管理） | S:包管理命令打在正被生产服务占用的虚拟环境上，削掉了 pydantic 与 uvicorn 等依赖
 2026-09-09-task13-p2-income-tier.md[SH8T]: F:外部接口 period 批量假设不成立（外部 API 能力必须实测） | R:code:AGENTS.md | A:排障检索入口（外部接口能力） | S:外部接口的批量能力不能假设，必须实测；跑批次时暴露
 2026-08-27-board-market-empty.md[SH8T]: F:板块补齐失败：市场字段为空导致后缀误判 | R:code:backend/app/services/board_service.py | A:排障检索入口（板块补齐） | S:根因是用后缀猜市场：市场字段为空时误判交易所，补齐几乎全失败
+2026-09-01-tail-snapshot-timeout.md[SH9T]: F:尾盘宝空手事故（快照双源超时后抢救） | R:code:backend/app/services/tail_service.py | A:排障检索入口 | S:现象是快照初选为零并被锁定；抢救路径须留痕
+2026-09-02-plugin-marketplace-ssh-mirror.md[SH6T]: F:插件市场经镜像安装的排障 | R:code:AGENTS.md | A:排障检索入口（装插件） | S:装插件走镜像与密钥通道；失败要留痕、别反复重试
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
