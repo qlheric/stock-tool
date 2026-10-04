@@ -257,6 +257,8 @@ etf_pump.py[KA6T]: F:ETF 炒作甄别：识别情绪炒作标的（防卖情绪�
 watch_service.py[DB5T]: F:自选股服务：CRUD 与盯盘列表数据 | R:code:backend/app/services/stock_service.py | A:被 API 调用 | S:自选股是用户面数据，不得混入选股与进化口径
 unlock_service.py[DB6T]: F:P2 限售解禁风控服务：解禁冲击分级与未来 N 天解禁预警 | R:code:backend/app/collectors/unlock_adapter.py | A:被排雷与风控链路调用 | S:预警窗口天数须可配；分级只分档、不预测涨跌
 seat_matcher.py[DB6T]: F:席位匹配服务：营业部名称到游资（纯函数，不碰数据库） | R:code:backend/app/services/market_struct_service.py | A:供龙虎榜席位行做标签增强时调用 | S:依赖席位映射数据；纯函数可单测
+zt_service.py[KA7T]: F:B3 涨停情绪纯函数（可单测，不依赖数据库与第三方库） | R:code:backend/app/services/emotion_service.py | A:merge_zt_detail 与 calc_sentiment | S:纯函数：炸板率、连板高度、梯队、晋级率速算，不得在此连库
+news_service.py[DB5T]: F:市场快讯聚合：实时财经快讯加利好利空与板块标注 | R:code:backend/app/services/fetch_news_flash_service.py | A:被主页与 API 调用 | S:展示层聚合件：数据已在采集侧过滤，此处不再改判据
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -292,6 +294,8 @@ tail.py[EA5T]: F:盘尾宝 API 路由（收盘前综合选股） | R:code:backen
 morning.py[EA5T]: F:早盘宝 API 路由 | R:code:backend/app/services/morning_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 morning_service
 market.py[EA5T]: F:大盘总览 API 路由 | R:code:backend/app/services/market_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 market_service
 real_position.py[EA5T]: F:真实持仓 API 路由（手动录入、买卖流水、实时盈亏） | R:code:backend/app/services/real_position_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；真实持仓不做自动交易
+alert.py[EA5T]: F:预警 API 路由：规则 CRUD、触发记录、手动扫描 | R:code:backend/app/services/alert_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；手动扫描不得绕过冷却
+journal.py[EA5T]: F:P3 交易日记 API 路由：日记 CRUD 与复盘统计 | R:code:backend/app/services/journal_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 journal_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -316,6 +320,10 @@ morning_pick.py[PD6T]: F:早盘宝选股记录模型：每日选股与评分因�
 replay.py[PD9T]: F:历史回放样本模型：与实盘表严格分账 | R:code:backend/app/services/replay_service.py | A:被 ORM 层 import | S:权重下发仍只认实盘样本；独立表即分账，下游天然不受回放污染
 enhance.py[PD5T]: F:资讯、财务与估值 ORM 模型（增强功能） | R:code:backend/app/services/ingest_enhance.py | A:被 ORM 层 import | S:与入库幂等语义配套：唯一键须防重复采集
 rebound_watch.py[PD7T]: F:A 杀反抽战法观察池模型：跟踪历史上满足主升认证条件的妖股与龙头 | R:code:backend/app/services/rebound_service.py | A:被 ORM 层 import | S:观察池模式而不是每天选新股（认证条件固定）
+tail_pick.py[PD6T]: F:盘尾宝选股记录模型：记录每日综合选股结果，用于胜率统计验证 | R:code:backend/app/services/tail_service.py | A:被 ORM 层 import | S:与早盘宝同构；记录字段只增不删，历史胜率统计依赖它
+real_position.py[PD6T]: F:真实持仓 ORM 模型（手动录入、加权成本、实时盈亏、含买卖流水） | R:code:backend/app/services/real_position_service.py | A:被 ORM 层 import | S:与模拟盘不同：数量与成本自定，支持部分卖出与加仓加权
+north_margin.py[PD5T]: F:北向资金与融资融券 ORM 模型 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import | S:两个来源分表存；空值不得写 0，与展示层语义一致
+shadow_pick.py[PD8T]: F:影子选股记录模型（三件套接入的影子模式） | R:code:backend/app/services/shadow_service.py | A:被三入口写、被影子报告脚本读 | S:过滤前后两组评分并列落库；攒满十个交易日才决定是否切换
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
@@ -323,6 +331,7 @@ obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记�
 ===G:/workagent1/stock-tool/backend/app/indicators/===
 overlap.py[KA7T]: F:均线类指标：MA、EMA、BOLL | R:code:backend/app/services/indicator_service.py | A:传入含 close 的 DataFrame，函数追加列并返回 | S:2026-08-28 起改用 pandas-ta-classic，不要回头自写公式
 momentum.py[KA6T]: F:动量类指标：MACD、KDJ、RSI（通达信口径） | R:code:backend/app/indicators/overlap.py | A:被指标计算链路 import | S:按通达信口径（参数与算法照它），不得用别的库默认参数
+smooth.py[KA9T]: F:指标平滑函数（通达信口径） | R:code:backend/app/indicators/momentum.py | A:被 KDJ 与 RSI 等指标 import | S:通达信 SMA 是递归平滑，与国外 Wilder 口径不同，不得替换
 
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
