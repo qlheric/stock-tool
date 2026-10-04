@@ -1,6 +1,12 @@
 #AOCI-CODE-VOLUME: 1
 
 ===G:/workagent1/stock-tool/===
+AGENTS.md[SH9T]: F:仓库级规则入口：全员（4 个 AI 员工＋未来接手者）的行为约束 | R:code:knowledge/INDEX.md | A:被所有 agent 会话首先读取 | S:规则唯一入口；改它等于改全员约束，须当轮同步下游件
+README.md[SH7T]: F:项目对外说明（架构、用法、当前版本） | R:code:AGENTS.md | A:对外交付件 | S:每次更新必须整理重构、不许一味叠加（老大 2026-10-03 令）
+.gitignore[FA7T]: F:忽略规则：备份、临时件、大二进制、运行时状态 | R:code:AGENTS.md | A:被 git 与所有提交动作使用 | S:索引件绝不可被忽略（被忽略即静默跳过）；改它要核是否误伤已跟踪文件
+.gitattributes[FA7T]: F:行尾与文本属性规范（入库统一 LF） | R:code:.gitignore | A:被 git 检出与提交使用 | S:行尾规范影响全员 diff 与 CRLF 判据，改前先量
+.env.example[FA6T]: F:环境变量样例（配置项清单，不含真实密钥） | R:code:backend/app/core/config.py | A:部署时照它填 .env | S:样例件不得含真实密钥；新增配置项须同步本件
+autostart.bat[XO5T]: F:本机自启入口（拉起后端与看护进程） | R:code:scripts/watchdog.py | A:本机开机自启调用 | S:机器级自启件：改动属机器级配置，须先报
 
 ===G:/workagent1/stock-tool/scripts/===
 dsh_open_decisions.py[XQ7L]: F:把「开放待决策」台账切成三段并逐条给出判据与出处（待决策／已批未施工／已失效） | R:code:AGENTS.md,code:knowledge/decisions/2026-09-25-36项开放待拍筛选结论-dsh.md | A:aoci --json --selftest | S:跨文件前案面按 issue 号匹配，命中的历史结论一律判「已批」而非再推给老板；判据改动必须能红且真红过
