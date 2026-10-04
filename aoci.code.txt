@@ -244,6 +244,9 @@ fetch_news_flash_service.py[IN7S]: F:财经快讯采集服务：东财快讯到�
 index_service.py[DB6S]: F:指数服务：指数 K 线数据（新浪）与指数信息 | R:code:backend/app/services/market_service.py | A:被大盘与信号链路调用 | S:指数代码映射固定（上证/深成/创业板），不得混用前缀
 etf_categories.py[FA6T]: F:ETF 板块分类：基于名称关键词（场内与场外统一） | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路 import | S:分类靠名称关键词、无外部源；加板块只加关键词不动层级
 fund_overview_service.py[DB6S]: F:市场资金概览：当日资金流入流出展示（市场温度计配套） | R:code:backend/app/services/market_service.py | A:被 API 与看板调用 | S:主力净流入取自腾讯快照的指定字段，字段变更即失效
+ingest_market_struct.py[PD6S]: F:P1 市场结构数据入库逻辑（幂等 upsert） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:与 ingest 同构：幂等 upsert、重复采集不产生重复行
+indicator_service.py[PD6S]: F:指标计算服务：从 K 线计算指标并落库与查询 | R:code:backend/app/services/screener_service.py | A:compute_and_store 与 get_indicator_series | S:无缓存时自动计算：查指标可能触发重算，调用方要知道
+rate_label.py[FA8T]: F:率到域标签的唯一出口：凡随样本域变化的率必须自带域 | R:code:AGENTS.md | A:被统计与展示链路 import | S:F13 铁律：率必须自带域；标签形态复用已交付件，不得另造格式
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -264,11 +267,14 @@ main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.
 ===G:/workagent1/stock-tool/backend/app/core/===
 logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
 config.py[FA8T]: F:全局配置：环境变量优先于 .env 优先于代码默认值 | R:code:AGENTS.md | A:被全后端 import（settings） | S:优先级固定；database_url 默认指生产库，测试必须显式覆盖
+schema_selfheal.py[PA7T]: F:启动补列自愈闸门（灰度、默认关闭） | R:code:backend/app/models/__init__.py | A:应用启动时按开关执行 | S:治的病是缺列时运行期报 no such column；默认关闭，开启须显式
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
 risk.py[EA6S]: F:P0 风控 API 路由：年度收益/回撤预警/交易计划/持仓集中度 | R:code:backend/app/services/risk_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 risk_service
 reports.py[EA6S]: F:复盘报告 API 路由（按日期做文件缓存） | R:code:backend/app/services/report_service.py | A:HTTP 路由（挂 main.py） | S:报告生成约 60 到 90 秒，按日期落盘缓存、当天只生成一次
+concept.py[EA6T]: F:东财概念板块与成分股 API 路由 | R:code:backend/app/services/concept_service.py | A:HTTP 路由（挂 main.py） | S:与 market_struct 的 concepts 不同源（东财成分股对同花顺指数），勿混用
+tail.py[EA5T]: F:盘尾宝 API 路由（收盘前综合选股） | R:code:backend/app/services/tail_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 tail_service
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -282,6 +288,8 @@ zt_pool.py[PD6S]: F:B3 涨停四池、涨停揭秘与同花顺热点 ORM 模型 
 master_strategy.py[PD8S]: F:策略自我进化中枢模型：按天/环境/板块汇总选股策略，提炼终极策略并下发权重 | R:code:backend/app/services/master_strategy_service.py | A:被 ORM 层 import | S:模型与 service 闭环一一对应；改表结构须同步改进化链路
 news_effect.py[PD7S]: F:新闻与政策事件到市场的映射及有效性进化 | R:code:backend/app/services/news_effect_service.py | A:被 ORM 层 import | S:要回答消息关键信息如何把握；映射与有效性两段都要留痕
 decision_log.py[PD8T]: F:决策日志表：回答这一笔决策当初对不对的唯一台账 | R:code:backend/app/services/decision_log_service.py | A:被 ORM 层 import | S:唯一台账；字段级 spec 已由老大拍板，改字段即改验收口径
+evolution.py[PD8T]: F:策略自我进化 ORM 模型（每日选股快照、回填表现、提炼技能） | R:code:backend/app/models/master_strategy.py | A:被 ORM 层 import（strategy_evolution 等表） | S:选股快照须含环境与信号与阈值快照，否则日后无法复盘当时的判断
+__init__.py[PD5T]: F:ORM 模型包出口：汇总各表模型供 import | R:code:backend/app/models/market_struct.py | A:被全后端 import（Base 与模型） | S:新表必须在此登记，否则建表与迁移会漏
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
