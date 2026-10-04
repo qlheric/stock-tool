@@ -422,6 +422,12 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-19-emotion-source-unified-to-db.md[SH9T]: F:情绪态真源统一：校准链改读生产库 | R:code:backend/app/services/regime_service.py | A:真源依据 | S:两条情绪态链长期被当成一件事：读库永远当前对读冻结快照已停更；真源为生产库
 2026-09-19-e2e-cross-env-write.md[SH9T]: F:E2E 测试实例跨环境写入的处置（老大拍板三条都做） | R:code:AGENTS.md | A:拍板依据 | S:E2E 只隔离了数据库没隔离文件落点，曾有三只被写进生产 JSON
 2026-08-28-plugin-research.md[SH6T]: F:GitHub 插件调研：本体可视化、指标、进化三线推荐清单 | R:code:AGENTS.md | A:选型参考 | S:全部只读、未下载未安装；实际安装范围以用户确认为准
+2026-09-20-shadow-candidate-pool-instrumentation.md[SH8T]: F:影子实验候选池埋点：让影子从上线日起可历史回放 | R:code:backend/app/services/refine_shadow_service.py | A:埋点设计依据 | S:根因已亲验；不埋点则影子只能从上线日起算，无法回放
+2026-09-23-ic-caliber-p1p7.md[SH9T]: F:IC 口径七条（P1 到 P7）放行落地 | R:code:backend/app/services/financial_factor_service.py | A:口径规则层（已放行） | S:七条口径已从提案升为规则层；改 IC 口径须先读本件
+2026-08-26-datasource-research.md[SH7T]: F:数据源工具调研与概念板块映射缺口 | R:code:knowledge/decisions/2026-09-25-concept-board-permanent-gap.md | A:选型参考（概念板块来源） | S:调研结论经专员深读与交叉验证；缺口登记见概念板块缺口件
+2026-09-01-team-skills-audit.md[SH7T]: F:全员技能盘点与采用决策（老大指令） | R:code:AGENTS.md | A:技能采用依据 | S:盘点方法为派勘察专员只读深读四员工技能库，结论可复盘
+2026-09-26-beta4-milestone.md[SH9T]: F:Beta 4 里程碑决策（老大定） | R:code:knowledge/schedule.md | A:里程碑口径依据 | S:版本轨迹是权威序列；报版本进度须回本件对齐
+2026-09-29-concept-member-code-space-bk-ruling-dsh.md[SH9T]: F:概念成员码空间裁定：成员表码等于东财 BK 码 | R:code:backend/app/models/concept.py | A:码空间裁定依据 | S:码空间为东财 BK 码，同花顺合成码不入库，混用即配对失败
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -431,3 +437,6 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-11-sqlite-wal-lab.md[SH8T]: F:SQLite WAL 实验：三种 checkpoint 的真实差异与读数不一致机制实证 | R:code:scripts/dsh_sqlite_wal_lab.py | A:复跑：backend 下 venv 跑 scripts/dsh_sqlite_wal_lab.py | S:不是读书笔记，是可复跑实验；复跑命令写在头部
 2026-08-28-monitoring-findings.md[SH7T]: F:运行监控发现与修复（监控窗口内发现 4 个问题并全部修复） | R:code:AGENTS.md | A:监控复盘入口 | S:监控窗口与采样频率要写死，结论才可核对
 2026-08-28-overview-datasource-fail.md[SH6T]: F:主页数据源失败排障 | R:code:backend/app/services/market_service.py | A:排障检索入口 | S:排障件须现象根因处置三段齐；数据源失败要与自身故障区分
+
+===G:/workagent1/stock-tool/knowledge/evolutions/===
+2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
