@@ -261,6 +261,7 @@ zt_service.py[KA7T]: F:B3 涨停情绪纯函数（可单测，不依赖数据库
 news_service.py[DB5T]: F:市场快讯聚合：实时财经快讯加利好利空与板块标注 | R:code:backend/app/services/fetch_news_flash_service.py | A:被主页与 API 调用 | S:展示层聚合件：数据已在采集侧过滤，此处不再改判据
 ingest_zt.py[PD6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的入库逻辑（幂等 upsert） | R:code:backend/app/services/fetch_zt_service.py | A:被采集链路调用 | S:采集记录可能缺字段，构造 ORM 时只传模型实际存在的列
 ingest_pledge.py[PD6T]: F:P2 排雷：股权质押数据入库逻辑（幂等 upsert，已存在则跳过） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:幂等靠已存在判断；跳过不等于更新，字段变更须显式处理
+ingest_etf.py[PD6T]: F:ETF 与指数基金入库逻辑（滚动快照与幂等 upsert） | R:code:backend/app/services/etf_service.py | A:被采集链路调用 | S:滚动快照语义：每次采集落一批并按日期区分，不是覆盖
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -305,6 +306,11 @@ sim.py[EA5T]: F:模拟盘 API 路由 | R:code:backend/app/services/sim_service.p
 screener.py[EA5T]: F:选股器 API 路由 | R:code:backend/app/services/screener_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 screener_service
 stock.py[EA4T]: F:个股分析 API 路由 | R:code:backend/app/services/stock_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 stock_service
 emotion.py[EA5T]: F:市场情绪周期 API 路由 | R:code:backend/app/services/emotion_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 emotion_service
+tomorrow_watch.py[EA4T]: F:明日关注 API 路由（多源组合，随每日复盘更新） | R:code:backend/app/services/tomorrow_watch_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；候选随复盘更新，不盘中改
+microdragon.py[EA4T]: F:微龙战法 API 路由（产业研究视角精选） | R:code:backend/app/services/microdragon_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；微龙是独立战法，不参与终极进化
+rebound.py[EA5T]: F:龙头超跌反弹战法 API 路由 | R:code:backend/app/services/rebound_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；观察池模式，认证条件固定
+backtest.py[EA5T]: F:回测 API 路由 | R:code:backend/app/services/backtest_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；回测不得写生产表，只出读数
+trap.py[EA5T]: F:P2 个股排雷 API 路由：财务暴雷、限售解禁、股权质押 | R:code:backend/app/services/finance_risk_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；三类信号各自口径由对应 service 定
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -343,6 +349,10 @@ alert.py[PD6T]: F:预警规则与触发记录 ORM 模型 | R:code:backend/app/se
 watch_pick.py[PD7T]: F:明日关注记录模型：每日复盘生成的次日观察候选与回填验证 | R:code:backend/app/services/tomorrow_watch_service.py | A:被 ORM 层 import | S:多源组合生成；候选必须回填验证，否则无法算有效性
 futures_market.py[PD5T]: F:股指期货与国际市场 ORM 模型 | R:code:backend/app/collectors/fund_adapter.py | A:被 ORM 层 import | S:外围数据只作环境参考，不直接进选股信号
 dragon_pick.py[PD6T]: F:微龙战法选股记录模型：每日精选与回填涨跌（用于胜率验证） | R:code:backend/app/services/microdragon_service.py | A:被 ORM 层 import | S:独立战法：不参与终极进化且权重恒 1.0；回填只用于自身胜率验证
+sim.py[PD8T]: F:模拟盘 ORM 模型：跟踪策略信号模拟交易 | R:code:backend/app/services/sim_service.py | A:被 ORM 层 import | S:模拟盘只跟踪信号、不动真实资金；固定 100 股（学习用）
+kline.py[PD9T]: F:K线行情 ORM 模型（日线与分钟线） | R:code:backend/app/services/fetch_service.py | A:被 ORM 层 import | S:代码与日期唯一键防重复落库；日线与分钟线口径须一致
+knowledge.py[PD5T]: F:P3 战法知识库 ORM 模型：游资心法知识 | R:code:backend/app/services/knowledge_service.py | A:被 ORM 层 import | S:按关键词唯一、分类建索引；首访由 service 幂等写入 8 条
+rebound_skill.py[PD8T]: F:A 杀反抽战法独立进化技能模型 | R:code:backend/app/services/rebound_service.py | A:被 ORM 层 import | S:独立于整体进化，只优化进入时机（按回撤档位乘 RSI 乘量比分组建模）
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
