@@ -735,3 +735,14 @@ b1_result.txt[XD5T]: F:任务 B1 的交付回执（员工自述） | R:code:brie
 b6_result.txt[XD5T]: F:任务 B6 的交付回执（员工自述，含环境限制披露） | R:code:briefs/b6_ztpool_ui.md | A:交付证据之一 | S:如实披露环境限制：检索工具因权限错误不可用，仅用读写编辑完成
 review_test.txt[XD5T]: F:每日复盘推送样例（测试输出） | R:code:backend/app/services/review_push_service.py | A:推送格式样例 | S:测试样例：含指数、涨跌、情绪与操作建议四段结构
 review_v2_test.txt[XD5T]: F:每日复盘推送样例第二版（测试输出） | R:code:briefs/review_test.txt | A:推送格式样例 | S:第二版样例，与第一版并存用于对照格式差异
+b4_result.txt[XD6T]: F:任务 B4 的交付回执（员工自述） | R:code:briefs/b4_unlock.md | A:交付证据之一 | S:主动挂起不擅自改：解锁表需注册进包入口才生效，员工标注待我方确认
+b15_result.txt[XD5T]: F:任务 B15 的交付回执（员工自述） | R:code:briefs/b15_loss_attribution.md | A:交付证据之一 | S:列出归因返回键供核查，接接口前按此对表
+b5_result.txt[XD5T]: F:任务 B5 的交付回执（员工自述） | R:code:briefs/b5_pledge.md | A:交付证据之一 | S:自述未执行任何命令；六个文件清单可核
+b12_result.txt[XD5T]: F:任务 B12 的交付回执（员工自述） | R:code:briefs/b12_emotion_upgrade.md | A:交付证据之一 | S:自述只改了允许的文件、未用命令行与联网；改动为新增两个内部函数与增量键
+b2_result.txt[XD6T]: F:任务 B2 的交付回执（员工自述） | R:code:briefs/b2_finance_risk.md | A:交付证据之一 | S:七个信号标识与六个测试函数逐条列出，可直接对表验证
+b9_result.txt[XD6T]: F:任务 B9 的交付回执（员工自述，含一处如实偏差） | R:code:briefs/b9_stock_card.md | A:交付证据之一 | S:内含如实偏差：简报写错了表位置，实际在涨停池模块，已按实际导入
+b11_result.txt[XD5T]: F:任务 B11 的交付回执（员工自述） | R:code:briefs/b11_position_signal.md | A:交付证据之一 | S:纯函数与取数函数分开，纯函数可单测；四个纯函数测试
+b16_result.txt[XD6T]: F:任务 B16 的交付回执（员工自述） | R:code:briefs/b16_monitor_env.md | A:交付证据之一 | S:加法式扩展：新增分层函数而原判定函数保持不动
+b8_result.txt[XD5T]: F:任务 B8 的交付回执（员工自述） | R:code:briefs/b8_journal.md | A:交付证据之一 | S:自述未注册模型、未改应用入口、未运行命令，与简报约束一致
+b13_result.txt[XD6T]: F:任务 B13 的交付回执（员工自述） | R:code:briefs/b13_environment.md | A:交付证据之一 | S:返回七个键与五个测试函数逐条列出，含数据不足判为未知
+b14_result.txt[XD5T]: F:任务 B14 的交付回执（员工自述） | R:code:briefs/b14_money_effect.md | A:交付证据之一 | S:返回五个键与五个测试函数；趋势与标签齐备
