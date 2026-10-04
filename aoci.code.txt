@@ -162,6 +162,9 @@ validate_all_ps51.ps1[XO5T]: F:批量验证脚本的 PowerShell 5.1 语法 | R:c
 validate_ps51.ps1[XO5T]: F:验证两个运维脚本的 PowerShell 5.1 语法 | R:code:scripts/validate_all_ps51.ps1 | A:改脚本后必跑 | S:必须用 5.1 本体解析，换解析器就失去意义
 design_clean.mjs[XO5M]: F:内联样式清理（增强版，部分映射） | R:code:frontend/src/main.tsx | A:清理内联样式时读 | S:能提取的转工具类、无法映射的属性保留内联，不强行全清
 clean_inline_styles.mjs[XO5M]: F:内联样式清理（同族增强版） | R:code:scripts/design_clean.mjs | A:清理内联样式时读 | S:与同族清理器同源；处理范围是全部前端源码
+vector_index_sync.ps1[XP7M]: F:向量索引增量同步（挂在每日知识同步第四步，零模型额度） | R:code:scripts/daily_knowledge_sync.ps1 | A:检索质量下降时读 | S:模型目录必须带环境变量才可见；只嵌新增或改动片段，并每日记一行检索评测
+watchdog.cmd[XO6T]: F:自愈看护（计划任务每五分钟） | R:code:scripts/watchdog.py | A:服务掉线时读 | S:探活端口则直接退出、否则拉起，天然幂等；运行前先建日志目录
+wb_schedule_deep.py[XP5T]: F:读工作助手库的日程（只读） | R:code:AGENTS.md | A:跨库读取时读 | S:以只读方式打开第三方数据库，绝不写入
 
 ===G:/workagent1/stock-tool/backend/app/collectors/===
 jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
@@ -827,6 +830,7 @@ index.html[FA5T]: F:前端页面骨架（挂载点与标题） | R:code:frontend
 nginx.conf[FA6T]: F:容器内静态托管与接口反向代理 | R:code:frontend/Dockerfile | A:容器化前读 | S:前端容器内由它托管并反代接口，改路径须与后端路由前缀一致
 Dockerfile[FA5T]: F:前端镜像定义（构建产物加静态托管） | R:code:frontend/nginx.conf | A:容器化前读 | S:构建使用国内镜像源加速；产物由静态服务器托管
 tsconfig.tsbuildinfo[XA3T]: F:TypeScript 增量构建缓存（产物） | R:code:frontend/tsconfig.json | A:忽略与清理时读 | S:构建缓存产物：由编译器生成并随源码变化，不应当作源件审阅
+package-lock.json[FA5L]: F:前端依赖锁文件 | R:code:frontend/package.json | A:改依赖前读 | S:锁定实际安装版本与声明区分；不要手改，用包管理器更新
 
 ===G:/workagent1/stock-tool/diagrams/===
 stock-tool-daily-timeline.json[DP6M]: F:一天运行时间轴的图源（结构化图定义） | R:code:diagrams/stock-tool-daily-timeline.html | A:改图前读 | S:图源与渲染页成对：结构化文件是源、网页是产物，改图改源再重新渲染
@@ -845,6 +849,8 @@ stock-tool-dataflow.visual-check.1440x900.dark.png[DP3T]: F:全流程图 1440x90
 stock-tool-dataflow.visual-check.1440x900.light.png[DP3T]: F:全流程图 1440x900 浅色视觉证据截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
 stock-tool-dataflow.visual-check.2048x1320.dark.png[DP3T]: F:全流程图 2048x1320 深色视觉证据截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
 stock-tool-dataflow.visual-check.2048x1320.light.png[DP3T]: F:全流程图 2048x1320 浅色视觉证据截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
+stock-tool-daily-timeline.html[DP5L]: F:一天运行时间轴的渲染页（自包含） | R:code:diagrams/stock-tool-daily-timeline.json | A:改图前读 | S:渲染产物，生成器与版本已写在页面元信息里；改图改结构化源再重新渲染
+stock-tool-dataflow.html[DP5L]: F:全流程运行图的渲染页（自包含） | R:code:diagrams/stock-tool-dataflow.json | A:改图前读 | S:渲染产物；改图改结构化源再重新渲染，勿手改本页
 
 ===G:/workagent1/stock-tool/frontend/e2e/ui20-e3/===
 e3-dashboard-1440.png[DP3T]: F:界面二点零三线仪表盘 1440 宽度截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
@@ -858,3 +864,19 @@ home-320.png[DP3T]: F:界面二点零主页 320 宽度截图 | R:code:frontend/e
 morning-1440.png[DP3T]: F:界面二点零早盘宝 1440 宽度截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
 morning-768.png[DP3T]: F:界面二点零早盘宝 768 宽度截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
 morning-320.png[DP3T]: F:界面二点零早盘宝 320 宽度截图 | R:code:frontend/e2e/backstop/manifest.json | A:看视觉复核结论时读 | S:截图产物：由脚本生成可重跑覆盖，勿当作源件或判据来源
+
+===G:/workagent1/stock-tool/skills-ref/===
+astock-skill.md[XO6L]: F:外部 A 股数据获取技能参考 | R:code:skills-ref/sqlite-skill.md | A:引入外部技能前读 | S:外部技能参考，含数据源清单与取数方法；引入前先过第三方装前审查
+limitup-readme.md[XO5M]: F:外部涨停池技能说明（社区项目） | R:code:skills-ref/limitup-skill.md | A:引入前读 | S:社区项目未经官方审核背书；许可为 GPL-3.0，商用或闭源前先看许可
+limitup-skill.md[XO5M]: F:外部涨停池技能定义 | R:code:skills-ref/limitup-readme.md | A:引入前读 | S:外部件，许可 GPL-3.0-only，含组织与来源元数据
+sqlite-skill.md[XO5T]: F:外部 SQLite 性能优化技能参考 | R:code:backend/app/core/database.py | A:调数据库前读 | S:外部技能参考，覆盖配置索引与查询调优；照用前先核与本项目是否冲突
+uzi-deep-analysis.md[XO6L]: F:外部个股深度分析技能参考（多维数据加评审团） | R:code:skills-ref/uzi-skill.md | A:引入前读 | S:外部件使用宽松许可；其产出只作参考，不进本项目判据
+uzi-investor-panel.md[XO5M]: F:外部投资评审团技能参考 | R:code:skills-ref/uzi-skill.md | A:引入前读 | S:外部件：按各自方法论打分输出信号，非本项目口径
+uzi-lhb-analyzer.md[XO5M]: F:外部龙虎榜分析技能参考 | R:code:backend/app/services/seat_matcher.py | A:比对席位口径时读 | S:外部件：识别游资席位与机构博弈；与本项目席位模块同名不同源
+uzi-readme.md[XO5L]: F:外部游资技能总说明 | R:code:skills-ref/uzi-skill.md | A:引用外部件前读 | S:外部件总览含姊妹项目指引；引用前先核出处与版本
+uzi-seat-encyclopedia.md[XO6M]: F:外部游资席位百科（语义说明） | R:code:skills-ref/uzi-seats-2026-json.json | A:查席位时读 | S:详细数据由代码侧席位库维护；本文只是语义层，数据以代码为准
+uzi-seats-2026-json.json[XO5T]: F:外部席位库的结构化镜像（供报告渲染） | R:code:skills-ref/uzi-seat-encyclopedia.md | A:改席位时读 | S:它是代码侧席位库的镜像，修改必须两边同时改
+uzi-skill.md[XO5S]: F:外部游资技能主定义 | R:code:skills-ref/uzi-readme.md | A:引入前读 | S:外部件定义（宽松许可）：A 股港股美股深度研究与游资分析
+uzi-trap-detector.md[XO5T]: F:外部排雷探测技能参考 | R:code:backend/app/services/finance_risk_service.py | A:比对排雷口径时读 | S:外部件；其排雷口径可能与本项目不同，比对后再用
+_download_log.txt[XO3T]: F:外部件下载日志（非源件） | R:code:skills-ref/uzi-skill.md | A:追溯来源时读 | S:下载过程记录非源件；只作来源追溯
+_download_log2.txt[XO3T]: F:外部件下载日志续（非源件） | R:code:skills-ref/_download_log.txt | A:追溯来源时读 | S:下载过程记录非源件；只作来源追溯
