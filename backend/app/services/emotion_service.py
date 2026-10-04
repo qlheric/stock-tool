@@ -552,6 +552,21 @@ def _get_activity(trade_date: str | None = None) -> dict:
         return {}
 
 
+def _legu_snapshot_date(activity: dict | None) -> str | None:
+    """从乐咕五元组里取「统计日期」的日期部分（`YYYY-MM-DD`）；取不到返回 `None`。
+
+    乐咕返回表的**末行** `item='统计日期'`、`value` 形如 `'2026-10-08 15:00:00'`。
+    [`r512` 堵源用] 该值是判断「快照属于哪个交易日」的唯一依据（乐咕接口不接受 trade_date）。
+    """
+    if not activity:
+        return None
+    v = activity.get("统计日期")
+    if not v:
+        return None
+    s = str(v).strip()
+    return s[:10] if len(s) >= 10 else None
+
+
 def calc_emotion(trade_date: str | None = None) -> dict:
     """计算市场情绪周期（返回完整指标）。"""
     # 2026-09-29 DSH 裁定：乐咕取数判据**按传入参数判定**，与结果标注日解耦。
@@ -591,6 +606,22 @@ def calc_emotion(trade_date: str | None = None) -> dict:
         if not activity:
             activity = _get_activity(_activity_date)
             activity_source = "live" if activity else (activity_source or "none")
+
+        # 【r512 堵源 · DSH 裁定 `20261004-0255` §一.1】
+        # 乐咕快照自带「统计日期」= 该快照**实际属于哪个交易日**。它必须与本行**标注日**同源：
+        #   不同源 ⇒ 这是"另一个交易日"的实时值（08-14/08-17/08-18/08-24/09-01 错位行的成因，
+        #   另有 08-03~08-13 连续 9 日五元组雷同）⇒ **拒用快照**（宁缺毋滥，绝不拿别日的值冒充本日）。
+        # 拒用后走 `else` 分支：涨停家数用 K 线口径兜底，乐咕三列留 `None`；同时把该快照日透传到
+        # `result["legu_snapshot_date"]`，由落库闸 `save_emotion_if_ready` 再拦一道（该行**不落库**）。
+        # 注：`_stored_activity`（库内固化输入）与显式历史日路径都不含该键 ⇒ 本闸对其为空操作。
+        _snap_date = _legu_snapshot_date(activity)
+        if _snap_date and _snap_date != str(trade_date)[:10]:
+            logger.warning(
+                "乐咕快照日(%s) != 本行标注日(%s) ⇒ 拒用快照（宁缺毋滥）",
+                _snap_date, trade_date,
+            )
+            activity = {}
+            activity_source = "legu-date-mismatch"
 
         # 安全整数转换：乐咕 value 是 float（如 3437.0），int("3437.0") 会 ValueError → float 中转
         def _safe_int(v, default: int) -> int:
@@ -735,6 +766,9 @@ def calc_emotion(trade_date: str | None = None) -> dict:
             "activity": round(activity_pct, 1) if isinstance(activity_pct, (int, float)) else None,
             # A 方案（仅接口返回；`EmotionDaily` 无此列 ⇒ `save_emotion` 白名单自动忽略，不写库）
             "activity_source": activity_source,
+            # 乐咕快照自带的「统计日期」（仅接口返回，不落库；r512 堵源审计键）
+            #   与 `trade_date` 不同 ⇒ 该行不得落库（`save_emotion_if_ready` 强校验）
+            "legu_snapshot_date": _snap_date,
             "up_count": up_count,
             "down_count": down_count,
             # 官方涨停四池增量键（仅接口返回，不落库）
@@ -780,7 +814,7 @@ def save_emotion(result: dict) -> None:
         db.close()
 
 
-def save_emotion_if_ready(result: dict) -> bool:
+def save_emotion_if_ready(result: dict, reason_out: dict | None = None) -> bool:
     """当日数据就绪才落库（**单一真源**，供 API 路由与定时任务共用）。
 
     就绪判据：`result['trade_date'] >= date.today().isoformat()`。
@@ -790,12 +824,37 @@ def save_emotion_if_ready(result: dict) -> bool:
 
     返回：True = 已落库；False = 未就绪（跳过）。`save_emotion` 仍是唯一写库实现，
     历史补算（显式传历史日期的脚本）沿用 `save_emotion` 不变。
+
+    【r512 堵源 · DSH 裁定 `20261004-0255` §一.1】上面那条 `trade_date < today` 守卫**不覆盖
+    错位形状**：盘中标出的"当日"行标着今日、而乐咕给的是**另一个交易日**的快照
+    （08-14/08-17/08-18/08-24/09-01 错位行的成因）—— 它能堂而皇之通过 `td >= today`。
+    故此处按 `calc_emotion` 透传的 `legu_snapshot_date`（乐咕快照自带「统计日期」）加**强校验**：
+    **取数交易日 ≠ 行标签日 ⇒ 不落库、返回 False**（宁缺毋滥）。
+    该键取不到（库内固化输入 / 显式历史日 / 乐咕不可得）⇒ **空操作**，不影响旧路径。
+
+    `reason_out`（2026-10-04 r513 · 派单 `20261004-0850` §一.1）：**可选出参** —— 传 dict 时，
+    被拒的每一支都会把原因写进去（`{"reason": <码>, "legu_snapshot_date": <乐咕快照日>}`），
+    供**缺行可观测**留痕（`jobs._run_emotion_daily` → 心跳面 `emotion_gap`）。
+    **不传即空操作**；判据与返回语义**一字未动**（拒仍是拒，不为「有行」而放行错位快照）。
     """
+    def _reject(code: str) -> bool:
+        """拒绝时回填原因（仅当调用方要了 `reason_out`）。"""
+        if reason_out is not None:
+            reason_out["reason"] = code
+            reason_out["legu_snapshot_date"] = (result or {}).get("legu_snapshot_date")
+        return False
+
     td = (result or {}).get("trade_date")
     if not td:
-        return False
+        return _reject("no_trade_date")
     if str(td)[:10] < dt.date.today().isoformat():
-        return False
+        return _reject("stale_kline")
+    _snap = (result or {}).get("legu_snapshot_date")
+    if _snap and str(_snap)[:10] != str(td)[:10]:
+        logger.warning(
+            "拒绝落库：乐咕快照日(%s) != 行标签日(%s)（r512 堵源）", _snap, td,
+        )
+        return _reject("legu_snapshot_mismatch")
     save_emotion(result)
     return True
 

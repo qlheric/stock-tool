@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.kline import KlineDaily
-from app.services.backtest_service import run_backtest
+from app.services.backtest_service import COST_CALIBER, run_backtest
 from app.services.market_service import get_external, get_overview
 from app.services.screener_service import STRATEGIES, run_screener
 from app.services.signal_service import get_signal
@@ -298,6 +298,9 @@ def _compute_strategy_stats(backtest_days: int = 250) -> list[dict]:
                 "avg_max_drawdown": round(avg_dd, 1),
                 "total_trades": total_trades,
                 "period_days": backtest_days,
+                # 成本口径标注（r512 · DSH 裁定 20261004-0256 §一.2）：报告侧同带，
+                # 提示该组数字为简化口径、与 market_rules 精确档不可横比。
+                "caliber": COST_CALIBER,
             }
         )
 

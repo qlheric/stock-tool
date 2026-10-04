@@ -33,6 +33,13 @@ STOP_LOSS = 0.08  # 硬止损 8%
 MAX_HOLD_DAYS = 20  # 持有上限
 SLIPPAGE = 0.001  # 滑点（买入加价、卖出减价，各 0.1%）
 
+# 【成本口径标注 · caliber · r512 · DSH 裁定 20261004-0256 §一.2】
+# 本服务用的是**简化口径**（仅 FEE_RATE 单边手续费 ＋ SLIPPAGE 滑点），
+# **不含印花税、不含最低佣金（5 元）** ⇒ 与正源 `backend/app/quant/market_rules.py`
+# 的精确档（佣金万2.5/最低5元 ＋ 印花税万5 ＋ 过户费）**不可横比**。
+# **不并轨**（并轨会变动全部历史回测数字 = 口径变更，未批）；本标注随返回值与报告一并输出。
+COST_CALIBER = ("简化口径：不含印花税/最低佣金 ⇒ 与 backend/app/quant/market_rules.py 精确档不可横比")
+
 
 def _load_history(db, ts_code: str) -> tuple[list, dict]:
     """加载 K 线（升序）并现场重算全部指标。
@@ -269,6 +276,7 @@ def run_backtest(
             "trades": trades,
             "stats": stats,
             "equity_curve": equity[-200:],  # 最多 200 个点
+            "caliber": COST_CALIBER,  # 成本口径标注（r512 · 与 market_rules 精确档不可横比）
         }
     finally:
         db.close()

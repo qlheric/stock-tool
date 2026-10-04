@@ -51,6 +51,19 @@ _ERROR_RE = re.compile(
     r"stocktool\.data\.jobs \| 任务 (?P<name>.+?) 异常: "
 )
 
+# 情绪落库「缺行」状态行（`jobs._run_emotion_daily` 产出 · 派单 `20261004-0850`）
+#
+# **第三种可区分观测**：「当日该有行而没有（含被落库闸拒）」与「今日非交易日／本就没跑」
+# 原先在观测量上**长得一样**（都只是「今天没这条」，无从区分）。这一行**只在**前一种情形产出
+# ⇒ 读到即「该有而没有」的硬证据。正常日**不落此行** ⇒ 不误亮（本面板要消灭的正是那类同形）。
+# `rejected_trade_date` = 被拒时 `calc_emotion` 给的行标签日（`-` = 没有）。
+_EMOTION_GAP_RE = re.compile(
+    r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ \| \w+\s+\| "
+    r"stocktool\.data\.jobs \| 情绪落库缺行 "
+    r"date=(?P<date>\S+) rows=(?P<rows>-?\d+) reason=(?P<reason>\S+) "
+    r"legu_snapshot_date=(?P<snap>\S+) rejected_trade_date=(?P<rej>\S+)"
+)
+
 _TFMT = "%Y-%m-%d %H:%M:%S"
 
 # 契约 job → 日志任务名口径（DSH `20260923-1610` §二；映射口径见回执 §契约冲突）
@@ -85,20 +98,24 @@ def _log_path(trading_date: str) -> Path:
     return Path(LOG_DIR) / f"data-{trading_date.replace('-', '')}.log"
 
 
-def _read_sources(trading_date: str) -> tuple[dict, list[dict], dict]:
-    """解析当日日志，返回 `(job 状态, 心跳轮次, 异常时刻)`。
+def _read_sources(trading_date: str) -> tuple[dict, list[dict], dict, dict | None]:
+    """解析当日日志，返回 `(job 状态, 心跳轮次, 异常时刻, 情绪缺行)`。
 
     日志缺失（非交易日 / 尚未开跑）⇒ 全部返回空 ⇒ 上层自然落到 `unknown`。
     口径：**按文件名取当日**，不取「最新日志」——避免 T-1 的读数被当成今天的
     （`v1.8.72①`「任务时点 vs 数据源就绪刻」同族：日期必须取自**这一块自己的源**）。
+
+    第 4 项 `gap`（派单 `20261004-0850`）：当日**情绪落库缺行**状态，无该行 ⇒ `None`
+    （**不编造 `{"rows": 0}`** —— 「没有缺行观测」与「缺了、行数 0」不是一回事）。
     """
     path = _log_path(trading_date)
     job_last: dict[str, dict] = {}      # 任务名 → {开始/结束 时刻}
     err_at: dict[str, str] = {}         # 任务名 → 最近异常时刻
     rounds: list[dict] = []
+    gap: dict | None = None             # 当日最近一条「情绪落库缺行」
 
     if not path.exists():
-        return job_last, rounds, err_at
+        return job_last, rounds, err_at, gap
 
     # ponytail: 全量逐行读，单文件 ~1.5MB / <100ms；若日志增长到 >50MB 改成 tail 分块
     with path.open("r", encoding="utf-8", errors="replace") as f:
@@ -124,8 +141,20 @@ def _read_sources(trading_date: str) -> tuple[dict, list[dict], dict]:
                     "covered": int(m["covered"]) if m["covered"] is not None else None,
                     "expected": int(m["expected"]) if m["expected"] is not None else None,
                 })
+                continue
+            m = _EMOTION_GAP_RE.match(line)
+            if m:
+                # 取**当日最后一条**（同日若跑了多次落库，以最新为准）
+                gap = {
+                    "ts": m["ts"],
+                    "date": m["date"],
+                    "rows": int(m["rows"]),
+                    "reason": m["reason"],
+                    "legu_snapshot_date": None if m["snap"] == "-" else m["snap"],
+                    "rejected_trade_date": None if m["rej"] == "-" else m["rej"],
+                }
 
-    return job_last, rounds[-_HEARTBEAT_ROUNDS:], err_at
+    return job_last, rounds[-_HEARTBEAT_ROUNDS:], err_at, gap
 
 
 def _classify(last_end: str | None, last_err: str | None, period_min: int,
@@ -175,7 +204,7 @@ def get_overview(db) -> dict:
     as_of = now.strftime(_TFMT)
     trading_date = now.date().isoformat()
 
-    job_last, rounds, err_at = _read_sources(trading_date)
+    job_last, rounds, err_at, emotion_gap = _read_sources(trading_date)
 
     jobs: list[dict] = []
     for name, period_min, task_names in _JOB_SPECS:
@@ -241,6 +270,9 @@ def get_overview(db) -> dict:
             "degraded_criterion_consistent": ra_consistent,
             "rounds_observed": len(rounds),
         },
+        # 情绪落库缺行（派单 `20261004-0850`；**纯只读透出，不接任何门/任何 if**）
+        # `null` = 当日**没有**缺行观测（正常日不落该行 ⇒ 不误亮）；非 null = 该有行而没有。
+        "emotion_gap": emotion_gap,
         "scheduler": {"alive_at": _scheduler_alive_at()},
         "news_flash": {"last_publish_at": last_flash},
         "jobs": jobs,

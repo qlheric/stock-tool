@@ -1328,6 +1328,29 @@ def job_emotion_daily() -> None:
     _safe("情绪落库", _run_emotion_daily)
 
 
+def _count_emotion_rows(trading_date: str) -> int:
+    """当日 `emotion_daily` 行数（缺行可观测用 · **只读**）。
+
+    口径取**当日**（`trading_date`），**不**取 `result['trade_date']` —— 后者在错位/过期时
+    指向**别的日子**，拿它的行数会正好掩盖「今日没有行」这一事实本身。
+    """
+    from sqlalchemy import func
+
+    from app.core.database import SessionLocal
+    from app.models.emotion import EmotionDaily
+
+    db = SessionLocal()
+    try:
+        return int(
+            db.query(func.count(EmotionDaily.id))
+            .filter(EmotionDaily.trade_date == trading_date)
+            .scalar()
+            or 0
+        )
+    finally:
+        db.close()
+
+
 def _run_emotion_daily() -> None:
     from app.services.emotion_service import calc_emotion, save_emotion_if_ready
 
@@ -1337,10 +1360,20 @@ def _run_emotion_daily() -> None:
     # 避免用昨日数据覆盖今日正确情绪记录。调度已改 20:15，此处为兜底。
     # 2026-09-29 DSH（⑤＋⑦ 收敛）：判据**唯一真源** = save_emotion_if_ready（与 /emotion/today
     # 路由同一函数），不再内联重复一份。
-    if not save_emotion_if_ready(result):
+    reason: dict = {}
+    if not save_emotion_if_ready(result, reason_out=reason):
+        # 缺行可观测（2026-10-04 r513 · 派单 `20261004-0850` §一.1）：把「当日该有行而没有」
+        # 落成**程序可读**的一行，复用**既有的 data-<date>.log 面**（不另造第二套台账），
+        # 由 `heartbeat_service` 解析进 `/heartbeat/overview.emotion_gap` —— 从而与
+        # 「今日非交易日／本就没跑」区分开（那两种情形**压根执行不到本段**）。
+        # **闸判定一字未动**：本条只把拒绝结果显形，拒仍是拒（宁缺毋滥）。
+        _today = dt.date.today().isoformat()
         logger.info(
-            "情绪落库跳过：trade_date=%s 非今日或缺失（当日数据未就绪，宁缺毋滥）",
-            result.get("trade_date"),
+            "情绪落库缺行 date=%s rows=%d reason=%s legu_snapshot_date=%s rejected_trade_date=%s",
+            _today, _count_emotion_rows(_today),
+            reason.get("reason") or "unknown",
+            reason.get("legu_snapshot_date") or "-",
+            result.get("trade_date") or "-",
         )
         return
     if result.get("trade_date"):

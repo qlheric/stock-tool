@@ -134,7 +134,7 @@ def test_解析_任务包裹行与心跳行(tmp_path, monkeypatch):
         "心跳 realtime_alert checked=5 triggered=0 failed=0 degraded=False"
         " covered=5 expected=5 | task_id=秒级实时预警@a",
     ], date="2026-09-23")
-    job_last, rounds, _ = HB._read_sources("2026-09-23")
+    job_last, rounds, _, _gap = HB._read_sources("2026-09-23")
     assert job_last["秒级实时预警"]["end"] == "2026-09-23 14:50:00"
     assert rounds == [{"round_time": "2026-09-23 14:50:00", "checked": 5,
                        "triggered": 0, "failed": 0, "degraded": False,
@@ -153,7 +153,7 @@ def test_解析_旧格式行缺covered不编零(tmp_path, monkeypatch):
         "2026-09-23 14:50:00,900 | INFO    | stocktool.data.realtime_alert | "
         "心跳 realtime_alert checked=5 triggered=0 failed=0 degraded=False | task_id=x",
     ], date="2026-09-23")
-    _, rounds, _ = HB._read_sources("2026-09-23")
+    _, rounds, _, _gap = HB._read_sources("2026-09-23")
     assert len(rounds) == 1, "旧格式行必须仍被认领（否则历史轮次静默丢失）"
     assert rounds[0]["covered"] is None and rounds[0]["expected"] is None
 

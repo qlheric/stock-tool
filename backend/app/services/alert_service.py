@@ -181,6 +181,53 @@ def _check_single(rule: dict, now: dt.datetime) -> bool:
     return True
 
 
+def get_price_for_alert(ts_code: str, db=None) -> dict:
+    """价格类规则取数：**实时优先 · 降级带标注**。
+
+    返回 ``{"price": float|None, "price_source": "realtime"|"daily_kline"|None, "price_ts": str|None}``。
+    ``price_source`` / ``price_ts`` 两字段供前端显示「数据时点」（前端侧见派单 `20261002-2221` §二.4）。
+
+    与 `realtime_alert_service` 的关系（§二.3 落注释）：二者是**两条并列路径、互不覆盖** ——
+    后者盯「白名单（止损/持仓）秒级止损」；本函数服务 `AlertRule` 的**价格类**规则。
+    本次修复把 `AlertRule` 价格类规则接进实时链（此前它只读日K ⇒ 不在实时链覆盖内）。
+    """
+    symbol = ts_code.split(".")[0]
+    # 1) 实时（腾讯 qt 秒级源；与 realtime_alert_service 用同一适配器）
+    try:
+        from app.collectors.tencent_quote_adapter import TencentQuoteAdapter
+
+        quotes = TencentQuoteAdapter().get_quotes([symbol])
+        if quotes:
+            q = quotes[0]
+            if q.get("close") is not None:
+                return {"price": float(q["close"]), "price_source": "realtime",
+                        "price_ts": str(q.get("time") or "")}
+    except Exception as exc:  # noqa: BLE001  实时源是旁路：失败即降级，不得打挂判定
+        logger.warning("实时价拉取失败，降级日K：%s %s", ts_code, exc)
+
+    # 2) 降级：日K 最新收盘（**必须带标注**，禁静默当实时价）
+    own_db = db is None
+    if own_db:
+        db = SessionLocal()
+    try:
+        k = (
+            db.execute(
+                select(KlineDaily)
+                .where(KlineDaily.ts_code == ts_code)
+                .order_by(KlineDaily.trade_date.desc())
+            )
+            .scalars()
+            .first()
+        )
+        if k and k.close is not None:
+            return {"price": float(k.close), "price_source": "daily_kline",
+                    "price_ts": str(k.trade_date)}
+    finally:
+        if own_db:
+            db.close()
+    return {"price": None, "price_source": None, "price_ts": None}
+
+
 def _evaluate_rule(rule: dict) -> tuple[bool, str]:
     """按条件类型评估规则。返回 (是否命中, 内容)。"""
     ts_code = rule["ts_code"]
@@ -188,21 +235,20 @@ def _evaluate_rule(rule: dict) -> tuple[bool, str]:
     db = SessionLocal()
     try:
         if rule["cond_type"] == "price":
-            k = (
-                db.execute(
-                    select(KlineDaily)
-                    .where(KlineDaily.ts_code == ts_code)
-                    .order_by(KlineDaily.trade_date.desc())
-                )
-                .scalars()
-                .first()
-            )
-            if not k or k.close is None:
+            # 价格类规则：**实时价优先**，取不到回落日K并**显式标注来源**
+            # （2026-10-04 r513 · 派单 20261002-2221：原实现只读 KlineDaily.close ⇒ 盘中判的是
+            #  上一交易日收盘价 = 「盘后信号 + 盘中空扫」、止损晚一步。资金/指标类判据一律不动。）
+            pr = get_price_for_alert(ts_code, db=db)
+            price = pr["price"]
+            if price is None:
                 return False, ""
             op = params.get("op", "gt")
             value = params.get("value", 0)
-            if (op == "gt" and k.close > value) or (op == "lt" and k.close < value):
-                return True, f"{rule['symbol']} 价格 {k.close:.2f} {'突破' if op == 'gt' else '跌破'} {value}（{k.trade_date}）"
+            # 来源标注：实时带时刻；日K 显式标「降级」⇒ 前端/日志一眼可辨数据时点
+            tag = (f"实时 {pr['price_ts']}" if pr["price_source"] == "realtime"
+                   else f"日K {pr['price_ts']}·降级")
+            if (op == "gt" and price > value) or (op == "lt" and price < value):
+                return True, f"{rule['symbol']} 价格 {price:.2f} {'突破' if op == 'gt' else '跌破'} {value}（{tag}）"
             return False, ""
 
         if rule["cond_type"] == "indicator":
