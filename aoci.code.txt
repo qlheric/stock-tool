@@ -149,6 +149,7 @@ base.py[IN8S]: F:数据源适配器基类：限流与重试等共用能力 | R:c
 market_struct_adapter.py[IN6M]: F:P1 市场结构数据适配器（AkShare） | R:code:backend/app/services/market_struct_service.py | A:被采集链路调用 | S:接口全部实测可用；失败要留痕不静默
 pledge_adapter.py[IN6S]: F:P2 排雷：股权质押数据适配器（AkShare） | R:code:backend/app/services/finance_risk_service.py | A:被采集链路调用 | S:接口全部实测可用；失败要留痕不静默
 enhance_adapter.py[IN6S]: F:增强数据适配器：新闻（含情感）、财务指标、估值序列 | R:code:backend/app/services/fetch_enhance_service.py | A:被采集链路调用 | S:数据源已验证可用；失败要留痕不静默
+spot_adapter.py[IN7S]: F:实时快照多源适配：腾讯为主、新浪全量兜底 | R:code:backend/app/collectors/akshare_adapter.py | A:被盘中链路调用 | S:主源腾讯、兜底新浪；两源字段须归一成同一口径
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -214,6 +215,11 @@ pledge_service.py[DB6M]: F:P2 排雷：股权质押风险服务 | R:code:backend
 stop_loss_service.py[DA9S]: F:止损纪律执行化：选股结果里的止损位转成预警规则＋吊灯移动止损 | R:code:backend/app/services/alert_service.py | A:被盘中任务与选股链路调用 | S:把文字提示升级为自动预警：买入前先定止损、跌破即执行
 factor_service.py[KD7S]: F:多因子服务：批量加载财务与估值因子，供选股条件与评分使用 | R:code:backend/app/services/financial_factor_service.py | A:被选股与评分链路调用 | S:因子取数口径须与 financial_factor_service 一致，不得各取一套
 weixin_service.py[ZO1S]: F:已弃用（2026-09-13 老大令）：不要再调用本模块 | R:code:backend/app/services/push_service.py | A:不要调用；改用 push_service | S:弃用依据：老大令只走 push 加；实测夜间哨兵侧 6/6 全返回 False
+exit_rules.py[DA9S]: F:退出规则服务（固定止损，无止盈） | R:code:backend/app/services/position_signal_service.py | A:被回测、组合与止损链路 import | S:亲验依据：固定止损加无止盈把盈亏比从 1.37 提到 1.63 至 2.65；改动会变全部回放结论
+market_environment_service.py[DA7S]: F:市场环境状态机：基于上证 20 日线方向与量能变化判定牛熊震荡 | R:code:backend/app/services/regime_service.py | A:作为仓位建议的环境乘数与决策摘要输入 | S:只判牛熊震荡三态；四态情绪周期在 regime_service，别混
+knowledge_service.py[DB5S]: F:P3 战法知识库服务：内置 8 条游资心法，支持按流派检索 | R:code:backend/app/services/journal_service.py | A:被 API 调用（首次读取时幂等写入） | S:SEED_KNOWLEDGE 只取要点不照抄原文；首次读取自动幂等写入
+big_deal_guard.py[PD7S]: F:大单读取守卫：下游聚合前丢掉页整段复现的重复行 | R:code:backend/app/collectors/fund_adapter.py | A:在聚合（求和/计数/均价）前调用 | S:不去重就会把翻页重复行算进求和计数；守卫必须在聚合之前
+strategy_monitor_service.py[DA7S]: F:策略失效监控：滚动窗口胜率，检测策略近期是否走弱 | R:code:backend/app/services/master_strategy_service.py | A:被 API 与看板调用 | S:参考性观察信号，不自动停策略——停不停由人拍
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -229,3 +235,6 @@ main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.
 
 ===G:/workagent1/stock-tool/backend/app/core/===
 logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
+
+===G:/workagent1/stock-tool/backend/app/api/routers/===
+evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
