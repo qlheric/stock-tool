@@ -156,6 +156,7 @@ sentiment_lexicon.py[FA6S]: F:金融领域情感词典（结构化、可扩展�
 _proxy_guard.py[IN9S]: F:系统与环境代理守卫：死代理不得让外部数据源静默归零 | R:code:backend/app/collectors/base.py | A:被各采集入口调用 | S:事故：代理指到无监听端口会让采集静默归零；守卫须显式报错
 unlock_adapter.py[IN6S]: F:P2 限售解禁适配器（东财 datacenter-web，全市场区间查询） | R:code:backend/app/services/finance_risk_service.py | A:被排雷采集链路调用 | S:龙虎榜、解禁、两融共用同一东财接口；改参数会影响三处
 sentiment.py[KA6S]: F:金融新闻情感分析引擎（规则式） | R:code:backend/app/collectors/sentiment_lexicon.py | A:被新闻分析链路调用 | S:事件模式快速判定：强信号直接返回，不再走细粒度打分
+_timeout_patch.py[IN9T]: F:全局网络补丁：补默认超时；死代理不静默（直连优先） | R:code:backend/app/collectors/_proxy_guard.py | A:在 app 包导入时执行 | S:事故：无超时会让全市场补拉线程卡死并留锁残留；补丁随导入生效
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -247,6 +248,9 @@ fund_overview_service.py[DB6S]: F:市场资金概览：当日资金流入流出�
 ingest_market_struct.py[PD6S]: F:P1 市场结构数据入库逻辑（幂等 upsert） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:与 ingest 同构：幂等 upsert、重复采集不产生重复行
 indicator_service.py[PD6S]: F:指标计算服务：从 K 线计算指标并落库与查询 | R:code:backend/app/services/screener_service.py | A:compute_and_store 与 get_indicator_series | S:无缓存时自动计算：查指标可能触发重算，调用方要知道
 rate_label.py[FA8T]: F:率到域标签的唯一出口：凡随样本域变化的率必须自带域 | R:code:AGENTS.md | A:被统计与展示链路 import | S:F13 铁律：率必须自带域；标签形态复用已交付件，不得另造格式
+money_effect_service.py[KD7S]: F:赚钱效应 3 到 5 日趋势：判断市场赚钱效应升温或降温 | R:code:backend/app/services/money_effect_gate.py | A:被选股与闸门链路调用 | S:单日值波动大，看最近三日均值对比再前三日；游资口径
+fetch_zt_service.py[IN6T]: F:B3 涨停四池、涨停揭秘与同花顺热点的采集更新（定时入口，可手动回补） | R:code:backend/app/collectors/zt_adapter.py | A:定时任务入口，也可手动回补 | S:采集与入库分离；回补不得产生重复行
+factor_admission.py[KA9T]: F:因子显著性准入闸门（先数据后权重制度化） | R:code:backend/app/services/financial_factor_service.py | A:被因子准入与进化链路调用 | S:判据：t 绝对值不低于 2 且 p 小于 0.05 且方向跨窗口稳定才 PASS
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -260,6 +264,7 @@ hybrid.py[KA9M]: F:混合动态策略引擎（终极策略核心） | R:code:bac
 metrics.py[KA8S]: F:绩效指标（量化引擎地基）：总收益/年化/最大回撤/夏普/索提诺/胜率/盈亏比/最大连亏 | R:code:backend/app/quant/hybrid.py | A:被量化回放与报告链路调用 | S:口径抄自 Vibe-Trading 指定行段，指标定义不得各写一套
 engine.py[KA9S]: F:主循环引擎：回测、模拟盘、实盘共用一条流水线 | R:code:backend/app/quant/hybrid.py | A:被量化运行入口调用 | S:同一循环不同时钟与 broker；三模式差异只允许在 broker 层
 signal.py[KA9S]: F:统一选股信号模型（量化引擎地基） | R:code:backend/app/quant/engine.py | A:被量化引擎 import | S:含 REVIEW 哨兵（信号未定不硬判）；按 A 股口径落地
+construction.py[KA9T]: F:组合构建与风险硬钳（信心加权、弃权剔除、单票与总量上限、钳制审计） | R:code:backend/app/quant/engine.py | A:被量化引擎调用 | S:风险钳制必须留钳制审计：钳了多少、为何钳要可查
 
 ===G:/workagent1/stock-tool/backend/app/===
 main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.py | A:uvicorn app.main:app --port 8765（局域网 --host 0.0.0.0） | S:端口 8765；启动时挂调度器与路由，改本件等于改全局入口
@@ -290,6 +295,8 @@ news_effect.py[PD7S]: F:新闻与政策事件到市场的映射及有效性进�
 decision_log.py[PD8T]: F:决策日志表：回答这一笔决策当初对不对的唯一台账 | R:code:backend/app/services/decision_log_service.py | A:被 ORM 层 import | S:唯一台账；字段级 spec 已由老大拍板，改字段即改验收口径
 evolution.py[PD8T]: F:策略自我进化 ORM 模型（每日选股快照、回填表现、提炼技能） | R:code:backend/app/models/master_strategy.py | A:被 ORM 层 import（strategy_evolution 等表） | S:选股快照须含环境与信号与阈值快照，否则日后无法复盘当时的判断
 __init__.py[PD5T]: F:ORM 模型包出口：汇总各表模型供 import | R:code:backend/app/models/market_struct.py | A:被全后端 import（Base 与模型） | S:新表必须在此登记，否则建表与迁移会漏
+risk.py[PD9T]: F:P0 风控 ORM 模型：资金账本、权益快照、交易计划 | R:code:backend/app/services/risk_service.py | A:被 ORM 层 import | S:资金账本是年度收益的资金基准；权益快照是回撤预警的数据基础
+pledge.py[PD6T]: F:P2 排雷 ORM 模型：股权质押风险 | R:code:backend/app/services/pledge_service.py | A:被 ORM 层 import | S:质押行按公告日时点可用；不得使用未来公告
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
