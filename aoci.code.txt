@@ -148,6 +148,7 @@ zt_adapter.py[IN6M]: F:B3 涨停四池、涨停揭秘与同花顺热点适配器
 base.py[IN8S]: F:数据源适配器基类：限流与重试等共用能力 | R:code:backend/app/collectors/akshare_adapter.py | A:被各数据源 adapter 继承 | S:基类改一处影响所有数据源；限流与重试在此统一定义
 market_struct_adapter.py[IN6M]: F:P1 市场结构数据适配器（AkShare） | R:code:backend/app/services/market_struct_service.py | A:被采集链路调用 | S:接口全部实测可用；失败要留痕不静默
 pledge_adapter.py[IN6S]: F:P2 排雷：股权质押数据适配器（AkShare） | R:code:backend/app/services/finance_risk_service.py | A:被采集链路调用 | S:接口全部实测可用；失败要留痕不静默
+enhance_adapter.py[IN6S]: F:增强数据适配器：新闻（含情感）、财务指标、估值序列 | R:code:backend/app/services/fetch_enhance_service.py | A:被采集链路调用 | S:数据源已验证可用；失败要留痕不静默
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -208,6 +209,11 @@ journal_service.py[DB6M]: F:P3 交易日记服务：日记 CRUD 与复盘统计 
 board_service.py[PD6M]: F:个股板块映射服务：新浪行业与巨潮行业补齐，建立 symbol 到板块映射 | R:code:backend/app/services/concept_service.py | A:被 API 与分析链路调用 | S:两个行业源互补补齐；映射表是证券归属的唯一口径
 sim_service.py[DB7M]: F:模拟盘服务：手动或信号开仓、止损监控、组合统计 | R:code:backend/app/services/real_position_service.py | A:被 API 与盘中链路调用 | S:模拟盘与真实持仓分账，统计不得混算
 refine_service.py[DA8S]: F:精选层：refine_stocks() 算出真实 Top-N | R:code:backend/app/services/refine_shadow_service.py | A:被进化链路调用 | S:真实 Top-N 由本件产出；影子件只旁路对照、不得改本件输出
+three_piece_config.py[FA9S]: F:三件套单点配置（方向过滤＋环境闸门＋退出规则）：三入口与影子模式共用同一份常量 | R:code:backend/app/services/shadow_service.py | A:被 screener/morning/tail 与影子模式、shadow_report 脚本共用 | S:改参数只动这一个文件；别处不得另立同名常量
+pledge_service.py[DB6M]: F:P2 排雷：股权质押风险服务 | R:code:backend/app/collectors/pledge_adapter.py | A:纯函数 pledge_risk/pledge_warnings/staleness 与 DB 函数（SessionLocal） | S:纯函数不依赖数据库可直接单测；DB 层走 SessionLocal
+stop_loss_service.py[DA9S]: F:止损纪律执行化：选股结果里的止损位转成预警规则＋吊灯移动止损 | R:code:backend/app/services/alert_service.py | A:被盘中任务与选股链路调用 | S:把文字提示升级为自动预警：买入前先定止损、跌破即执行
+factor_service.py[KD7S]: F:多因子服务：批量加载财务与估值因子，供选股条件与评分使用 | R:code:backend/app/services/financial_factor_service.py | A:被选股与评分链路调用 | S:因子取数口径须与 financial_factor_service 一致，不得各取一套
+weixin_service.py[ZO1S]: F:已弃用（2026-09-13 老大令）：不要再调用本模块 | R:code:backend/app/services/push_service.py | A:不要调用；改用 push_service | S:弃用依据：老大令只走 push 加；实测夜间哨兵侧 6/6 全返回 False
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
