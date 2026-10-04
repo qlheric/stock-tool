@@ -581,6 +581,14 @@ sqlite_tune.py[PR7M]: F:数据库快速优化：建索引、清理超期估值�
 dsh_cron_collision.py[RA7M]: F:雷群排查：列出所有启用任务的调度并算出同刻启动碰撞 | R:code:backend/scripts/dsh_cron_herd_verify.py | A:跑排查 | S:要算同刻启动的碰撞，不是只看有没有配
 dsh_stagger_watch.py[RA7M]: F:错峰后的首轮真触发与进化守候取证（后台跑，定点出结果） | R:code:backend/scripts/dsh_cron_collision.py | A:后台跑并在定点收结果 | S:错峰是否真生效要看首轮是否真触发，而不是看配置
 backfill_emotion.py[PD6S]: F:回填情绪历史：最近十个交易日的计算与保存 | R:code:backend/app/services/emotion_service.py | A:跑回填 | S:窗口为最近十个交易日；回填不得修改已发快照
+dsh_morning_rootcause.py[TA7M]: F:早盘宝空手根因两问（只读探针） | R:code:backend/app/services/morning_service.py | A:跑（只读） | S:两问：实时快照现在能否拿到、今日锁定文件在不在；据此区分源坏了与空结果锁定
+dsh_docproof_check.py[TA6M]: F:文档类交付件的承重数字核对（只读） | R:code:AGENTS.md | A:跑（只读） | S:只核承重数字，即文档里被当作结论依据的那些，不做全文校对
+dsh_post_outage_diag.py[RA8M]: F:断网后快速诊断（只读），按恢复手册首节顺序 | R:code:AGENTS.md | A:跑（只读） | S:严格按手册首节顺序执行，不即兴发挥
+dsh_alert_precheck.py[TA8M]: F:秒级预警盘中验收的前置亲验（只读且不推送） | R:code:backend/app/services/realtime_alert_service.py | A:跑（关闭推送开关） | S:关闭推送开关即不发消息，亲验不带副作用
+dsh_find_killer_job.py[RA8M]: F:找出可能杀进程的定时任务与事发时刻窗口 | R:code:backend/app/collectors/scheduler.py | A:跑排查 | S:追查谁杀了进程：列出可疑任务加上事发时刻窗口，时间窗就是判据
+dsh_patrol_20260925_source_probe.py[IN6M]: F:补跑巡检的源侧就绪探针（只读、不写库） | R:code:backend/app/services/fetch_ext_service.py | A:跑探针（只读） | S:补拉前先证明源侧已有数据；源侧未就绪就不补，宁缺毋滥
+dsh_timer_p1_probe.py[RA7M]: F:定时任务健康：定位优先任务定义与最近失败执行 | R:code:backend/app/collectors/jobs.py | A:跑（只读） | S:定义在哪与最近失败执行要分开看
+dsh_kline_progress_now.py[RA6M]: F:日线补拉进度与兜底链状态（只读） | R:code:backend/app/services/fetch_service.py | A:跑（只读） | S:进度与兜底链一起看，只看进度会漏掉兜底尚未运行
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
