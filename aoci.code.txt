@@ -503,3 +503,8 @@ dsh_jev_p0_run.py[TA6M]: F:模型校准验证：跑批与校准度量 | R:code:A
 dsh_limit_edge_cases_probe.py[TA7M]: F:涨跌停边界情形四项缺口的机械取证量具（只读） | R:code:backend/app/quant/market_rules.py | A:在 backend 下跑（只读） | S:机械取证：边界情形逐项给证据，不用人工判断；全程只读
 dsh_quant_replay_validate.py[TA8M]: F:量化引擎对表验证：用新引擎逐日模拟复现原研究结论 | R:code:backend/app/quant/engine.py | A:跑对表（新引擎对原研究） | S:对表一致只能说互相同意，不得表述为正确；原研究结论须逐条对照
 dsh_quant_paper_trade.py[TA7M]: F:模拟盘：精选前五只人力可操作持仓，真实选股加显式止损与历史对照 | R:code:backend/app/services/sim_service.py | A:跑模拟盘 | S:人力无法盯一百多只，持仓收敛到五只以内集中加严格止损
+claude_0011_acceptance.py[TA7M]: F:心跳总览接口验收（真实接口读数加只读核验） | R:code:backend/app/api/routers/heartbeat.py | A:跑验收（全程只读，不写库、不触发生命周期） | S:全程只读、不写库、不触发生命周期；直连真实路由贴读数
+dsh_market_rules_ledger_check.py[TA8M]: F:市场规则台账的机器校对量具（只看不写） | R:code:backend/app/quant/market_rules.py | A:跑校对（只看不写） | S:把台账声明的值与代码里的实测值逐条对比，不一致必须显形
+dsh_stage2_verify.py[TA8M]: F:阶段二验收：独立复核产物指纹、单测与从逐日数据复算头条读数 | R:code:AGENTS.md | A:跑验收（不引用被验通道的数字） | S:不引用被验方或代验通道的数字；判据面为五条硬约束与六道硬门
+recalc_caliber_tables.py[PD8M]: F:多表前向收益口径重算（默认只读干跑，覆盖四张选股表） | R:code:backend/app/services/forward_return.py | A:跑（默认只读干跑） | S:已处理表实测零处变化即已统一；本件只做余下四表，干跑不写库
+dsh_jev_p0_cases.py[TA6M]: F:模型校准验证的案例集构建（严格时点） | R:code:AGENTS.md | A:构建案例集（状态与真值分离存放） | S:状态只放决策日可见事实且真值另存；状态内不得出现我们自己的打分
