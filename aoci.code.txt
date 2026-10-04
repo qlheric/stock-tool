@@ -666,6 +666,16 @@ diag_bj_kline.py[XZ3T]: F:临时脚本：补采特定板块日线 | R:code:backe
 diag_m2.py[XZ3T]: F:临时脚本：测试早盘宝深度精选 | R:code:backend/app/services/morning_service.py | A:跑测试 | S:临时脚本，只测一个功能点
 _dsh_concept_collect_now.py[XZ3T]: F:一次性：用新的源链采当日板块行情入库 | R:code:backend/app/services/concept_service.py | A:跑一次 | S:一次性件，目的是验证新源链能采到当日板块行情
 init_db.py[XZ3T]: F:建库初始化脚本（仅按文件名可知，文件无文档字符串） | R:code:backend/app/models/__init__.py | A:跑初始化 | S:无文档字符串，故只按文件名描述；会创建库结构，不是只读件
+_pledge_probe.txt[IN4T]: F:质押类接口探测输出记录（非源件） | R:code:backend/scripts/_pledge_probe.py | A:引用接口前先核 | S:记录各接口可用性与列名；其中有一个接口已不存在，引用前先核
+_qt_probe.txt[IN4T]: F:实时行情原始报文探测记录（非源件） | R:code:backend/scripts/_qt_probe.py | A:字段口径取证 | S:原始报文样例，字段位置即口径；非源件，勿据此改代码
+_sina_hq_probe.txt[IN4T]: F:外部行情三个市场的字段探测记录（非源件） | R:code:backend/scripts/_sina_hq_probe.py | A:字段口径取证 | S:三个市场字段布局不同；样例含具体时间戳，属历史快照
+_tx_kline_probe.txt[IN4T]: F:前复权日线与实时行情探测记录（非源件） | R:code:backend/scripts/_tx_kline_probe.py | A:选兜底源时读 | S:前复权日线可用并含最近三条样例；非源件
+build_board_full.py[PD6T]: F:重建板块映射（调用映射更新函数并打印条数） | R:code:backend/app/services/board_service.py | A:补板块映射时跑 | S:独立小件：只调服务函数并打印条数，不是常驻任务
+diag_act.py[XZ3T]: F:临时脚本：查看市场活跃度接口完整数据 | R:code:backend/app/services/market_service.py | A:定字段前取证 | S:临时脚本：看形状与列名以确定字段
+diag_fx6.py[XZ3T]: F:临时脚本：打印外汇列名的精确字节 | R:code:backend/app/services/ingest_ext.py | A:中文列名坑取证手法 | S:打印列名的表示与十六进制，是中文列名坑的标准取证手法
+dsh_review_push_probe.py[TA5T]: F:临时探针：验证今日决策四层数据文本 | R:code:backend/app/services/review_push_service.py | A:改推送文本后验 | S:探针只调内部函数不起服务；用于验证四层文本拼装
+mobile_verify.txt[TU4T]: F:手机端验证的浏览器日志记录（非源件） | R:code:frontend/src/main.tsx | A:排查前端启动问题时读 | S:含浏览器噪声日志与告警堆栈，含机器级策略提示；非源件
+verify_mootdx.bat[IN4T]: F:通达信连通性验证的双击入口 | R:code:backend/scripts/verify_mootdx.py | A:换网络后双击验证 | S:双击即跑同目录的验证脚本，使用项目虚拟环境的解释器
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
@@ -732,6 +742,8 @@ useRealtimeQuotes.ts[EU8T]: F:实时行情钩子（轮询、交易时段判定�
 
 ===G:/workagent1/stock-tool/frontend/e2e/===
 README.md[TU8M]: F:前端 E2E 冒烟 SOP（冒烟、视觉回归与截图脚本的前置条件与跑法权威说明） | R:code:AGENTS.md | A:E2E 前必读 | S:前置是隐性的：环境变量加隔离栈加代理指向，少一项整轮归零且报错指向错误方向
+backstop.py[TU8L]: F:视觉回归基线与比对（Python Playwright 实现） | R:code:frontend/e2e/README.md | A:改视觉后必跑 | S:项目铁律：前端端到端测试不引依赖包，复用 Python 浏览器库
+freeze_e2e_db.py[TU7M]: F:端到端基线的冻结数据态（母本冻结加每轮工作副本） | R:code:frontend/e2e/backstop.py | A:跑基线前必读 | S:母本冻结、每轮用工作副本，保证可复现且不污染母本
 
 ===G:/workagent1/stock-tool/frontend/e2e/backstop/===
 manifest.json[TU6L]: F:视觉回归场景清单（场景名、基线图与阈值） | R:code:frontend/e2e/README.md | A:被视觉回归跑批读取 | S:场景名是基线与报告之间的唯一键，改名等于基线失联，须同步基线文件
