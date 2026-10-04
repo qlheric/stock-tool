@@ -291,6 +291,7 @@ config.py[FA8T]: F:全局配置：环境变量优先于 .env 优先于代码默�
 schema_selfheal.py[PA7T]: F:启动补列自愈闸门（灰度、默认关闭） | R:code:backend/app/models/__init__.py | A:应用启动时按开关执行 | S:治的病是缺列时运行期报 no such column；默认关闭，开启须显式
 database.py[PA9T]: F:数据库引擎与会话管理（SQLite WAL 加外键开启） | R:code:AGENTS.md | A:被全后端 import（SessionLocal） | S:起步 SQLite 且 WAL 加外键；迁 PostgreSQL 只改连接串，参数别处不得另设
 cache.py[PC6T]: F:轻量 TTL 内存缓存层（缓存实时数据接口，避免每次请求都拉外部源） | R:code:backend/app/services/market_service.py | A:被 overview 与 fund-overview 等实时接口调用 | S:内存 TTL 缓存：进程重启即失效；不得缓存需跨进程一致的数据
+constants.py[FA7T]: F:全局常量与枚举 | R:code:AGENTS.md | A:被全后端 import | S:全局常量唯一处；新常量进这里，别散落在各模块
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
@@ -321,6 +322,10 @@ watchlist.py[EA4T]: F:自选股 API 路由 | R:code:backend/app/services/watch_s
 heartbeat.py[EA6T]: F:风控心跳总览路由（只读） | R:code:backend/app/services/heartbeat_service.py | A:挂载：main.py 自动发现，前缀 api/v1 加 heartbeat | S:只读；契约逐字段对齐设计件，改字段即改契约
 backup.py[EA6T]: F:备份 API 路由（手动触发与查看列表） | R:code:backend/app/services/backup_service.py | A:HTTP 路由（挂 main.py） | S:手动触发备份要留操作人与时间；备份走在线备份接口，别直接拷文件
 health.py[EA8T]: F:健康检查：验证服务与数据库连通性 | R:code:backend/app/core/database.py | A:HTTP 路由（挂 main.py） | S:探活件：只报连通性；外部数据源不可用不应让它变红
+stock_card.py[EA4T]: F:个股速查卡 API 路由（P3 个股一页通） | R:code:backend/app/services/stock_card_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；数据全来自现有表，无新数据源
+portfolio.py[EA5T]: F:组合级回测 API 路由 | R:code:backend/app/services/portfolio_backtest_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；组合级与单股回测不可互相替代
+knowledge.py[EA4T]: F:P3 战法知识库 API 路由（按流派筛选） | R:code:backend/app/services/knowledge_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；知识条只取要点不照抄原文
+fund_overview.py[EA4T]: F:市场资金概览 API 路由 | R:code:backend/app/services/fund_overview_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排；受内存 TTL 缓存，进程重启即失效
 
 ===G:/workagent1/stock-tool/backend/app/quant/adapters/===
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
@@ -386,3 +391,4 @@ volatility.py[KA6T]: F:波动率指标：ATR | R:code:backend/app/indicators/__i
 ===G:/workagent1/stock-tool/backend/app/utils/===
 trade_calendar.py[FA9T]: F:A 股交易日历工具（数据源新浪，经 akshare） | R:code:AGENTS.md | A:被所有按交易日判断的链路 import | S:模块级缓存、进程内只拉一次；交易日判断唯一口径，别处不得自算
 listing.py[FA6T]: F:股票交易属性工具：上市天数判断（识别次新股与上市初期） | R:code:backend/app/utils/trade_calendar.py | A:被选股与指标链路 import | S:新股上市初期无涨跌停、波动异常，须识别，别把暴涨当趋势
+stock_code.py[FA6T]: F:股票代码通用工具函数 | R:code:backend/app/core/constants.py | A:被多条链路 import | S:代码前缀与六位归一化的唯一出口，别处不得自写剥离逻辑
