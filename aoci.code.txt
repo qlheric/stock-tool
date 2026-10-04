@@ -143,6 +143,8 @@ jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:
 scheduler.py[RW9L]: F:APScheduler 定时调度器 | R:code:backend/app/collectors/jobs.py | A:进程启动时注册任务 | S:盘中盘后任务在 jobs 内判断非交易日并跳过
 akshare_adapter.py[IN8L]: F:AkShare 免费数据源适配器（主源，K 线多源容错） | R:code:backend/app/services/fetch_service.py | A:被 fetch_service 采集链路调用 | S:主源；外部返回体变更会抛裸异常，熔断须区分格式错误与真失败
 fund_adapter.py[IN7L]: F:资金/衍生品/国际市场数据适配器（AkShare） | R:code:backend/app/collectors/akshare_adapter.py | A:被采集链路调用 | S:东财个股主力资金与新浪席位持仓在本环境不可用（注释已登记）
+tushare_adapter.py[IN7M]: F:Tushare Pro 备用数据源适配器（交易日历兜底/列表交叉校验/估值补强） | R:code:backend/app/collectors/akshare_adapter.py | A:被采集链路调用 | S:备用源：兜底与交叉校验用，不作主源
+zt_adapter.py[IN6M]: F:B3 涨停四池、涨停揭秘与同花顺热点适配器 | R:code:backend/app/services/emotion_service.py | A:被情绪与涨停链路采集调用 | S:接口实测可用（东财/同花顺）；失败要留痕不静默
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -187,6 +189,9 @@ news_effect_service.py[KA7M]: F:消息有效性进化服务：新闻与政策事
 alert_service.py[DB7M]: F:预警服务：规则 CRUD ＋ 触发判定 ＋ 冷却 ＋ 推送 | R:code:backend/app/services/realtime_alert_service.py | A:被 API 调用 | S:价格规则用日K收盘价判定；实时判止损在 realtime_alert_service
 stock_card_service.py[DB6M]: F:个股速查卡：聚合个股一页通（基本信息/板块/行情/财务/估值/解禁/质押/龙虎榜/题材） | R:code:backend/app/services/market_struct_service.py | A:被 API 调用 | S:数据全部来自现有表、无新数据源；StockBasic 按 symbol 精确匹配
 oos_split.py[TA8M]: F:真样本外切分（purged 加 embargo） | R:code:backend/app/services/backtest_service.py | A:被回测与验收链路调用 | S:原 split_dates 只切尾 30% 当对照、搜索仍用全窗口，属样本内自证
+stock_service.py[DB6M]: F:个股分析服务：K线/指标/资金/基础信息聚合 | R:code:backend/app/services/stock_card_service.py | A:被 API 调用 | S:聚合件：只读现有表，不改口径
+shadow_service.py[DA8M]: F:影子模式服务（三件套接入的胶水层）：把方向过滤与环境闸门接进三入口 | R:code:backend/app/services/regime_gate.py | A:被三入口（morning/tail/screener）调用 | S:先影子后切换——影子期不改生产输出
+finance_risk_service.py[KA7M]: F:P2 排雷：财务暴雷预警（按季度序列识别 7 类信号，输出风险评分与证据） | R:code:backend/app/services/financial_factor_service.py | A:纯函数 detect_finance_risk 与 API | S:纯函数不依赖数据库、可直接单测；须给证据不只给分
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
