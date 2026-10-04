@@ -153,6 +153,7 @@ spot_adapter.py[IN7S]: F:实时快照多源适配：腾讯为主、新浪全量�
 etf_adapter.py[IN6S]: F:ETF 与指数基金数据适配器 | R:code:backend/app/services/etf_service.py | A:被 ETF 筛选链路采集调用 | S:数据源已验证可用；失败要留痕不静默
 sina_realtime_adapter.py[IN6S]: F:新浪实时行情适配器：美股指数与港股指数（HTTP 滚动） | R:code:backend/app/collectors/spot_adapter.py | A:被大盘与外围联动链路调用 | S:请求必须带 referer、响应为 GBK 编码，否则取不到数
 sentiment_lexicon.py[FA6S]: F:金融领域情感词典（结构化、可扩展） | R:code:backend/app/services/news_analyzer.py | A:被新闻分析链路 import | S:词汇分三档强度（强中弱），正负各一组；扩展只加词不改档
+_proxy_guard.py[IN9S]: F:系统与环境代理守卫：死代理不得让外部数据源静默归零 | R:code:backend/app/collectors/base.py | A:被各采集入口调用 | S:事故：代理指到无监听端口会让采集静默归零；守卫须显式报错
 
 ===G:/workagent1/stock-tool/backend/app/services/===
 rebound_service.py[DB8L]: F:A 杀反抽战法：妖股/龙头 A 字杀跌后的反抽博弈（观察池＋独立进化） | R:code:backend/app/services/evolution_service.py | A:被 API 与服务层调用（观察池模式） | S:战法五段认证条件固定，只优化进入时机
@@ -237,6 +238,8 @@ ingest_ext.py[PD6S]: F:资金、衍生品与国际化市场数据的入库逻辑
 backup_service.py[PR9S]: F:数据库备份服务：SQLite 在线备份（正确处理 WAL）与保留策略 | R:code:AGENTS.md | A:被定时任务与运维入口调用 | S:用 sqlite3 backup API（不锁库不丢 WAL）；严禁直接复制 db 文件，会丢 WAL
 ingest.py[PD6S]: F:基础数据入库逻辑（股票列表与日K线），提供幂等 upsert | R:code:backend/app/services/fetch_service.py | A:被采集链路调用 | S:幂等语义：已存在则更新、不存在则插入
 ingest_enhance.py[PD6S]: F:增强数据入库逻辑（新闻/财务/估值，幂等 upsert） | R:code:backend/app/services/ingest.py | A:被采集链路调用 | S:与 ingest 同构：幂等 upsert、重复采集不产生重复行
+fetch_news_flash_service.py[IN7S]: F:财经快讯采集服务：东财快讯到分析（板块/方向/无用过滤）到入库 | R:code:backend/app/services/news_analyzer.py | A:30 分钟轮询（ak.stock_info_global_em） | S:无用过滤：无板块且中性则丢弃，不落库不缓存不备份
+index_service.py[DB6S]: F:指数服务：指数 K 线数据（新浪）与指数信息 | R:code:backend/app/services/market_service.py | A:被大盘与信号链路调用 | S:指数代码映射固定（上证/深成/创业板），不得混用前缀
 
 ===G:/workagent1/stock-tool/backend/app/signals/===
 dimensions.py[KA7M]: F:信号维度模块：五个维度各自输出信号列表与分值 | R:code:AGENTS.md | A:evaluate(..., ctx) 返回 score 与 signals（被信号链路调用） | S:打分域固定 -100~100；每个信号必须带 name/desc/points
@@ -254,6 +257,7 @@ main.py[EA9M]: F:FastAPI 应用入口 | R:code:backend/app/collectors/scheduler.
 
 ===G:/workagent1/stock-tool/backend/app/core/===
 logging.py[OO7M]: F:分级日志系统 | R:code:AGENTS.md | A:被全后端 import（get_logger） | S:控制台与分类文件双写已整改，控制台那份不再重复落 watchdog.log
+config.py[FA8T]: F:全局配置：环境变量优先于 .env 优先于代码默认值 | R:code:AGENTS.md | A:被全后端 import（settings） | S:优先级固定；database_url 默认指生产库，测试必须显式覆盖
 
 ===G:/workagent1/stock-tool/backend/app/api/routers/===
 evolution.py[EA6S]: F:策略自我进化 API 路由 | R:code:backend/app/services/evolution_service.py | A:HTTP 路由（挂 main.py） | S:路由只做编排，口径落在 service，别在路由里算指标
@@ -264,12 +268,14 @@ reports.py[EA6S]: F:复盘报告 API 路由（按日期做文件缓存） | R:co
 result_sink.py[PA9S]: F:量化结果到 DB/API 载荷的转换 | R:code:backend/app/quant/hybrid.py | A:被量化引擎出数时调用 | S:账本恒等式随载荷一起出：每个 rebal 日 equity 等于 cash 加持仓市值
 signal_source.py[PA8S]: F:生产选股记录到 Signal 列表的适配（阶 1） | R:code:backend/app/quant/adapters/result_sink.py | A:被量化引擎 import | S:两条纪律都来自已付代价的教训：按来源日对齐、不得用未来信息
 market_source.py[PA7S]: F:数据库到引擎输入的适配（阶 1） | R:code:backend/app/quant/adapters/signal_source.py | A:只被影子脚本调用，不改现有链路 | S:只被影子脚本调用；四条契约硬条款在构造期强制
+contracts.py[PA9S]: F:适配层纯数据类型（阶 1），无数据库依赖 | R:code:backend/app/quant/adapters/market_source.py | A:被适配器 import | S:四条契约硬条款在这里落地为构造期断言，不是注释里的君子协定
 
 ===G:/workagent1/stock-tool/backend/app/models/===
 market_struct.py[PD6S]: F:P1 市场结构 ORM 模型：龙虎榜/活跃营业部/概念指数/概念事件/北向历史 | R:code:backend/app/services/market_struct_service.py | A:被 ORM 层 import（建表与查询） | S:空桶语义与 service 一致：空返回 None 而非 0
 zt_pool.py[PD6S]: F:B3 涨停四池、涨停揭秘与同花顺热点 ORM 模型 | R:code:backend/app/collectors/zt_adapter.py | A:被 ORM 层 import | S:唯一键须能防重复采集：四池同日同票不得重复
 master_strategy.py[PD8S]: F:策略自我进化中枢模型：按天/环境/板块汇总选股策略，提炼终极策略并下发权重 | R:code:backend/app/services/master_strategy_service.py | A:被 ORM 层 import | S:模型与 service 闭环一一对应；改表结构须同步改进化链路
 news_effect.py[PD7S]: F:新闻与政策事件到市场的映射及有效性进化 | R:code:backend/app/services/news_effect_service.py | A:被 ORM 层 import | S:要回答消息关键信息如何把握；映射与有效性两段都要留痕
+decision_log.py[PD8T]: F:决策日志表：回答这一笔决策当初对不对的唯一台账 | R:code:backend/app/services/decision_log_service.py | A:被 ORM 层 import | S:唯一台账；字段级 spec 已由老大拍板，改字段即改验收口径
 
 ===G:/workagent1/stock-tool/backend/app/tools/===
 obsidian_reader.py[XD4S]: F:Obsidian Vault 读取工具（供开发时检索记忆库笔记） | R:code:AGENTS.md | A:python -m app.tools.obsidian_reader（开发工具） | S:只读；开发工具，不在生产链路
