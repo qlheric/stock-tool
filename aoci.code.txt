@@ -479,3 +479,11 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 
 ===G:/workagent1/stock-tool/frontend/src/api/===
 client.ts[IE9L]: F:后端 API 客户端与类型定义（前端唯一出口） | R:code:backend/app/main.py | A:前端各页 import { api, type ... } | S:类型与调用的唯一出口；改字段即改前端契约，各页都从它取类型
+
+===G:/workagent1/stock-tool/backend/scripts/===
+claude_shadow_stage2_direction.py[TA8L]: F:影子通道阶 2：把动态因子组合作为整体引擎的方向输入接进来 | R:code:backend/app/quant/hybrid.py | A:跑批（阶 2 影子对照） | S:只做影子不接生产；三项前置已清才开阶 2
+backfill_stock_basic_src_20260912.py[PD7L]: F:基础信息源数据补全（行业、市场、上市日、总股本、流通股本五列） | R:code:backend/app/models/stock.py | A:一次性补数（按派单执行） | S:探查已只读实测且结论成立才动手；补数须可核对行数
+cbw_relpool_replay.py[TA8L]: F:相对轨分池归一 改前改后受控 A/B 回放校准 | R:code:backend/app/services/regime_service.py | A:跑批（同一数据、分组与阈值下的新旧对照） | S:受控 A/B：同一份数据与同一套分组阈值，只改分池方式
+claude_verify_kline_backfill.py[TA8L]: F:验收：K 线补拉的缺口优先与中断可续 | R:code:backend/app/services/fetch_service.py | A:跑验收（隔离栈） | S:为造缺口必须隔离栈：数据与日志目录指到临时目录，生产库只读
+dsh_claude_abc_recheck.py[TA8L]: F:对三项读数的独立重算（只读，不引用被验方脚本） | R:code:AGENTS.md | A:跑重算（独立实现） | S:独立重算的存在理由是与被验脚本的方法学差异，不得复用对方脚本
+dsh_quant_direction_scan.py[KA8L]: F:方向扫描：用组合级引擎（含涨停封板建模）测各因子方向的真实可成交 alpha | R:code:backend/app/quant/hybrid.py | A:跑批（三年乘多方向） | S:低量能方向已被证伪：表面收益是涨停幻觉，真实收益大幅缩水，必须剔除
