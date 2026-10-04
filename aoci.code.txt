@@ -553,6 +553,12 @@ ic_check_volume_price.py[KA7M]: F:量价因子 IC 与 IR 校验（八个因子�
 claude_st_caliber_recheck.py[TA7M]: F:ST 身份口径自核（只读） | R:code:backend/app/quant/market_rules.py | A:跑自核（只读） | S:已亲验的基线是注册制板块含 ST 五十七只，自核须与之对齐
 dsh_state_probe.py[RA7M]: F:断网后状态探针：快讯、K线、情绪、指标的覆盖度与最新时点 | R:code:AGENTS.md | A:跑（只读加计数） | S:零副作用：只查询不写入；回答现在到哪个时点、缺哪些面
 dsh_targeted_kline_fill.py[IN7M]: F:定向补缺：只补当日日线缺失的股票 | R:code:backend/app/services/fetch_service.py | A:跑补缺 | S:绕过全表扫描，改为定向补齐以节省整个扫描的时间
+dsh_patrol_20260925_push.py[XO5M]: F:盘前巡检简报推送（补跑） | R:code:backend/app/services/push_service.py | A:跑推送（多渠道路由） | S:仅推送，不改库、不写盘
+dsh_fix_ticket_times.py[XD6M]: F:修正手写错的时间戳并把文件名与所有引用一并改正 | R:code:AGENTS.md | A:跑（只动自己发的单） | S:只动我自己发的单，不碰任何他人件
+dsh_prevolution_check.py[TA7M]: F:进化链起飞前检查（只读）：数据库侧就绪度与日志侧各环节 | R:code:backend/app/services/evolution_service.py | A:跑（只读） | S:两面对照：数据库侧就绪度加日志侧是否已跑或报错，缺一面会误判
+dsh_verify_morning_health.py[TA8M]: F:离线亲验早盘自检任务（捕获推送，不发真消息） | R:code:backend/app/services/morning_service.py | A:跑（捕获推送） | S:缺失必须报错并推送、临时造一个必须静默，两侧都要验到
+check_kline_quality.py[TA7M]: F:数据质量校验：用交易日历检查日线连续性与基本范围 | R:code:backend/app/utils/trade_calendar.py | A:在 backend 下跑并指定只数 | S:判据以交易日历为准而非自然日，否则节假日会报假缺口
+dsh_st_limit_empirical.py[TA7M]: F:ST 涨跌幅档位：用自有行情数据反证档位是否仍成立（只读） | R:code:backend/app/quant/market_rules.py | A:跑反证（只读） | S:用自有数据反证常量，不照抄规则文档
 
 ===G:/workagent1/stock-tool/backend/app/api/===
 __init__.py[PD2T]: F:包标记文件（空，无逻辑） | R:code:AGENTS.md | A:无（仅占位，不被调用） | S:空文件：只作包标记，勿在其中加逻辑
