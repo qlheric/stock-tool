@@ -442,6 +442,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-26-two-level-arch.md[SH9T]: F:两级进化架构（板块内单独进化到总进化） | R:code:backend/app/services/master_strategy_service.py | A:架构决策要点（细化方案在 briefs） | S:目标为年盈利达标线；少亏大于选股；细化实施方案在 briefs 不在本件
 2026-08-28-datasource-fallback-audit.md[SH8T]: F:数据源容错审计与补齐 | R:code:backend/app/collectors/spot_adapter.py | A:数据源矩阵（现状） | S:补齐判据是用户可见的单源缺口；矩阵须随新增源同步
 2026-08-28-mem0-evaluation.md[SH6T]: F:长期记忆方案评估：不引入 Mem0（决策） | R:code:knowledge/decisions/2026-09-06-memory-architecture-v2.md | A:选型结论（不引入） | S:结论是不引入；后续若要引入须回本件说明变因
+2026-09-11-shadow-table-prod-authorization.md[SH9T]: F:决策：影子链路与三新列的生产库写入授权 | R:code:backend/app/models/shadow_pick.py | A:写库授权裁定 | S:实测生产库出现影子表 84 行且与派单字面冲突，故须裁定授权与归因
+2026-09-29-emotion-series-caliber-rebuilt-is-truth-dsh.md[SH9T]: F:情绪序列口径裁定：以重建 CSV 序列为准 | R:code:backend/app/services/emotion_service.py | A:真相源裁定 | S:真相源是重建序列文件；涨跌家数涨停跌停最高连板成交额一律引用它
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑
@@ -452,6 +454,8 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-08-28-monitoring-findings.md[SH7T]: F:运行监控发现与修复（监控窗口内发现 4 个问题并全部修复） | R:code:AGENTS.md | A:监控复盘入口 | S:监控窗口与采样频率要写死，结论才可核对
 2026-08-28-overview-datasource-fail.md[SH6T]: F:主页数据源失败排障 | R:code:backend/app/services/market_service.py | A:排障检索入口 | S:排障件须现象根因处置三段齐；数据源失败要与自身故障区分
 2026-09-11-frontend-unreachable-and-nouac-reload.md[SH9T]: F:两个可复用的坑：前端不可达与无 UAC 重载后端代码 | R:code:AGENTS.md | A:排障检索入口（前端交付判据） | S:代码完成不等于可达：实现完整但没人接线，构建通过也不暴露
+2026-08-28-scheduler-stall.md[SH9T]: F:调度器静默停摆（现象到根因到处置） | R:code:backend/app/collectors/scheduler.py | A:排障检索入口 | S:现象是补拉完成后所有定时任务停止触发；排障先看最后一条日志是什么
+2026-08-31-uv-sync-venv-damage.md[SH9T]: F:包管理命令削毁生产虚拟环境事故（高危，已修复） | R:code:AGENTS.md | A:红线案例（禁在生产虚拟环境上跑包管理） | S:包管理命令打在正被生产服务占用的虚拟环境上，削掉了 pydantic 与 uvicorn 等依赖
 
 ===G:/workagent1/stock-tool/knowledge/evolutions/===
 2026-08-29-d7-d3-d6-leftover.md[SH7T]: F:遗留延时工作执行记录（心跳、调度器活性、阶段四五） | R:code:scripts/watchdog.py | A:执行留痕（含服务侧改动） | S:执行记录须写明服务侧与脚本侧各改了哪，防漏一半
