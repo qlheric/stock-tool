@@ -60,6 +60,18 @@ def log(msg: str) -> None:
     print(line, flush=True)
 
 
+def _is_trade_day() -> bool:
+    """读后端的交易日历判今天（脚本侧再设一道闸 · 见 main 里的说明）。"""
+    try:
+        if ROOT not in sys.path:
+            sys.path.insert(0, ROOT)
+        from app.utils.trade_calendar import is_trade_day
+        return bool(is_trade_day())
+    except Exception as e:                                   # noqa: BLE001
+        log("**交易日历不可用（%s）⇒ 保守跳过，不落点**" % str(e)[:80])
+        return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry", action="store_true", help="只解析打印，不落盘")
@@ -72,6 +84,15 @@ def main() -> int:
         log("**解释器不在** %s" % PY); return 2
     if not os.path.isfile(ENGINE):
         log("**引擎不在** %s" % ENGINE); return 2
+
+    # ⚠️ 交易日闸（2026-10-05 实证补 · DSH）：
+    #   任务排期是 `mon-fri`（按星期、不看日历），而**在跑的服务里可能仍是旧任务码**
+    #   （2026-10-05 就是这么多落了一个假期重复点：闸 21:31 才提交、服务 14:46 已启动）。
+    #   ⇒ 闸必须落在**本脚本**：任务每次都从盘上读它，故**立即生效、无需重启服务**。
+    #   只拦 `--run`（写盘），`--dry` 保留可预演性。
+    if a.run and not _is_trade_day():
+        log("非交易日，跳过（不落点）")
+        return 0
 
     r = subprocess.run([PY, "-X", "utf8", ENGINE], cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=3600)

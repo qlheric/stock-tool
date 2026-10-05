@@ -165,7 +165,7 @@ clean_inline_styles.mjs[XO5M]: F:内联样式清理（同族增强版） | R:cod
 vector_index_sync.ps1[XP7M]: F:向量索引增量同步（挂在每日知识同步第四步，零模型额度） | R:code:scripts/daily_knowledge_sync.ps1 | A:检索质量下降时读 | S:模型目录必须带环境变量才可见；只嵌新增或改动片段，并每日记一行检索评测
 watchdog.cmd[XO6T]: F:自愈看护（计划任务每五分钟） | R:code:scripts/watchdog.py | A:服务掉线时读 | S:探活端口则直接退出、否则拉起，天然幂等；运行前先建日志目录
 wb_schedule_deep.py[XP5T]: F:读工作助手库的日程（只读） | R:code:AGENTS.md | A:跨库读取时读 | S:以只读方式打开第三方数据库，绝不写入
-dsh_paper_trade_curve.py[KA5S]: F:把「精选 top5＋严格止损」模拟盘结果逐日沉淀成曲线（一行一 JSON） | R:code:backend/scripts/dsh_quant_paper_trade.py | A:由 jobs_paper_trade 以 --run 调用；--dry 只解析不落盘 | S:摘要格式变了必须解析失败并非零退出（不许静默），同日按 as_of 覆盖
+dsh_paper_trade_curve.py[KA5S]: F:把「精选 top5＋严格止损」模拟盘结果逐日沉淀成曲线（一行一 JSON） | R:code:backend/scripts/dsh_quant_paper_trade.py | A:由 jobs_paper_trade 以 --run 调用；--dry 只解析不落盘 | S:脚本内自设交易日闸（服务可能仍跑旧任务码）⇒ 非交易日不落点；同日按 as_of 覆盖
 
 ===G:/workagent1/stock-tool/backend/app/collectors/===
 jobs.py[AW9L]: F:定时任务定义（被 scheduler.py 注册执行） | R:code:AGENTS.md | A:被 scheduler 注册调用：所有任务无参、各自开库会话 | S:任务内异常必须自己捕获，避免拖垮调度器其它任务
