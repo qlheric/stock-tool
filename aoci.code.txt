@@ -503,6 +503,9 @@ INDEX.md[SH9L]: F:stock-tool 记忆库索引：长期记忆库的总入口 | R:c
 2026-09-03-replay-calibration-rule.md[KP8M]: F:阈值任务回放校准规则（固化） | R:code:AGENTS.md | A:参数类任务必读 | S:阈值与参数类任务必须带回放校准，并区分能历史回放与只能盘中实时的数据源
 2026-09-05-beta3-milestone.md[KP6S]: F:Beta 3 里程碑决策 | R:code:AGENTS.md | A:版本里程碑依据 | S:全员交付收口后进入 Beta 3
 2026-09-29-zaopanbao-zero-pick-no-push-ruling-dsh.md[KP7M]: F:早盘宝零入选不推送的裁定（维持现状） | R:code:backend/app/services/morning_service.py | A:零入选行为依据 | S:裁定为维持现状即建议不采纳，零入选仍不推送
+2026-10-04-scripts索引净清单-dsh.md[KM5M]: F:scripts 面的 AOCI 索引净清单（一次性给出） | R:code:scripts | A:给老大过目并留档 | S:一次性快照：脚本面变动后须重出，不得当长期真相
+2026-10-04-待办三分-重要-制度-脚本-dsh.md[KM4T]: F:项目整理：把事项分成重要／规则制度／堆脚本三类 | R:code:AGENTS.md | A:给老大过目 | S:分类借 FRAS 口径；件内声明全部计数为实测
+2026-10-04-模拟盘与资金曲线口径-dsh.md[KM4T]: F:裁定：equity_snapshot 保留原样，资金曲线以新产物为准 | R:code:data/paper_trade/paper_trade_curve.jsonl | A:供后续接手者读 | S:本金是老大的真实数字：不许用估计值重建台账，自填即假数据
 
 ===G:/workagent1/stock-tool/knowledge/troubleshooting/===
 2026-09-07-8765-restart-loop.md[SH8M]: F:排障记录：8765 重启循环 | R:code:backend/app/main.py | A:排障检索入口 | S:排障件须现象、根因、处置三段齐；复现命令要能直接跑

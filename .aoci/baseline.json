@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-03T23:10:20Z",
-  "updated_at": "2026-10-05T20:29:26Z",
+  "updated_at": "2026-10-05T20:30:16Z",
   "files": {
     ".env.example": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "1ef0bcbf432f8bef919cb647a3a268e4cb3751c42a20912f764875f593ecbe49",
-      "size": 205245,
-      "normalized_sha256": "1ef0bcbf432f8bef919cb647a3a268e4cb3751c42a20912f764875f593ecbe49"
+      "sha256": "d1936f3d49a47e2d50e0f7a4e71bfd9e2905d0cbd9895888f39dfa5ce0b5e598",
+      "size": 205998,
+      "normalized_sha256": "d1936f3d49a47e2d50e0f7a4e71bfd9e2905d0cbd9895888f39dfa5ce0b5e598"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -4409,6 +4409,24 @@
       "sha256": "d73dba9fe5befa679e4adf13b2f159218624014aa7c821327cda9cab54f5b532",
       "size": 5232,
       "normalized_sha256": "d73dba9fe5befa679e4adf13b2f159218624014aa7c821327cda9cab54f5b532"
+    },
+    "knowledge/decisions/2026-10-04-scripts索引净清单-dsh.md": {
+      "role": "index",
+      "sha256": "d42f9939769e392f5347adc1fc8e82b02e9ebf3e42ddedfbab25ff5bca4f4fe9",
+      "size": 23451,
+      "normalized_sha256": "d42f9939769e392f5347adc1fc8e82b02e9ebf3e42ddedfbab25ff5bca4f4fe9"
+    },
+    "knowledge/decisions/2026-10-04-待办三分-重要-制度-脚本-dsh.md": {
+      "role": "index",
+      "sha256": "287329032ff2aea7ddfa2afb3cac19faf62a2559f9c3cfa9ef6504786d3c1d70",
+      "size": 4955,
+      "normalized_sha256": "287329032ff2aea7ddfa2afb3cac19faf62a2559f9c3cfa9ef6504786d3c1d70"
+    },
+    "knowledge/decisions/2026-10-04-模拟盘与资金曲线口径-dsh.md": {
+      "role": "index",
+      "sha256": "f76b725a4b343b9c57c4c13d3ebb8258ac3ca83498431e11e3bd0173421d4316",
+      "size": 2295,
+      "normalized_sha256": "f76b725a4b343b9c57c4c13d3ebb8258ac3ca83498431e11e3bd0173421d4316"
     },
     "knowledge/evolutions/2026-08-26-weight-rebase.md": {
       "role": "index",
