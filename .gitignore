@@ -62,3 +62,4 @@ _dsh_tmp/
 # AOCI agent host integration (machine-bound; do not commit)
 .mcp.json
 .mcp.json.backup.*
+.dsh-code-index/
