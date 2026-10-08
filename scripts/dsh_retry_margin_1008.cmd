@@ -1,5 +1,5 @@
 @echo off
-REM 2026-10-08 ä¸¤èžè¡¥æ‹‰é‡è¯•ï¼ˆå¤œé—´/æ¬¡æ—¥é‡è¯•ç›´åˆ°äº¤æ˜“æ‰€å‡ºæ•°ï¼‰Â· DSH
+REM 2026-10-08 Á½ÈÚ²¹À­ÖØÊÔ£¨Ò¹¼ä/´ÎÈÕÖØÊÔÖ±µ½½»Ò×Ëù³öÊý£©¡¤ DSH
 setlocal
 set PY=G:\workagent1\stock-tool\backend\.venv\Scripts\python.exe
 "%PY%" -X utf8 "G:\workagent1\stock-tool\scripts\dsh_retry_margin_1008.py" >> "G:\workagent1\logs\retry_margin_1008.log" 2>&1
