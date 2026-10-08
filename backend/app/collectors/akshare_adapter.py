@@ -17,12 +17,17 @@
   ⇒ 视为「该源无数据」⇒ 切下一源（不再让空 DataFrame 走到列访问而抛 KeyError）。
 - **全形入参归一**：入口 `get_kline_daily` 用 `normalize_symbol` 剥 `.SH/.SZ/.BJ`
   与前缀 ⇒ 下游 `to_tx_symbol` 不会再产 `sh689009.SH`（腾讯 param error ⇒ 恒返 0 行）。
-- **冗余失败可见化**：主源失败/返空而备用源承接时打一条 WARNING。
-- **可 grep 稳定前缀 = `[K线源]`**，三类文案：
+- **冗余失败可见化**：主源失败/返空而备用源承接时打一条日志。
+- **可 grep 稳定前缀 = `[K线源]`**，三类文案（**2026-10-08 级别降噪后**）：
   ① `主源(新浪)返空 ⇒ 已切源`（该源无数据、非源缺）② `主源(新浪)失败 ⇒ 备用源(腾讯)承接`
   （单源运行，统计用）③ `全部源返空 ⇒ 源缺`。三行均带 `symbol` 与日期区间。
-  统计「当日单源运行次数」：
+- 🔻 **降噪口径（2026-10-08 实测定案）**：①② ＝ **正常兜底** ⇒ 打 **INFO**；**只有** ③
+  「全部源返空 ⇒ 源缺」＝ **真缺口** ⇒ 打 **WARNING**。
+  实况依据：2026-10-08 收盘后 ①② 共 **8,012 行 WARNING**（主源返空 7,172 次、备用承接 7,171 次，
+  「两源都失败」仅 **4 只停牌票**）⇒ 若不分级，**真错会被噪音淹没**。
+  统计「当日单源运行次数」（INFO 也在日志里，grep 不受影响）：
   `Select-String -Path logs\\data-*.log -Pattern '\\[K线源\\] 主源\\(新浪\\)失败 ⇒ 备用源\\(腾讯\\)承接'`
+  统计「真缺口」：`Select-String -Path logs\\data-*.log -Pattern '\\[K线源\\] 全部源返空'`
 
 新浪返回字段换算约定：
 - volume 单位是"股"，入库统一为"手"（÷100）
@@ -254,14 +259,17 @@ class AkshareAdapter(BaseAdapter):
             reason = "返空"  # 守卫已在该源分支内记过一行 WARNING（该源返空 ⇒ 已切源）
         except Exception as exc:  # noqa: BLE001
             reason = f"{type(exc).__name__}: {str(exc)[:80]}"
-            logger.warning("[K线源] 主源(新浪)失败 ⇒ 切换备用源(腾讯): %s | %s | 原因=%s", symbol, rng, reason)
+            # 2026-10-08：降为 INFO —— 这是**正常兜底**，不是故障（见模块 docstring 的降噪口径）。
+            logger.info("[K线源] 主源(新浪)失败 ⇒ 切换备用源(腾讯): %s | %s | 原因=%s", symbol, rng, reason)
         # 备用源：腾讯
         recs = self._get_kline_daily_tx(symbol, start_date, end_date, adjust)
         if recs:
-            # 🔴 冗余失败可见化（2026-09-29）：主源失败/返空而备用源承接时，必须有一条
-            # WARNING（**可 grep**，便于事后统计「当日单源运行次数」）。
-            # 稳定前缀：`[K线源] 主源(新浪)` —— 见模块 docstring。
-            logger.warning(
+            # 🔴 冗余失败可见化（2026-09-29）；🔻 级别降噪（2026-10-08）：
+            # 主源失败/返空而备用源承接 = **正常兜底**，不是故障 ⇒ 打 **INFO**（**文案一字不改**，
+            # 仍可 grep、仍可统计「当日单源运行次数」）。理由：当日实测该情况 7,171 次/8,012 行
+            # WARNING ⇒ 会把**真错**（如「全部源返空」的停牌票）淹掉。
+            # 判据：**只有**「全部源返空 ⇒ 源缺」保留 WARNING。稳定前缀：`[K线源]`（见模块 docstring）。
+            logger.info(
                 "[K线源] 主源(新浪)失败 ⇒ 备用源(腾讯)承接: %s | %s | 原因=%s | 备用源=%d条",
                 symbol, rng, reason, len(recs),
             )
