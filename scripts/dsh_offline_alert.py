@@ -21,6 +21,16 @@
    - GAP 行改为 `GAP: 离线过 N 分钟（上次 tick …）| NET=… | SERVICE=… | EXPECTED=… | CAUSE=…`，
      **不再一律写「机器/网络离线」** —— 09-26 实测那次是**宿主 ticker 停机**（机器醒着、网 UP、
      员工同窗照常落盘）；旧措辞会把真因带偏，并被员工空闲口径当「宿主离线」扣除。
+   - 🔻 **停顿与离线分家（老大 2026-10-08 拍板 · 写侧降噪）**：上面那条「会被当宿主离线扣除」的
+     隐患当日被三方同时命中（读侧 CB-Worker 修 `idle_clock.py` 的 `GAP_RE`、写侧 Claude R520 取证
+     `recovery_watch.log:103`、DSH 追加统计"当日 GAP 2 条、2/2 都是 NET/SERVICE 皆 UP"）⇒ 定案：
+     **`NET=UP 且 SERVICE=UP 且不在已声明窗内` ⇒ 写 `STALL: 宿主 tick 停顿 N 分钟（上次 tick …）`**；
+     **其余（`NET=DOWN` 或落在已声明窗内）才写 `GAP: 离线过 …`**（该行格式**与旧版逐字相同**，
+     既有读端零影响）。
+     理由：两个生产读端都**只该认真离线** —— `scripts/timer_health_check.py:143` 的 `RE_GAP_LINE`
+     用 GAP 行解释任务错过、`02-Agents/cb-worker/idle_clock.py` 的 `GAP_RE` 用 GAP 行做空闲扣减；
+     停顿混进 GAP ⇒ 「宿主停机」被当成「离线」。**`STALL:` 行不参与离线扣减**（拍板原文见
+     `00-Inbox/References/2026-10-08-收尾待办-降噪生效与AOCI与GAP口径.md` §3）。
 
 日志仍写 `logs\\recovery_watch.log`（**保持原格式**，转移行前缀不变，新加 `| GAP:` 行）；
 `E:\\`… 无。用法：
@@ -201,12 +211,33 @@ def main():
         # 归因措辞修正（2026-09-26）：旧文案一律写「机器/网络离线」，会把**宿主 ticker 停机**
         # 误记成断网（样本：09-26 09:09→11:19 机器醒着、网 UP、员工同窗仍在落盘）。
         # 判据：恢复后 NET/SERVICE 都正常 ⇒ 不能据此断言断网。
-        lines.append("%s | GAP: 离线过 %.1f 分钟（上次 tick %s）| NET=%s | SERVICE=%s | EXPECTED=%s | CAUSE=%s"
-                     % (now_str(), gap_min, st, net if net else "量具异常",
-                        "UP" if srv else "DOWN", "yes" if exp["expected"] else "no", exp["cause"]))
+        # 🔻 2026-10-08 拍板：**停顿与离线分家**。
+        # 判据：NET=UP 且 SERVICE=UP 且**不在已声明窗内** ⇒ 这是**宿主 tick 停顿**（本哨兵没跑，
+        # 但网络与服务都正常）⇒ 写 `STALL:`；其余（NET=DOWN 或落在已声明窗内）才写 `GAP:`
+        # （该行格式与旧版**逐字相同**，`timer_health_check.py` / `idle_clock.py` 两个读端零影响）。
+        is_stall = (net == "UP" and bool(srv) and not exp["expected"])
+        if is_stall:
+            lines.append("%s | STALL: 宿主 tick 停顿 %.1f 分钟（上次 tick %s）| NET=UP | SERVICE=UP | EXPECTED=no | CAUSE=%s"
+                         % (now_str(), gap_min, st, exp["cause"]))
+        else:
+            lines.append("%s | GAP: 离线过 %.1f 分钟（上次 tick %s）| NET=%s | SERVICE=%s | EXPECTED=%s | CAUSE=%s"
+                         % (now_str(), gap_min, st, net if net else "量具异常",
+                            "UP" if srv else "DOWN", "yes" if exp["expected"] else "no", exp["cause"]))
         if exp["expected"]:
             lines.append("%s | GAP(预期已声明): %s｜%s｜上限 %d 分钟未超 ⇒ 按拍板**不推送**"
                          % (now_str(), exp["window"], exp["note"], exp["cap"]))
+        elif is_stall:
+            body = ("本哨兵**约 %.1f 分钟没跑**（上次探测 %s → 本次 %s），但**网络与服务都正常** ⇒ "
+                    "**不是断网**。\n期间夜间任务（%s）**可能整段未跑**，"
+                    "建议核对 `logs\\scoreboard_failsafe.log` / 备份目录 / `timer_health`。\n"
+                    "归因：EXPECTED=no｜CAUSE=%s\n"
+                    % (gap_min, st, now_str(), NIGHT_JOBS, exp["cause"]))
+            body += ("本行按 2026-10-08 拍板写 `STALL:` 而非 `GAP:` ⇒ **不参与空闲口径的离线扣减**"
+                     "（判据：`NET=UP 且 SERVICE=UP 且不在已声明窗内`）。\n"
+                     "常见真因：**宿主 ticker 停机**（判据：`jobs.json` 该窗执行记录是否为 `0` 条）"
+                     "或**机器休眠**（判据：`Get-WinEvent -LogName System` 的睡眠/恢复事件）"
+                     "—— 见 `stock-tool-recovery` 手册。")
+            alerts.append(("⚠️ 恢复即报：宿主 tick 停顿过 %.1f 分钟" % gap_min, body))
         else:
             body = ("离线约 **%.1f 分钟**（上次探测 %s → 本次 %s）。\n"
                     "期间本哨兵根本没在跑 ⇒ 夜间任务（%s）**可能整段未跑**，"
