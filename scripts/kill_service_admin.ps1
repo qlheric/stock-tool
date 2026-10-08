@@ -1,4 +1,4 @@
-# 提权：杀掉 stock-tool 自己的 uvicorn 服务进程（异账户/SYSTEM 身份，普通用户无法杀）
+﻿# 提权：杀掉 stock-tool 自己的 uvicorn 服务进程（异账户/SYSTEM 身份，普通用户无法杀）
 #
 # 🔴 2026-10-08 DSH 第二次收紧（第一次的教训）：
 #   原实现只匹配命令行 `uvicorn`；我改成「命令行须含 app.main:app」后，**一个都没杀到** ——
