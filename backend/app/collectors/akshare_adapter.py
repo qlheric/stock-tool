@@ -248,21 +248,44 @@ class AkshareAdapter(BaseAdapter):
         # **对裸码的既有行为逐字节不变**（生产调用方均传裸码，故此前无症状）。
         symbol = normalize_symbol(symbol)
         rng = f"{start_date}~{end_date}"
+
+        # 🔴🔴 2026-10-09 DSH 修 · **本日实测事故的根治**（原先 `pre_close`/`pct_chg` 整列为 None）：
+        #   两个源分支里 `prev_close` 都**只在本次请求窗口内滚动**（见 `_get_kline_daily_sina`
+        #   / `_get_kline_daily_tx` 的 `prev_close = None` 起手）⇒ **窗口第一行永远没有前收**。
+        #   平时无害（窗口跨多日，第二行起自然续上）；但当天主源（新浪）大面积返空、备用源
+        #   （腾讯）**只回 1 行**时 ⇒ 唯一那行就是第一行 ⇒ `pre_close`/`pct_chg` **全为 None**
+        #   （2026-10-08 实测 **5,557/5,557 行 pct_chg 为 NULL**）⇒ 依赖涨跌幅的链路（涨停梯队、
+        #   放量强势、动能组 `_add_momentum`、情绪/进化）**静默失效**且不报错。
+        #   修法：**取数窗口向前多要 12 个自然日**（必含上一交易日），让源自己带回前收；
+        #   取回后**按调用方原窗口裁剪**，对外返回范围与语义**完全不变**。
+        _fetch_start = (dt.date.fromisoformat(start_date) - dt.timedelta(days=12)).strftime("%Y-%m-%d")
+
+        def _trim_to_window(rs: list[dict]) -> list[dict]:
+            """裁剪回调用方窗口；**首行仍缺前收则打 WARNING**（不留静默失效）。"""
+            kept = [r for r in rs if start_date <= str(r.get("trade_date")) <= end_date]
+            if kept and kept[0].get("pre_close") in (None, 0):
+                logger.warning(
+                    "[K线源] 窗口首行仍无 pre_close（无法续前收）: %s | %s | 首行=%s —— "
+                    "该行的 pct_chg 会是 None，依赖涨跌幅的链路当心",
+                    symbol, rng, kept[0].get("trade_date"),
+                )
+            return kept
+
         # 主源：新浪
         reason: str | None = None
         try:
-            recs = self._get_kline_daily_sina(symbol, start_date, end_date, adjust)
+            recs = self._get_kline_daily_sina(symbol, _fetch_start, end_date, adjust)
             if recs:
                 if expect_today:
-                    recs = self._fill_stale_tail_from_tx(symbol, start_date, end_date, adjust, recs)
-                return recs
+                    recs = self._fill_stale_tail_from_tx(symbol, _fetch_start, end_date, adjust, recs)
+                return _trim_to_window(recs)
             reason = "返空"  # 守卫已在该源分支内记过一行 WARNING（该源返空 ⇒ 已切源）
         except Exception as exc:  # noqa: BLE001
             reason = f"{type(exc).__name__}: {str(exc)[:80]}"
             # 2026-10-08：降为 INFO —— 这是**正常兜底**，不是故障（见模块 docstring 的降噪口径）。
             logger.info("[K线源] 主源(新浪)失败 ⇒ 切换备用源(腾讯): %s | %s | 原因=%s", symbol, rng, reason)
-        # 备用源：腾讯
-        recs = self._get_kline_daily_tx(symbol, start_date, end_date, adjust)
+        # 备用源：腾讯（同样用前推窗口，保证能带回上一交易日的前收）
+        recs = self._get_kline_daily_tx(symbol, _fetch_start, end_date, adjust)
         if recs:
             # 🔴 冗余失败可见化（2026-09-29）；🔻 级别降噪（2026-10-08）：
             # 主源失败/返空而备用源承接 = **正常兜底**，不是故障 ⇒ 打 **INFO**（**文案一字不改**，
@@ -273,7 +296,7 @@ class AkshareAdapter(BaseAdapter):
                 "[K线源] 主源(新浪)失败 ⇒ 备用源(腾讯)承接: %s | %s | 原因=%s | 备用源=%d条",
                 symbol, rng, reason, len(recs),
             )
-            return recs
+            return _trim_to_window(recs)
         logger.warning("[K线源] 全部源返空 ⇒ 源缺: %s | %s | 主源原因=%s", symbol, rng, reason)
         return []
 
