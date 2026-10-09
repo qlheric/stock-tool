@@ -12,6 +12,7 @@
 - fx_spot_quote()                         外汇实时（新浪）✅
 """
 import datetime as dt
+import time
 
 import akshare as ak
 
@@ -212,12 +213,100 @@ class FundAdapter(BaseAdapter):
             logger.error("北交所融资融券获取失败: %s", exc)
 
         bad = [k for k, v in status.items() if not v]
+
+        # 🔴 2026-10-09 DSH 加：**备用源兜底**（Tushare `margin_detail`）。
+        #   事故背景：2026-10-08 与 10-09 **连续两日** sse 腿失败 ⇒ 按"三所缺一不落库"
+        #   整日丢弃 ⇒ 缺口**永不回补**（10-08 至今 0 行，DB 实证）。交易所腿仍是主源，
+        #   这里**只在缺腿时**兜底、**绝不覆盖**已成功的所。
+        #   红线不变：兜底后若仍不全 ⇒ status 保持 False ⇒ 调用方照旧整日丢弃（不落残缺）。
+        if bad:
+            filled = self._fill_margin_from_tushare(trade_date, set(bad))
+            # ⚠️ 判据必须是**真的补到行**：空 dict 也 truthy ⇒ 曾误打"该日现在完整"（2026-10-09 实测）
+            if filled.get("rows"):
+                for it in filled["rows"]:
+                    records.append(it)
+                for ex in filled["exchanges"]:
+                    status[ex] = True
+                logger.info(
+                    "融资融券明细备用源兜底（%s）：交易所缺 %s ⇒ Tushare 补齐 %s（%d 条，该日现在完整）",
+                    trade_date, ",".join(sorted(bad)), ",".join(sorted(filled["exchanges"])), len(filled["rows"]),
+                )
+            else:
+                logger.warning("融资融券明细备用源兜底未生效（%s）：缺 %s 仍未补齐", trade_date, ",".join(sorted(bad)))
+            bad = [k for k, v in status.items() if not v]
+
         if bad:
             logger.error("融资融券明细获取不全（%s）：失败所 %s，共 %d 条（调用方将据 status 决定是否落库）",
                          trade_date, ",".join(bad), len(records))
         else:
             logger.info("融资融券明细获取完成（%s）：%d 条", trade_date, len(records))
         return records, status
+
+    # 交易所后缀 ↔ 所名（Tushare 返回的是**全码**，如 `000001.SZ`）
+    _EX_BY_SUFFIX = {".SH": "sse", ".SZ": "szse", ".BJ": "bse"}
+
+    def _fill_margin_from_tushare(self, trade_date: str, missing: set[str]) -> dict:
+        """交易所缺腿时，用 Tushare `margin_detail` 补齐**缺的那几个所**。
+
+        字段映射（与交易所腿同口径，对照库表 `margin_detail` 四列）：
+          `margin_balance ← rzye` ｜ `margin_buy ← rzmre`
+          `short_balance  ← rqye` ｜ `short_volume ← rqyl`
+
+        实测要点（2026-10-09 亲测）：
+        - Tushare `margin_detail(trade_date=YYYYMMDD)` 返回全市场（10-08 实测 **4,454 行**）；
+        - 偶发 `Response ended prematurely` 是**瞬时**故障、重试即通 ⇒ 这里**自带重试**；
+        - 只补 `missing` 里的所，已成功的所**一行都不动**（不用备用源覆盖主源）。
+
+        :return: `{"rows": [...], "exchanges": set()}`；不可用/取不到 ⇒ 两个键都为空。
+        """
+        empty = {"rows": [], "exchanges": set()}
+        try:
+            from app.collectors.tushare_adapter import get_adapter
+            ad = get_adapter()
+            if ad is None:
+                logger.warning("融资融券兜底跳过：Tushare 未配置 token")
+                return empty
+            pro = ad._api()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("融资融券兜底跳过：Tushare 适配器不可用（%s）", exc)
+            return empty
+
+        df = None
+        d = trade_date.replace("-", "")
+        for attempt in (1, 2, 3):
+            try:
+                df = pro.margin_detail(trade_date=d)
+                break
+            except Exception as exc:  # noqa: BLE001
+                if attempt == 3:
+                    logger.warning("融资融券兜底失败：Tushare margin_detail 三次都不通（%s）", exc)
+                    return empty
+                time.sleep(2 * attempt)
+        if df is None or getattr(df, "empty", True):
+            logger.warning("融资融券兜底跳过：Tushare margin_detail(%s) 返空", d)
+            return empty
+
+        rows: list[dict] = []
+        got: set[str] = set()
+        for _, r in df.iterrows():
+            code = str(r.get("ts_code", "")).strip().upper()
+            ex = self._EX_BY_SUFFIX.get(code[-3:])
+            if ex is None or ex not in missing:
+                continue                      # 只要缺的那几个所
+            rows.append(
+                {
+                    "ts_code": code,
+                    "trade_date": trade_date,
+                    "margin_balance": _f(r.get("rzye")),
+                    "margin_buy": _f(r.get("rzmre")),
+                    "short_balance": _f(r.get("rqye")),
+                    "short_volume": _f(r.get("rqyl")),
+                }
+            )
+            got.add(ex)
+        if not rows:
+            return empty
+        return {"rows": rows, "exchanges": got}
 
     # ---------- 股指期货主连 ----------
 
