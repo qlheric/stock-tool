@@ -1633,8 +1633,8 @@ _DUE_ITEMS: list[dict] = [
     {
         "id": "D1",
         "title": "两级进化架构 Phase 4 按板块回放参数进化（数据门槛）",
-        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30（2026-09-26 DSH 裁定取「口径B：仅 PARAM_GRID 有参可调的策略」）。**2026-09-26 复核（DSH 亲测）**：① 代码层 strategy_evolve_params.evolve_parameters() 仍无 board 维度 ⇒ 按板块回放参数进化「未实现」，不是做完没更新；② 门槛读数 —— 口径A（全部 strategy_type）最大组 60/30 已破（5 组）／口径B 最大组 22/30 未破（金融行业×screener_momentum_mid，已回填 21）；③ 原文「每轮进化后自检」全仓无此代码（原靠 Claude 任务11 人工通报，末次 9-04 报 18）⇒ 已补可机读自检入口 scripts/dsh_phase4_gate_check.py（纯本地零额度，破门槛自动落呈报件）；④ due_date 顺延至 10-12（与 E3 对齐），期间 Phase 4 代码由 Claude 落地、落地不激活。见 briefs/b18_two_level_evolution.md",
-        "due_date": "2026-10-12",
+        "detail": "Phase 0-3/5 已上线。Phase 4 按板块回放：自动激活阈值 = 某(板块×策略)回填样本≥30（2026-09-26 DSH 裁定取「口径B：仅 PARAM_GRID 有参可调的策略」）。**2026-09-26 复核（DSH 亲测）**：① 代码层 strategy_evolve_params.evolve_parameters() 仍无 board 维度 ⇒ 按板块回放参数进化「未实现」，不是做完没更新；② 门槛读数 —— 口径A（全部 strategy_type）最大组 60/30 已破（5 组）／口径B 最大组 22/30 未破（金融行业×screener_momentum_mid，已回填 21）；③ 原文「每轮进化后自检」全仓无此代码（原靠 Claude 任务11 人工通报，末次 9-04 报 18）⇒ 已补可机读自检入口 scripts/dsh_phase4_gate_check.py（纯本地零额度，破门槛自动落呈报件）；④ due_date 顺延至 10-12（与 E3 对齐），期间 Phase 4 代码由 Claude 落地、落地不激活。见 briefs/b18_two_level_evolution.md。**2026-10-09 老大拍「顺延」**：due 10-12 → **10-23**。依据（当日活读数，`scripts/dsh_phase4_gate_check.py` 跑刻 15:37）：口径B 组数 249 / 总行 795，**最大组 24（已回填 22）= 金融行业×screener_momentum_mid**，`>=30` 组数 **0** ⇒ 还差 6 个回填样本，按该组历史累积速度**约需 5–10 个交易日**（10-16~10-23）⇒ 原 10-12 与真实进度不匹配。**配套决定**：把「按板块回放」**代码实现**排到 **10-12 前**落地（派单 `20261009-1540-dsh-claude-phase4-board-params-implementation`）⇒ 避免出现「门槛到了、代码没到」；激活权仍在 DSH（破门槛后改 `.env` 的 `phase4_board_params`）。",
+        "due_date": "2026-10-23",
         "remind_time": "09:15",
         "status": "pending",
     },
