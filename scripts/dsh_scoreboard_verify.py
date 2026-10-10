@@ -27,17 +27,23 @@ FAILSAFE_LOG = ROOT / "logs" / "scoreboard_failsafe.log"
 
 
 def check(now=None):
+    # ⚠️ 2026-10-11 修：原用【今天】当目标日 ⇒ 刚过午夜的补跑必误报 ✗
+    #    实测：00:41 的 runOnce 补跑找 `score-20261011.md`，而 10-11 的 22:05【还没到】
+    #    ⇒ 判「未落地」+ 推送 + exit 1（假告警，会惊动人）✗
+    #    正确口径 = 「**最近一个已过 22:00 的日子**」：此刻 < 22:00 ⇒ 取昨天（那天的 22:05 才已跑过）；
+    #    22:15 的常规运行不受影响（hour>=22 ⇒ 仍是当天 ✓）——与 `dsh_recap_guard.py` 同一改法 ✓
     now = now or dt.datetime.now()
-    today = now.strftime("%Y%m%d")
+    tgt = now if now.hour >= 22 else (now - dt.timedelta(days=1))
+    today = tgt.strftime("%Y%m%d")
     p = SCORE_DIR / ("score-%s.md" % today)
     if not p.exists():
-        return False, p, "产物不存在"
+        return False, p, "产物不存在（目标日 %s）" % tgt.strftime("%Y-%m-%d")
     mt = dt.datetime.fromtimestamp(p.stat().st_mtime)
-    if mt.date() != now.date():
-        return False, p, "产物 mtime 不是今天（%s）" % mt.strftime("%Y-%m-%d %H:%M:%S")
-    if mt < now.replace(hour=22, minute=0, second=0, microsecond=0):
-        return False, p, "产物 mtime 早于今晚 22:00（%s）⇒ 22:05 那次没写成功" % mt.strftime("%H:%M:%S")
-    return True, p, "ok（%s / %d B）" % (mt.strftime("%H:%M:%S"), p.stat().st_size)
+    if mt.date() != tgt.date():
+        return False, p, "产物 mtime 不是目标日（%s）" % mt.strftime("%Y-%m-%d %H:%M:%S")
+    if mt < tgt.replace(hour=22, minute=0, second=0, microsecond=0):
+        return False, p, "产物 mtime 早于该日 22:00（%s）⇒ 22:05 那次没写成功" % mt.strftime("%H:%M:%S")
+    return True, p, "ok（目标日 %s / %s / %d B）" % (tgt.strftime("%Y-%m-%d"), mt.strftime("%H:%M:%S"), p.stat().st_size)
 
 
 def log_tail(n=6):
