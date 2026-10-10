@@ -191,6 +191,14 @@ def _launch_service() -> None:
         env = os.environ.copy()
         env["STOCKTOOL_CONSOLE"] = "0"  # app 日志不再双写控制台（分类文件已含全部记录）
         env["STOCKTOOL_TQDM"] = "0"     # 静音 akshare 的 tqdm 进度条（占旧日志尾部 80%）
+        # ── E3 真样本外切分：**激活**（2026-10-11 DSH 决定；模块 `app/services/oos_split.py`
+        #    原文写明「激活与否只由 DSH 决定」，且计划件要求「冻结前先把悬着的事定下来：激活真样本外切分」）
+        #    激活后：进化的**参数搜索只用训练段**（已按各线持有期 H 做 purge + embargo），
+        #    台账 `holdout_tail` 语义由「窗口尾部 30% 自证」变为**真样本外**（测试段）✓
+        #    安全依据（2026-10-11 只读试算，窗口 120 日）：H=1 ⇒ 训练 83/测试 36；H=3 ⇒ 81/36；
+        #    H=5 ⇒ 79/36 ⇒ 切分不退化，且训练段远大于 min_samples=10 ⇒ 不会打穿。
+        #    回滚：删本行 + 重启服务（或临时置 "0"）⇒ 立即回到「全窗口搜索」的旧行为 ✓
+        env["E3_TRUE_OOS_SPLIT"] = "1"
         with CONSOLE_LOG.open("a", encoding="utf-8", errors="replace") as f:
             subprocess.Popen(
                 [str(py), "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8765",
