@@ -2118,6 +2118,15 @@ def job_decision_backfill() -> None:
         logger.info("今日非交易日，跳过决策日志回填")
         return
     try:
+        # 2026-10-10 DSH：**先把两宝当日选股写成决策行**再接回填 ——
+        #   此前 append_decision() 除自己的单测外从未被生产代码调用 ⇒ decision_log 长期 0 行。
+        #   幂等（同日同码同源先查后写）；失败不影响回填。
+        try:
+            from app.services.decision_log_bridge import append_picks_today
+
+            append_picks_today()
+        except Exception as _bridge_exc:  # noqa: BLE001
+            logger.warning("决策桥调用失败（不影响回填）：%s", str(_bridge_exc)[:140])
         from app.services.decision_log_service import run_backfill
 
         r = run_backfill()
