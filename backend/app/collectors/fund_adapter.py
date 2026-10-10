@@ -174,8 +174,15 @@ class FundAdapter(BaseAdapter):
         status = {"sse": False, "szse": False, "bse": False}
         d = trade_date.replace("-", "")
 
-        def _collect(df, symbol_key: str) -> None:
-            """把一个交易所的 DataFrame 解析进 records（异常由调用方捕获）。"""
+        def _collect(df, symbol_key: str) -> int:
+            """把一个交易所的 DataFrame 解析进 records，**返回本次新增的行数**。
+
+            🔴 2026-10-10 DSH 加返回行数（原实现无返回值）：原判据是"不抛异常即视为成功"，
+            实测出现过**交易所腿返回 0 行却被判成功** ✗ —— 10-09 状态三所全 True、实际只写了
+            Tushare 补的 2001 行（10-08 对照为 4109 行）⇒ **残缺数据冒充完整**，正是本适配器
+            docstring 立的那条红线要防的事。⇒ 现在**一律按"实际拿到几行"判该所成败**。
+            """
+            n = 0
             for _, row in df.iterrows():
                 symbol = str(row.get(symbol_key, "")).zfill(6)
                 if not symbol or symbol == "000000":
@@ -190,29 +197,48 @@ class FundAdapter(BaseAdapter):
                         "short_volume": _f(row.get("融券余量")),
                     }
                 )
+                n += 1
+            return n
 
         # 上交所（列名「标的证券代码」）
         try:
-            _collect(ak.stock_margin_detail_sse(date=d), "标的证券代码")
-            status["sse"] = True
+            n = _collect(ak.stock_margin_detail_sse(date=d), "标的证券代码")
+            if n:
+                status["sse"] = True
+            else:
+                logger.error("上交所融资融券**返空**（0 行）⇒ 该所判失败（防残缺冒充完整）")
         except Exception as exc:  # noqa: BLE001
             logger.error("上交所融资融券获取失败: %s", exc)
 
         # 深交所（列名「证券代码」）
         try:
-            _collect(ak.stock_margin_detail_szse(date=d), "证券代码")
-            status["szse"] = True
+            n = _collect(ak.stock_margin_detail_szse(date=d), "证券代码")
+            if n:
+                status["szse"] = True
+            else:
+                logger.error("深交所融资融券**返空**（0 行）⇒ 该所判失败（防残缺冒充完整）")
         except Exception as exc:  # noqa: BLE001
             logger.error("深交所融资融券获取失败: %s", exc)
 
         # 北交所（列名「证券代码」）
         try:
-            _collect(ak.stock_margin_bse(date=d), "证券代码")
-            status["bse"] = True
+            n = _collect(ak.stock_margin_bse(date=d), "证券代码")
+            if n:
+                status["bse"] = True
+            else:
+                logger.error("北交所融资融券**返空**（0 行）⇒ 该所判失败（防残缺冒充完整）")
         except Exception as exc:  # noqa: BLE001
             logger.error("北交所融资融券获取失败: %s", exc)
 
-        bad = [k for k, v in status.items() if not v]
+        # 🔴 2026-10-10 DSH：**BSE 不参与"完整性"硬门槛**（口径按实测定，不按直觉）。
+        #   证据：后缀修正后 10-08 落库 4,109 行 = `.SH 2001 + .SZ 2108`，**`.BJ` 真行为 0** ✓；
+        #   而 `ak.stock_margin_bse()` 返回的行是**非北交所的码**（如 510050/159100，被错标成 .BJ）
+        #   ⇒ 该腿**结构性拿不到真正的北交所两融行**。若把 bse 当硬门槛 ⇒ `margin_detail`
+        #   **永远无法落库** ✗（红线被自己卡死）。⇒ 定：**sse + szse 硬门槛，bse 可空**
+        #   （有行照收；无行只记一行 WARNING、不判失败）。
+        bad = [k for k, v in status.items() if not v and k != "bse"]
+        if not status.get("bse", False):
+            logger.warning("北交所腿本次 0 行（该腿结构性拿不到真北交所行）⇒ 不计入完整性门槛（sse+szse 为准）")
 
         # 🔴 2026-10-09 DSH 加：**备用源兜底**（Tushare `margin_detail`）。
         #   事故背景：2026-10-08 与 10-09 **连续两日** sse 腿失败 ⇒ 按"三所缺一不落库"
@@ -233,7 +259,8 @@ class FundAdapter(BaseAdapter):
                 )
             else:
                 logger.warning("融资融券明细备用源兜底未生效（%s）：缺 %s 仍未补齐", trade_date, ",".join(sorted(bad)))
-            bad = [k for k, v in status.items() if not v]
+            # ⚠️ 重算时必须**沿用同一条 bse-可空口径**，否则上面刚排除的 bse 又被算回来 ✗
+            bad = [k for k, v in status.items() if not v and k != "bse"]
 
         if bad:
             logger.error("融资融券明细获取不全（%s）：失败所 %s，共 %d 条（调用方将据 status 决定是否落库）",
