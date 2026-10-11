@@ -85,7 +85,34 @@ LEDGER_DIR = r'G:\Obsidian\AI_Project_Memory\00-Inbox\Drafts\pkl-ledger'
 PANEL_SCRIPT = os.path.join(HERE, 'claude_factor_panel_v1.py')
 COMPARE_SCRIPT = os.path.join(HERE, 'replay_caliber_compare.py')
 DAILY_LOG = os.path.join(REPORTS_DIR, 'replay_caliber_daily_log.csv')
-A1_BATCH = 'a1-20260817-20260831'          # DSH 点名：对照 a1 批次
+def _newest_factor_batch(default: str) -> str:
+    """动态取【表内最新 factor_panel 批次】—— 2026-10-11 修（原为写死 a1）。
+
+    为什么改：`a1-20260817-20260831` 是 **legacy 期**批次；甲案（2026-09-20 拍
+    「历史评估用时点宇宙 PIT」）之后，拿 a1 去比基准 pit 面板 ⇒ **必然判「假对照，结论无效」** ✗，
+    于是日更链每天往台账写一条无效行。而 `replay_caliber_compare.py` 的默认（不带 --batch）
+    就是「表内最新 factor_panel 批次」⇒ 2026-10-11 实测选到 `pitd20260924`（同源、19/19 逐位相等、ΔIC=0）✓。
+    失败即退回原常量（不静默改口径 ⇒ 与全链「失败要看得见」一致）。"""
+    try:
+        import sqlite3
+        con = sqlite3.connect('file:%s?mode=ro' % str(PROD_DB).replace(chr(92), '/'), uri=True)
+        try:
+            row = con.execute(
+                "select replay_batch from strategy_evolution_replay "
+                "where strategy_type='factor_panel' "
+                "group by 1 order by max(trade_date) desc limit 1").fetchone()
+        finally:
+            con.close()
+        if row and row[0]:
+            return str(row[0])
+    except Exception:
+        pass
+    return default
+
+
+# ⚠️ 2026-10-11：原为写死的 'a1-20260817-20260831'（DSH 点名）—— 该点名已**过期**（见上）
+_A1_FALLBACK = 'a1-20260817-20260831'
+A1_BATCH = _newest_factor_batch(_A1_FALLBACK)
 PANEL_MARKERS = ['[复权断言]', '[口径互校]', '[泄漏自检]']   # 面板三条硬断言输出
 
 # ---------------- 双面板目标（DSH 派单 20260920-1142 ①）----------------
