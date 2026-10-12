@@ -204,6 +204,7 @@ function App() {
         isHome={view.kind === 'l0'}
         onHome={() => setView({ kind: 'l0' })}
         onClassic={() => setView({ kind: 'market' })}
+        onHeartbeat={() => setView({ kind: 'l1', page: 'heartbeat' })}
       />
     )
   }

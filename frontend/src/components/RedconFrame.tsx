@@ -44,10 +44,14 @@ type Props = {
   onHome: () => void
   /** 回经典首页（MarketOverview，20 页入口的集散地 —— 保证老页面照旧可达） */
   onClassic: () => void
+  /** 2026-10-12 DSH 加：跳到「风控心跳」面板（老大令「在大屏界面顶端也加一个按键」）——
+   *  放在**外框**顶栏，于是任何 redcon 视图上都在手边，且完全不碰 1.07MB 的 v7 三维件。 */
+  onHeartbeat?: () => void
 }
 
-export default function RedconFrame({ file, isHome, onHome, onClassic }: Props) {
+export default function RedconFrame({ file, isHome, onHome, onClassic, onHeartbeat }: Props) {
   const ref = useRef<HTMLIFrameElement>(null)
+  const onHeartbeatView = file === REDCON_L1.heartbeat
 
   // iframe 内点原型自带的链接会换页，但 React 侧不知情。
   // onLoad 时读当前帧内页名回写 URL，刷新/后退/分享才不丢位置（同源，可读 contentWindow.location）。
@@ -87,6 +91,16 @@ export default function RedconFrame({ file, isHome, onHome, onClassic }: Props) 
           </button>
         )}
         <span style={{ marginLeft: 'auto', opacity: 0.6 }}>{file}</span>
+        {onHeartbeat && !onHeartbeatView && (
+          <button
+            type="button"
+            onClick={onHeartbeat}
+            title="风控心跳：系统还活着吗（P0–P4 判据 · 静默失灵一眼可见）"
+            style={{ ...BTN, borderColor: '#1d5f6b', color: '#7fe3d8' }}
+          >
+            ⛨ 风控心跳
+          </button>
+        )}
         <button type="button" onClick={onClassic} style={BTN}>
           经典视图（大盘）
         </button>
