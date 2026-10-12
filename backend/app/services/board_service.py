@@ -82,6 +82,14 @@ def _em_f10_industry(symbol: str, market: str = "", session=None) -> str | None:
             {"User-Agent": "Mozilla/5.0", "Referer": "https://data.eastmoney.com/"}
         )
     suffix = (market or _infer_market(symbol)).upper()
+    # 2026-10-12 DSH 补（补完交付件 `2026-09-13-source-backfill-script-ready-claude.md` 的第 1b 处）：
+    #   这道闸防的是**静默查空**复发 —— `StockBasic.market` 现已改为**板块语义**（主板/创业板/科创板/北交所），
+    #   调用方若把 `stock.market` 直接传进来，会拼出 `600519.主板` 这类非法 SECUCODE ⇒ F10 查空、
+    #   而**上层拿到空串当成"没有行业"** ⇒ 静默失效。**失败要看得见**，故在此显式断言。
+    # 亲验依据（加闸前已核）：`_infer_market` 有兜底 `return "BJ"` ⇒ 只会返 SH/SZ/BJ；
+    #   本函数**唯一调用点** `board_service.py:138` 传的是 `_infer_market(stock.symbol)` ⇒ 合法，
+    #   故本断言**不会**误伤现有链路，只在未来误传时才红。
+    assert suffix in ("SH", "SZ", "BJ"), f"SECUCODE 后缀非法：{suffix!r}（market 列是行业语义，勿传入）"
     secu_code = f"{symbol}.{suffix}"
     url = (
         "https://datacenter-web.eastmoney.com/api/data/v1/get?"
