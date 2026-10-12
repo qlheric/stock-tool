@@ -1754,7 +1754,11 @@ def _parse_schedule_delayed() -> dict:
         if not in_section or not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 4 or not re.fullmatch(r"[A-Z]\d+", cells[0]):
+        # 2026-10-12 DSH 修：原口径 `[A-Z]\d+` **只认 D1/E7 这种形状** ⇒ 台账里 `P0-DQ` 这类
+        # 带连字符的 id **被整行跳过** ⇒ 校验永远报「P0-DQ 在 schedule.md 缺失」，而它其实**就在表里**
+        # （老大 2026-10-12 令「把台账补全」，补完仍报缺失才查出是**量具读不到真源**，不是台账缺）。
+        # 新口径：仍只认「大写字母+数字（可带 -大写后缀）」⇒ 表头（`项`，CJK）与分隔行（`---`）继续被排除。
+        if len(cells) < 4 or not re.fullmatch(r"[A-Z]\d+(?:-[A-Z]+)?", cells[0]):
             continue
         items[cells[0]] = {
             "status": _parse_schedule_status(cells[2]),
