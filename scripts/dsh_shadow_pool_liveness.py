@@ -38,6 +38,31 @@ import sys
 SERVICE = r'G:\workagent1\stock-tool\backend\app\services\refine_shadow_service.py'
 INSTALL_DATE = '2026-09-20'      # 埋点上线日（见本文件头「观测面声明」）
 
+# ------------------------------------------------------------------ 已知缺口登记（2026-10-13 DSH 加）
+#
+# 为什么要有它：本检查的判据是「台账有 ⇒ 池必须有」。但**有些缺口是不可补的** ——
+# 若一律判红，就会变成**永久假红 ⇒ 人对红麻木**（正是本检查要防的那类病）。
+# 因此把「**有据、已查明、不可补**」的缺口登记在此：**不判红**，但**每次运行都照原样打印**
+# —— **不隐藏、不静默**。未登记的缺失**照旧判红**（红的分辨力不被削弱）。
+#
+# 入库门槛（三样缺一不可，否则不许往这里加）：
+#   ① 缺口日期；② **成因**（要有可复算证据）；③ **为什么不可补**（写清卡在哪）。
+# 任何人要把一条红移进这里，必须同时补上这三样 —— 这是本登记表的**唯一准入条件**。
+KNOWN_GAPS: dict[str, dict[str, str]] = {
+    '2026-10-08': {
+        'cause': '当日全市场 `kline_daily` 的 `pct_chg`／`pre_close` **整列 NULL**（5,557/5,557；P0-DQ 记的第一类真缺陷）'
+                 '⇒ 池写入当天拿不到可用涨幅数据，`record_pool` 的 `except` 把异常吞进 `_log` ⇒ **静默失败**。'
+                 '（`refine_shadow_service.record_pool` 是「绝不抛出」设计 —— 影子坏掉不影响选股，这是对的取舍，'
+                 '代价就是静默，本检查正是它的补丁。）',
+        'unfillable': '**不可忠实补写**：整条选股链只对"最新交易日"工作（`screener_service._latest_market_date(db)` ＋ '
+                      '`assert_indicator_ready(db)`），**没有历史日期模式**；`refine_stocks()` 与 `_shadow_record()` 也都不收日期。'
+                      '且该日**完整候选池从未落盘**（台账只存 top10 两份），'
+                      '`scripts/replay_shadow_write.py` 是**另一张影子表**（`strategy_evolution_replay`）与本池无关。'
+                      '⇒ 只能留下缺口并把成因钉住，不用"残缺池"冒充完整池去骗绿。',
+        'verified_at': '2026-10-13',
+    },
+}
+
 
 # ------------------------------------------------------------------ 常量同源（禁手抄路径）
 def paths_from_service(src_text: str) -> dict:
@@ -213,9 +238,20 @@ def main(argv=None) -> int:
         print('     （**这不是通过**。埋点 %s 上线、最新有数据的交易日是 %s ⇒ 尚未经历交易日，属预期未触发。）'
               % (INSTALL_DATE, r['latest']))
         return 0 if args.empty_ok else 2
+    # 2026-10-13：把「已知缺口（有据·不可补）」从红里分出来 —— 但**照原样打印**，不隐藏
+    known = [d for d in r['missing'] if d in KNOWN_GAPS]
+    unexplained = [d for d in r['missing'] if d not in KNOWN_GAPS]
+    if known:
+        print('  📌 已知缺口 %d 个（不判红；成因与"不可补"依据见脚本 KNOWN_GAPS 登记）' % len(known))
+        for d in known:
+            print('     · %s — %s' % (d, KNOWN_GAPS[d]['cause'][:110]))
+            print('       不可补：%s' % KNOWN_GAPS[d]['unfillable'][:110])
+    if not unexplained:
+        print('  ✅ 通过（除上述已知缺口外，窗口 %s 内其余选股日池表都有行；最新数据日 %s）' % (r['window'], r['latest']))
+        return 0
     print('  ❌ 静默失败：%s' % r['why'])
-    for d in r['missing']:
-        print('     缺 %s' % d)
+    for d in unexplained:
+        print('     缺 %s（**未登记为已知缺口** ⇒ 判红）' % d)
     return 1
 
 
