@@ -131,6 +131,9 @@ tr.unknown td{color:var(--ink3)}
   <!-- 区块 B -->
   <section class="panel" id="pB">
     <div class="ptitle"><b>区块 B · 关键盘中 job</b><span class="tag">最近成功时刻 / 距现</span></div>
+    <!-- 2026-10-13 加：置顶汇总横幅 —— 自检表在 job 表**下方**，报错行会被挤到折叠线以下
+         （实测：4 颗报错全在折叠下，一眼看不见 ⇒ 等于白做）⇒ 把"有几颗没过"顶到最上面。 -->
+    <div id="bBanner"></div>
     <div class="scroll"><table id="bTable"><thead><tr><th>job</th><th>周期</th><th>最近成功</th><th>距现</th><th>状态</th></tr></thead><tbody></tbody></table>
     <!-- 2026-10-13 DSH 加：dsh-cron「每日自检」健康面（老大令「把它和同类日检接进 B 区块」）。
          它们在 DSH 那侧跑，`data-<date>.log` 里**没有**包裹行 ⇒ 只能从 dsh-cron API 取。 -->
@@ -368,8 +371,20 @@ function render(ov, err, opts){
     /* 区块 B 续：dsh-cron 每日自检（2026-10-13 加） */
     var hdr = el('bCronHdr'), tb2 = el('bCron'), note = el('bCronNote');
     var body2 = tb2.tBodies[0];
+    var bb = el('bBanner');
+    bb.innerHTML = '';
     body2.innerHTML = '';
     var cc = ov ? ov.cron_checks : null;   // 字段缺失（服务未重启到新版）也算「未知」，不装看不见
+    /* 置顶横幅：只要有「报错/没跑成/超期」，就把名字顶到最上面（含计数），不让它躺在折叠线下 */
+    if (cc && cc.available === true){
+      var badOnes = (cc.items || []).filter(function(x){ return x.status === 'error' || x.status === 'warn' || x.status === 'stale'; });
+      if (badOnes.length){
+        var names = badOnes.map(function(x){ return String(x.title).replace(/（.*$/, '').replace(/·.*$/, ''); });
+        bb.innerHTML = '<div class="alert-big" style="font-size:15px;padding:4px 2px 7px">'
+          + '⚠ 每日自检 <b>' + badOnes.length + '</b> 颗未通过：' + esc(names.join(' · ').slice(0, 76))
+          + '</div>';
+      }
+    }
     if (err || !cc || cc.available !== true){
       hdr.style.display = 'block'; tb2.style.display = 'table';
       body2.innerHTML = '<tr class="unknown"><td colspan="5">未知 —— '
