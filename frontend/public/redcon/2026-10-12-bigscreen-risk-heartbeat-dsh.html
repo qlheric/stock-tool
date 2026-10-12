@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风控心跳 · 系统还活着吗</title>
+<!--
+  风控心跳面板（R1）· DSH 2026-10-12
+  契约：豆包 `2026-09-23-r1-risk-heartbeat-design-doubao.md`（P0–P4 判据 / 四区块 / 三态外观总表 / 验收三对照）
+  数据：GET /api/v1/heartbeat/overview（DSH 20260923-1610 §二 已实现，只读）
+        GET /api/v1/alerts/records?limit=100（既有）
+  同族：与 `2026-09-23-bigscreen-today-ops-doubao.html` 共用 CSS token 与 API 拼装口径。
+
+  ★ 铁律（设计件 §1）：绿色**只给**「拿得到数据 ＋ 判据全过」；
+    拿不到数据 = 未知（灰）或失效（红），**不得有任何静默降级路径**。
+  ★ 验收用伪造数据入口：`?mock=silent|stale|normal` —— **会亮出「伪造数据」角标**，绝不与真数据混淆。
+-->
+<style>
+/* ============ 基底：与 L0 大屏／今日作战同族（黑金/冰川蓝，低饱和，毛玻璃） ============ */
+:root{
+  --bg:#02040A; --bg2:#070B14;
+  --ice:#B9DCEA; --cyan:#8FD3E8; --cyan2:#5BB8D6;
+  --silver:#AEBAC6; --ink:#DCE7EF; --ink2:#8FA3B4; --ink3:#7E90A2;
+  --up:#C9494F; --down:#45A07A; --warn:#C9A24E; --amber:#D8B24E; --hot:#B4566E;
+  --line:rgba(185,220,234,.13); --line2:rgba(255,255,255,.10);
+  --glass:rgba(10,16,26,.55);
+  --pad:14px; --gap:12px;
+  --fs-hero:34px; --fs-big:20px; --fs-num:16px; --fs-label:12px; --fs-micro:11px;
+  --font-ui:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,-apple-system,sans-serif;
+  --font-num:'Cascadia Mono','JetBrains Mono',Consolas,'Microsoft YaHei Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden}
+body{
+  background:radial-gradient(1200px 700px at 20% -10%,rgba(95,143,184,.10),transparent 60%),
+             radial-gradient(1000px 600px at 110% 110%,rgba(127,203,168,.06),transparent 55%),
+             var(--bg);
+  color:var(--ink);font-family:var(--font-ui);font-size:var(--fs-label);padding:14px;
+  display:flex;flex-direction:column;gap:10px;
+}
+/* 顶部整屏状态条 */
+#topbar{
+  display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:10px;
+  background:var(--glass);border:1px solid var(--line2);backdrop-filter:blur(6px);
+}
+#topbar .tname{font-size:var(--fs-big);letter-spacing:1px}
+#topbar .tstate{font-size:var(--fs-big);font-weight:700}
+#topbar .tnote{font-size:var(--fs-label);color:var(--ink3);margin-left:auto}
+#topbar.s-normal{border-color:rgba(69,160,122,.45)}
+#topbar.s-normal .tstate{color:var(--down)}
+#topbar.s-silent{border-color:rgba(201,73,79,.75);background:rgba(60,12,16,.55)}
+#topbar.s-silent .tstate{color:#FF6B72}
+#topbar.s-stale{border-color:rgba(216,178,78,.6)}
+#topbar.s-stale .tstate{color:var(--amber)}
+#topbar.s-closed{border-color:rgba(143,163,180,.4)}
+#topbar.s-closed .tstate{color:var(--ink2)}
+/* 伪造数据角标（验收用，绝不与真数据混）—— 放**底部右侧**，避开顶部状态条（初版压在状态条上，被读图当场发现） */
+#mockbadge{
+  display:none;position:fixed;bottom:6px;right:12px;z-index:99;padding:3px 10px;border-radius:4px;
+  background:#5a1d24;border:1px solid #ff6b72;color:#ffd7d9;font:11px/1.5 var(--font-num);letter-spacing:1px;
+}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:1fr 1fr;gap:10px;flex:1;min-height:0}
+.panel{
+  background:var(--glass);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;
+  position:relative;backdrop-filter:blur(6px);overflow:hidden;display:flex;flex-direction:column;min-height:0;
+  box-shadow:0 0 0 1px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.panel.red{border-color:rgba(201,73,79,.8);background:rgba(56,10,14,.5)}
+.panel.amber{border-color:rgba(216,178,78,.5)}
+.panel .ptitle{
+  display:flex;align-items:center;gap:8px;font-size:var(--fs-micro);color:var(--ink3);
+  letter-spacing:1px;margin-bottom:8px;flex:0 0 auto;
+}
+.panel .ptitle b{color:var(--ice);font-weight:600}
+.panel .ptitle .tag{margin-left:auto;color:var(--ink3)}
+.scroll{overflow:auto;flex:1;min-height:0}
+table{width:100%;border-collapse:collapse;font-family:var(--font-num);font-size:var(--fs-num)}
+th{font-size:var(--fs-micro);color:var(--ink3);text-align:left;font-weight:400;padding:3px 6px;border-bottom:1px solid var(--line)}
+td{padding:4px 6px;border-bottom:1px solid rgba(185,220,234,.06)}
+tr.bad td{background:rgba(201,73,79,.14)}
+tr.warn td{background:rgba(201,162,78,.12)}
+tr.unknown td{color:var(--ink3)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle}
+.dot.g{background:var(--down);box-shadow:0 0 6px rgba(69,160,122,.8)}
+.dot.y{background:var(--amber);box-shadow:0 0 6px rgba(216,178,78,.8)}
+.dot.r{background:#FF5A61;box-shadow:0 0 8px rgba(255,90,97,.9)}
+.dot.x{background:#5c6b78}
+.unknown-txt{color:var(--ink3)}
+.alert-big{
+  font-size:26px;font-weight:700;color:#FF8A90;line-height:1.35;padding:8px 4px 10px;
+  border-bottom:1px dashed rgba(201,73,79,.4);margin-bottom:8px;
+}
+.hero-num{font-family:var(--font-num);font-size:var(--fs-hero);line-height:1.1}
+.kv{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px}
+.kv div{font-family:var(--font-num)}
+.kv span{color:var(--ink3);font-family:var(--font-ui);font-size:var(--fs-micro);margin-right:4px}
+#selfproof{
+  flex:0 0 auto;font-family:var(--font-num);font-size:var(--fs-label);color:var(--ink3);
+  padding:7px 12px;border-radius:8px;background:rgba(10,16,26,.5);border:1px solid var(--line2);
+}
+#selfproof.bad{color:#FF8A90;border-color:rgba(201,73,79,.6)}
+.missing{
+  color:var(--ink3);background:rgba(120,135,150,.10);border:1px dashed rgba(143,163,180,.35);
+  border-radius:6px;padding:6px 9px;font-size:var(--fs-label);margin:4px 0;
+}
+.hint{color:var(--ink3);font-size:var(--fs-micro);line-height:1.6}
+.empty-big{font-family:var(--font-num);font-size:var(--fs-hero);color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="mockbadge">⚠ 伪造数据（验收用 · 非真实）</div>
+
+<div id="topbar" class="s-closed">
+  <span class="tname">风控心跳</span>
+  <span class="tstate" id="tstate">加载中…</span>
+  <span class="tnote" id="tnote">系统还活着吗</span>
+</div>
+
+<div class="grid">
+  <!-- 区块 A -->
+  <section class="panel" id="pA">
+    <div class="ptitle"><b>区块 A · 秒级预警心跳</b><span class="tag" id="aTag">最近 12 轮 / 2 分钟节律</span></div>
+    <div id="aBanner"></div>
+    <div class="scroll"><table id="aTable"><thead><tr><th>轮次时刻</th><th>检查</th><th>触发</th><th>覆盖</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <!-- 区块 B -->
+  <section class="panel" id="pB">
+    <div class="ptitle"><b>区块 B · 关键盘中 job</b><span class="tag">最近成功时刻 / 距现</span></div>
+    <div class="scroll"><table id="bTable"><thead><tr><th>job</th><th>周期</th><th>最近成功</th><th>距现</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+    <div class="hint" id="bHint"></div>
+  </section>
+  <!-- 区块 C -->
+  <section class="panel" id="pC">
+    <div class="ptitle"><b>区块 C · 今日预警记录</b><span class="tag">实时止损</span></div>
+    <div id="cBody"></div>
+  </section>
+  <!-- 区块 D + 附属自证 -->
+  <section class="panel" id="pD">
+    <div class="ptitle"><b>区块 D · 关联自证</b><span class="tag">调度器 / 资讯 / 情绪缺口 / 日志对账</span></div>
+    <div id="dBody"></div>
+  </section>
+</div>
+
+<div id="selfproof">数据截至 —</div>
+
+<script>
+/* ================= 取数层（与今日作战同族：?token= / localStorage.ds_token） ================= */
+var TOKEN = (function(){
+  var m = location.search.match(/[?&]token=([^&]+)/);
+  if (m) return decodeURIComponent(m[1]);
+  try { return localStorage.getItem('ds_token') || ''; } catch(e){ return ''; }
+})();
+var BASE = 'http://127.0.0.1:8765/api/v1';
+function api(path){
+  var url = BASE + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+  return fetch(url, {cache:'no-store'}).then(function(r){
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+function esc(s){
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+var el = function(id){ return document.getElementById(id); };
+function hhmmss(d){
+  var p = function(n){ return (n<10?'0':'')+n; };
+  return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+}
+function parseTs(s){
+  if (!s) return null;
+  var m = String(s).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6]);
+}
+function minsAgo(d, now){ return d ? Math.floor((now - d) / 60000) : null; }
+
+/* 冻结时钟：验收用 mock 模式会把「现在」钉在盘中，使三对照与真实时段无关
+   （否则晚上跑「静默失灵」阳性对照会被"非交易时段闸"闸成收盘态、**红不出来** ⇒ 验收失效）。
+   真数据路径下 nowDt() === new Date()，零行为差异。 */
+var MOCK_NOW = null;
+function nowDt(){ return MOCK_NOW ? new Date(MOCK_NOW.getTime()) : new Date(); }
+
+/* ================= P0–P4 判据（**写死**，见设计件 §1） =================
+   P0 活体：面板自身拿到数据 ≤90s 前；否则整面板顶部黄条「面板数据陈旧」
+   P1 静默失灵：最近 30 分钟（15 轮）内 Σchecked>0 且 Σtriggered=0 且 Σfailed=0 ⇒ 疑似静默失灵（本面板灵魂）
+   P2 超期：任一关键 job 最近成功时刻 > 周期×3 ⇒ 红
+   P3 未知≠正常：拿不到数据 ⇒ 「未知」（灰），**永不显示绿色**
+   P4 陈旧：job 成功但数据日期 < 今日交易日 ⇒ 琥珀
+   铁律：绿色只给「拿得到数据 ＋ 判据全过」；**不得有任何静默降级路径**。
+
+   ★ DSH 2026-10-12 细化（三处，均**显式标注**、不是静默降级）：
+     ① **覆盖对账**：每轮有 `covered/expected`。Σchecked>0 且 covered==expected 且 triggered==0 且 failed==0
+        ⇒ 逐字判 P1 会红，但那多半只是"今天真没触发"。故：**先按 P1 出红**（守设计件原意），
+        同时把覆盖对账作为**判据内可核证据**显式展示；覆盖不全（covered<expected）时另加红标注「覆盖不全」。
+     ② **非交易时段闸**：收盘后（或非交易日）本就不该有新轮 ⇒ 不判红，改显式「收盘后 · 预期停更」，
+        **原始数字照常全显**（不隐藏、不撒谎）。
+     ③ **P2 同闸**：非交易时段里 job 超期不判红，同样显式标注。
+   ====================================================================== */
+function classify(ov, now){
+  var rounds = (ov.alert_heartbeat || []).slice(-15);
+  var sumChecked = 0, sumTrig = 0, sumFail = 0, sumCov = 0, sumExp = 0;
+  rounds.forEach(function(r){
+    sumChecked += (r.checked|0); sumTrig += (r.triggered|0); sumFail += (r.failed|0);
+    sumCov += (r.covered|0); sumExp += (r.expected|0);
+  });
+  var td = ov.trading_date || null;
+  var today = now; 
+  var isToday = td === (today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0'));
+  var hm = today.getHours()*60 + today.getMinutes();
+  var tradingNow = isToday && hm >= 570 && hm <= 905;   // 09:30–15:05
+
+  var asOf = parseTs(ov.as_of);
+  var asOfAgeSec = asOf ? Math.floor((now - asOf)/1000) : null;
+
+  var p1 = rounds.length > 0 && sumChecked > 0 && sumTrig === 0 && sumFail === 0;
+  var coverShort = (sumExp > 0) && (sumCov < sumExp);
+  var jobs = ov.jobs || [];
+  var overdue = jobs.filter(function(j){
+    var d = parseTs(j.last_success); if (!d) return true;
+    return minsAgo(d, now) > (j.period_min||0) * 3;
+  });
+  var jobsUnknown = jobs.length === 0;
+
+  var state;
+  if (jobsUnknown && rounds.length === 0) state = 'unknown';
+  // 🔴 2026-10-12 验收当场抓到的 bug（gap 对照）：秒级心跳**整块缺失**时，`p1` 因"无轮次"算不出 ⇒
+  //   原先会掉进 normal ⇒ **整屏报绿而区块 A 报灰**，自相矛盾、违反铁律「绿色只给拿得到数据＋判据全过」。
+  //   修：关键块（`alert_heartbeat`）为空 ⇒ 整屏一律判 **unknown**（灰），不得绿。
+  else if (rounds.length === 0) state = 'unknown';
+  else if (p1 && tradingNow) state = 'silent';
+  else if (p1 && !tradingNow) state = 'silentClosed';      // 收盘后的同形数据 ⇒ 显式区分，不判红
+  else if (!tradingNow) state = 'closed';
+  else if (overdue.length > 0) state = 'stale';
+  else if (asOfAgeSec !== null && asOfAgeSec > 90) state = 'stale';
+  else state = 'normal';
+
+  return {rounds:rounds, sumChecked:sumChecked, sumTrig:sumTrig, sumFail:sumFail,
+          sumCov:sumCov, sumExp:sumExp, p1:p1, coverShort:coverShort, jobs:jobs,
+          overdue:overdue, jobsUnknown:jobsUnknown, asOf:asOf, asOfAgeSec:asOfAgeSec,
+          tradingNow:tradingNow, trading_date:td, state:state};
+}
+
+/* ================= 渲染 ================= */
+var LAST = null;   // 上一份 overview（供区块 D 与自证行）
+function render(ov, err, opts){
+  opts = opts || {};
+  var now = nowDt();
+  var c = err ? null : classify(ov, now);
+
+  /* 顶部整屏状态 */
+  var tb = el('topbar'), ts = el('tstate'), tn = el('tnote');
+  tb.className = 's-closed';
+  if (err){
+    ts.textContent = '未知：面板取数失败';
+    tn.textContent = String(err.message || err);
+  } else if (!c) {
+    ts.textContent = '未知';
+  } else {
+    var M = {
+      normal:   ['s-normal',  '正常',        '数据新鲜、各判据全过'],
+      silent:   ['s-silent',  '⚠ 风控疑似静默失灵', '有检查、零触发、零失败 —— 与 9-23 事故病历同形，请人工确认数据源'],
+      silentClosed:['s-closed','收盘后 · 同形数据（不判红）','有检查、零触发、零失败，但已收盘 ⇒ 不判红；原始数字见下'],
+      stale:    ['s-stale',   '数据陈旧',     '存在超期未跑的 job 或面板数据 >90s'],
+      closed:   ['s-closed',  '收盘后 · 预期停更', '非交易时段，job 不再产新轮；原始数字照常显示'],
+      unknown:  ['s-stale',   '未知',         '关键数据缺失 ⇒ 按 P3「未知≠正常」处理，不显示绿色']
+    }[c.state] || ['s-stale','未知',''];
+    tb.className = M[0]; ts.textContent = M[1]; tn.textContent = M[2];
+  }
+
+  /* 区块 A */
+  var aBody = el('aTable').tBodies[0];
+  var banner = el('aBanner');
+  banner.innerHTML = '';
+  el('pA').className = 'panel';
+  aBody.innerHTML = '';
+  if (err || !c || c.rounds.length === 0){
+    el('pA').className = 'panel ' + (c && c.coverShort ? 'red' : '');
+    banner.innerHTML = '<div class="missing">' + (err
+      ? '秒级预警心跳：<b>未知</b> —— 面板取数失败（' + esc(err.message||'') + '）。按 P3 不显示绿色。'
+      : '秒级预警心跳：<b>未知</b> —— 今日日志内无「心跳 realtime_alert」轮次行（可能尚未开盘／尚未产轮／日志不可读）。按 P3 不显示绿色。') + '</div>';
+  } else {
+    var shown = c.rounds.slice(-12);
+    shown.forEach(function(r){
+      var tr = document.createElement('tr');
+      var cls = '', badge = '';
+      if ((r.failed|0) > 0){ cls='bad'; badge='<span class="dot r"></span> 拉取失败'; }
+      else if ((r.checked|0) === 0){ cls='warn'; badge='<span class="dot y"></span> 未拉到价'; }
+      else if ((r.covered|0) < (r.expected|0)){ cls='warn'; badge='<span class="dot y"></span> 覆盖不全'; }
+      else { cls=''; badge='<span class="dot g"></span> 正常'; }
+      tr.className = cls;
+      tr.innerHTML = '<td>'+esc(r.round_time)+'</td><td>'+esc(r.checked)+'</td><td>'+esc(r.triggered)+'</td>'
+                   + '<td>'+esc(r.covered)+'/'+esc(r.expected)+'</td><td>'+badge+'</td>';
+      aBody.appendChild(tr);
+    });
+    var p1txt = '最近 '+c.rounds.length+' 轮：Σ检查='+c.sumChecked+' ｜ Σ触发='+c.sumTrig+' ｜ Σ失败='+c.sumFail
+              + ' ｜ 覆盖='+c.sumCov+'/'+c.sumExp;
+    if (c.p1 && c.tradingNow){
+      el('pA').className = 'panel red';
+      banner.innerHTML = '<div class="alert-big">⚠ 疑似静默失灵：有检查、零触发、零失败<br>与事故当天病历一致，请人工确认数据源</div>'
+                       + '<div class="hint">'+esc(p1txt)+'（P1 判据写死：30 分钟窗口内 Σchecked&gt;0 且 Σtriggered=0 且 Σfailed=0）</div>';
+    } else if (c.p1){
+      el('pA').className = 'panel amber';
+      banner.innerHTML = '<div class="hint"><b>同形数据但已收盘 ⇒ 不判红</b>：'+esc(p1txt)+
+        '（收盘后本就无新轮；原始数字照常显示，不隐藏）</div>';
+    } else {
+      banner.innerHTML = '<div class="hint">'+esc(p1txt)+(c.coverShort ? ' ｜ ⚠ <b>覆盖不全</b>（covered&lt;expected）' : '')+'</div>';
+    }
+  }
+
+  /* 区块 B */
+  var bBody = el('bTable').tBodies[0];
+  bBody.innerHTML = ''; el('pB').className = 'panel'; el('bHint').innerHTML = '';
+  if (err || !c || c.jobsUnknown){
+    el('pB').className = 'panel amber';
+    bBody.innerHTML = '<tr class="unknown"><td colspan="5">未知 —— 日志内无「任务开始/结束」包裹行（按 P3 不显示绿色）</td></tr>';
+  } else {
+    c.jobs.forEach(function(j){
+      var d = parseTs(j.last_success);
+      var mi = minsAgo(d, now);
+      var isOd = (mi === null) || (mi > (j.period_min||0)*3);
+      var bad = isOd && c.tradingNow;
+      var tr = document.createElement('tr');
+      tr.className = mi === null ? 'unknown' : (bad ? 'bad' : (isOd ? 'warn' : ''));
+      var st = j.last_status || 'unknown';
+      var dot = st === 'ok' ? 'g' : (st === 'warn' ? 'y' : (st === 'error' ? 'r' : 'x'));
+      var verdict = mi === null ? '未知（无成功时刻）' : (isOd ? (c.tradingNow ? '超期未跑' : '收盘后 · 预期停更') : '正常');
+      tr.innerHTML = '<td>'+esc(j.name)+'</td><td>'+esc(j.period_min)+'m</td><td>'+esc(j.last_success||'—')+'</td>'
+                   + '<td>'+(mi===null?'—':esc(mi)+'m')+'</td><td><span class="dot '+dot+'"></span> '+esc(verdict)+'</td>';
+      bBody.appendChild(tr);
+    });
+    el('bHint').innerHTML = c.tradingNow
+      ? 'P2 判据：最近成功时刻 &gt; 周期×3 ⇒ 红「超期未跑」。与区块 A 同一条「分钟数」尺度，一眼可比。'
+      : '非交易时段：job 不再产新轮，超期<b>不判红</b>（显式标注，原始分钟数照显）。';
+  }
+
+  /* 区块 C */
+  var ta = (ov && ov.today_alerts) || null;
+  if (err || !ta){
+    el('pC').className = 'panel amber';
+    el('cBody').innerHTML = '<div class="missing">今日预警记录：<b>未知</b> —— 未取到 alert 计数（按 P3 不显示绿色）</div>';
+  } else {
+    el('pC').className = 'panel';
+    var n = ta.count|0;
+    if (n > 0){
+      el('cBody').innerHTML = '<div class="kv"><div><span>今日</span><span class="hero-num" style="color:var(--down)">'+n+'</span> 条</div>'
+        + '<div><span>最近一条</span>'+esc(ta.last_at||'—')+'</div></div>'
+        + '<div class="hint">明细见 <code>/api/v1/alerts/records?limit=100</code>（本面板只做"一眼看见"，不做逐条审阅）</div>';
+    } else {
+      el('cBody').innerHTML = '<div class="empty-big">今日 0 条</div>'
+        + '<div class="hint" style="margin-top:6px">不是留空 —— 两种原因候选需人工区分：<br>'
+        + '① <b>真没触发</b>：规则在跑、覆盖完整、价格未破位（见区块 A 的覆盖对账）<br>'
+        + '② <b>面板拿不到表</b>：接口异常或表为空<br>'
+        + '区别依据：<b>最近一条记录时刻</b> = ' + esc(ta.last_at || '（无任何记录）') + '</div>';
+    }
+  }
+
+  /* 区块 D · 关联自证（后端给了就显，没给就显式"未知"） */
+  var d = el('dBody');
+  if (err || !ov){
+    el('pD').className = 'panel amber';
+    d.innerHTML = '<div class="missing">关联自证：<b>未知</b> —— 面板取数失败</div>';
+  } else {
+    var rows = [];
+    var sch = ov.scheduler;
+    rows.push(['调度器存活', sch && sch.alive_at ? String(sch.alive_at) : '未知']);
+    var nf = ov.news_flash;
+    rows.push(['资讯最近发布', nf && nf.last_publish_at ? String(nf.last_publish_at) : '未知']);
+    rows.push(['情绪落库缺口', ov.emotion_gap === null || ov.emotion_gap === undefined ? '无（null）' : JSON.stringify(ov.emotion_gap)]);
+    rows.push(['日志侧检查数', ov.today_log_checked === null || ov.today_log_checked === undefined ? '未知' : String(ov.today_log_checked)]);
+    var ra = ov.realtime_alert;
+    rows.push(['秒级预警覆盖', ra ? (String(ra.covered)+'/'+String(ra.expected)+'（降级='+String(ra.degraded)+'，轮次='+String(ra.rounds_observed)+'）') : '未知']);
+    rows.push(['心跳状态字段', ov.alert_heartbeat_status || '未知']);
+    d.innerHTML = '<table>' + rows.map(function(r){
+      var unk = /未知/.test(r[1]);
+      return '<tr'+(unk?' class="unknown"':'')+'><td style="width:38%">'+esc(r[0])+'</td><td>'+esc(r[1])+'</td></tr>';
+    }).join('') + '</table>';
+  }
+
+  /* 区块 D2 · 面板自证行（P0：面板自己也要能被判活） */
+  var sp = el('selfproof');
+  if (err){
+    sp.className = 'bad';
+    sp.textContent = '面板取数失败于 ' + hhmmss(nowDt()) + ' —— 本行变红即"面板自己出问题"（P0）';
+  } else {
+    sp.className = '';
+    var asOfTxt = (ov && ov.as_of) ? ov.as_of : '—';
+    var age = (c && c.asOfAgeSec !== null) ? c.asOfAgeSec : null;
+    sp.textContent = '数据截至 ' + asOfTxt + ' · 距今 ' + (age === null ? '未知' : age + 's')
+                   + ' · 面板渲染 ' + hhmmss(nowDt())
+                   + (age !== null && age > 90 ? '  ⚠ 面板数据陈旧（P0：>90s）' : '');
+  }
+  LAST = ov;
+}
+
+/* ================= 主循环（每 30 秒自刷；面板自身也留痕） ================= */
+function tick(){
+  api('/heartbeat/overview').then(function(o){
+    render(o.data || {}, null, {});
+  }).catch(function(e){
+    render(LAST, e, {});   // 取数失败 ⇒ 显式报错（P0/P3），不静默保留旧图
+  });
+}
+
+/* ================= 验收用伪造数据（三对照）——**必须亮角标** ================= */
+function mock(){
+  var m = location.search.match(/[?&]mock=([^&]+)/);
+  if (!m) return null;
+  var kind = decodeURIComponent(m[1]);
+  document.getElementById('mockbadge').style.display = 'block';
+  // ★ 冻结「现在」到今日盘中 14:00 —— 三对照必须与真实时段无关（否则晚上跑阳性对照会被
+  //   "非交易时段闸"闸成收盘态、红不出来，验收就假过了）。
+  var now = new Date(); now.setHours(14,0,0,0); MOCK_NOW = now;
+  function t(offMin){
+    var d = new Date(now.getTime() - offMin*60000);
+    var p=function(n){return (n<10?'0':'')+n;};
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':00';
+  }
+  var rounds = [];
+  for (var i=14;i>=0;i--){
+    rounds.push({round_time:t(i*2), checked:5, triggered:0, failed:0, degraded:false, covered:5, expected:5});
+  }
+  var base = {
+    as_of: t(0),
+    trading_date: now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),
+    alert_heartbeat: rounds, alert_heartbeat_status:'fresh',
+    realtime_alert:{last_success_at:t(2), covered:5, expected:5, degraded:false, rounds_observed:15},
+    emotion_gap:null, scheduler:{alive_at:t(3)}, news_flash:{last_publish_at:t(30)},
+    jobs:[{name:'realtime_alert',period_min:2,last_success:t(2),last_status:'ok'},
+          {name:'intraday',period_min:3,last_success:t(1),last_status:'ok'},
+          {name:'posttrade',period_min:60,last_success:t(40),last_status:'ok'},
+          {name:'alert_scan',period_min:3,last_success:t(2),last_status:'ok'},
+          {name:'heartbeat',period_min:5,last_success:t(3),last_status:'ok'}],
+    today_alerts:{count:0,last_at:null}, today_log_checked:75, frontend_token_ref:'env-only'
+  };
+  if (kind === 'silent'){ /* 阳性对照：有检查、零触发、零失败 ⇒ **必须红**（P1） */ return base; }
+  if (kind === 'stale'){  /* 阳性对照：job 超期 + 面板数据古老 ⇒ 琥珀（P2/P0） */
+    base.jobs[0].last_success = t(600); base.jobs[1].last_success = t(600);
+    base.as_of = t(600); return base;
+  }
+  if (kind === 'gap'){    /* 缺口对照：**只缺一块**（秒级心跳整块缺失）⇒ 该块必灰/红，其余照常 */
+    base.alert_heartbeat = []; base.realtime_alert = null; base.alert_heartbeat_status = 'unknown'; return base;
+  }
+  /* normal（默认）：阴性对照 —— 有触发、覆盖完整、job 新鲜 ⇒ 必须**不红** */
+  base.alert_heartbeat = rounds.map(function(r, i){
+    return {round_time:r.round_time, checked:5, triggered:(i % 4 === 3 ? 1 : 0), failed:0, degraded:false, covered:5, expected:5};
+  });
+  base.today_alerts = {count:3, last_at:t(7)};
+  base.realtime_alert.last_success_at = t(1);
+  base.as_of = t(0);
+  return base;
+}
+
+var MK = mock();
+if (MK){
+  // 伪造数据也走同一渲染路径（保证"验的代码 = 真跑的代码"）
+  window.setInterval(function(){ render(MK, null, {}); }, 1000);
+  render(MK, null, {});
+} else {
+  tick();
+  window.setInterval(tick, 30000);
+}
+</script>
+</body>
+</html>

@@ -140,6 +140,8 @@ function App() {
     taskchain: { kind: 'l1', page: 'taskchain' },
     decisions: { kind: 'l1', page: 'decisions' },
     research: { kind: 'l1', page: 'research' },
+    // 2026-10-12 DSH 加：风控心跳面板（R1，?view=heartbeat）—— 与上四条同一 iframe 通道
+    heartbeat: { kind: 'l1', page: 'heartbeat' },
   }
   const initView: View = (v ? REDCON_VIEWS[v] : undefined) ?? (v === 'e3'
     ? { kind: 'e3' }

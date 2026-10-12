@@ -23,6 +23,10 @@ export const REDCON_L1 = {
   taskchain: '2026-09-20-recon-view-L1-taskchain-doubao.html',
   decisions: '2026-09-20-recon-view-L1-decisions-doubao.html',
   research: '2026-09-20-recon-view-L1-research-doubao.html',
+  // 2026-10-12 DSH 加：风控心跳面板（R1）——「系统还活着吗」仪表，与今日作战同族独立件。
+  // 落点依据：设计件 `2026-09-23-r1-risk-heartbeat-design-doubao.md` §5「方案 A 独立件」（否决 B 语义混排 / C 1MB 三维件改造）。
+  // 走同一 iframe 通道 ⇒ v7 主大屏（1.07MB）**一字节未动**。
+  heartbeat: '2026-10-12-bigscreen-risk-heartbeat-dsh.html',
 } as const
 
 export type L1Key = keyof typeof REDCON_L1
