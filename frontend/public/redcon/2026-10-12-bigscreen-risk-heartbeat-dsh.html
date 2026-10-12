@@ -144,16 +144,36 @@ tr.unknown td{color:var(--ink3)}
 <div id="selfproof">数据截至 —</div>
 
 <script>
-/* ================= 取数层（与今日作战同族：?token= / localStorage.ds_token） ================= */
-var TOKEN = (function(){
+/* ================= 取数层 =================
+   ⚠️ 2026-10-12：**不要照抄今日作战件的 `ds_token` ＋ `?token=` 口径** ——
+   本仓 App（`src/lib/client.ts:1207`）用的是 `localStorage.stockpulse_token` ＋ **Authorization 头**，
+   并在注释里写明「**避免 token 明文进 URL**，防局域网嗅探 / access log 泄露」。
+   兄弟件用 `ds_token` ⇒ 在应用 iframe 里（无 URL token、键名也不对）**取不到数**。
+   本件的取数顺序（**先安全、后可单测**）：
+     ① Authorization: Bearer ← `localStorage.stockpulse_token`（App 真实口径）
+     ② `?token=`（供**单独打开本件**做验收/排障用，不进 App 链路）
+     ③ `localStorage.ds_token`（兼容旧件口径，兜底）
+*/
+function readToken(){
   var m = location.search.match(/[?&]token=([^&]+)/);
-  if (m) return decodeURIComponent(m[1]);
-  try { return localStorage.getItem('ds_token') || ''; } catch(e){ return ''; }
-})();
+  if (m) return { tok: decodeURIComponent(m[1]), via: 'url' };
+  try {
+    var t = localStorage.getItem('stockpulse_token');
+    if (t) return { tok: t, via: 'app' };
+    var d = localStorage.getItem('ds_token');
+    if (d) return { tok: d, via: 'legacy' };
+  } catch(e){}
+  return { tok: '', via: 'none' };
+}
 var BASE = 'http://127.0.0.1:8765/api/v1';
 function api(path){
-  var url = BASE + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
-  return fetch(url, {cache:'no-store'}).then(function(r){
+  var url = BASE + path;
+  var t = readToken();
+  var opt = { cache: 'no-store' };
+  if (t.via === 'url') url += (path.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(t.tok);
+  else if (t.tok) opt.headers = { authorization: 'Bearer ' + t.tok };
+  return fetch(url, opt).then(function(r){
+    if (r.status === 401) throw new Error('HTTP 401（未通过鉴权：App 口径读 localStorage.stockpulse_token，本页读到 ' + t.via + '）');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   });
