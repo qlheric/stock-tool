@@ -17,7 +17,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
+import urllib.request
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -91,6 +93,104 @@ _HEARTBEAT_ROUNDS = 15   # 契约：秒级预警最近 15 轮
 # 否则「正常静默」与「真挂了」长得一模一样，正是本面板要消灭的那类病。
 # 静默点后**仅当当日已有成功留痕**才判 `ok`；全天没留痕仍是 `unknown`（不掩盖真故障）。
 _QUIET_AFTER = {"realtime_alert": "15:05", "intraday": "15:05", "alert_scan": "15:05"}
+
+# ---- dsh-cron「每日自检」健康面（2026-10-13 DSH 加 · 老大令「把它和同类日检接进 B 区块」）----
+#
+# **为什么必须走 dsh-cron API，而不是像 jobs[] 那样读日志**：
+#   这些自检是 **dsh-cron 任务**（跑在 DSH 那侧），**不在本进程的调度器里** ⇒
+#   `logs/data-<date>.log` 里**根本没有它们的「任务开始/结束」包裹行** ⇒ 现口径永远看不见它们。
+#   它们的成败只留在 dsh-cron 的任务历史里 ⇒ 只能从那里取。
+#
+# **实证（2026-10-12 DSH 亲查）**：`22:32 知识库收尾自检` 近三次为
+#   `10-09 missed（服务离线）→ 10-11 skipped（并发挤占）→ 10-12 error（台账校验 FAIL）`
+#   ⇒ **自 10-09 起就没绿过，而没有任何人被告知** —— 与 9-23 事故同族（失败没人看见）。
+#   这正是本面板存在的理由，所以在 B 区块给它一个位置。
+_CRON_API = "http://127.0.0.1:19387/dsh-cron/tasks"
+_CRON_TIMEOUT = 4.0
+_CRON_MAX = 12
+# 「每日型」= 分钟 数字 + 小时 数字 + 日/月 通配（含 1-5 这类工作日限定）；`*/N` 型（高频）不算。
+_CRON_DAILY_RE = re.compile(r"^\d{1,2}\s+\d{1,2}\s+\*\s+\*\s+\*$")
+# 只看「自检/核验」类：宁可窄（漏了不误亮），不宽（宽了会把一堆无关任务塞满 B 区块）
+_CRON_KEYWORDS = ("自检", "核验", "巡检", "守卫", "治理")
+# 日检的「超期」线：给 1.5 倍周期宽限（36h）。**不套 P2 的 周期×3**——
+# 日检若用 ×3 = 3 天，「连续两晚没跑成」都还是绿的，正好放过我们要抓的那类。
+_CRON_STALE_HOURS = 36.0
+
+
+def _cron_daily_checks(now: dt.datetime) -> dict | None:
+    """读 dsh-cron 任务表，筛出「每日型自检」并判超期/状态。**拿不到一律 None（unknown）**。
+
+    铁律（与全模块一致）：**不编绿**。取不到 ⇒ `None`，由上层透出 `null`，
+    前端按 P3 显示「未知（灰）」并写明原因 —— 绝不用空列表冒充「查过了、都没问题」。
+    """
+    try:
+        req = urllib.request.Request(_CRON_API, headers={"accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=_CRON_TIMEOUT) as r:
+            payload = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception as exc:  # noqa: BLE001  —— 网络/解析失败都只是「拿不到」，不是「没问题」
+        return {"available": False, "reason": "%s: %s" % (type(exc).__name__, str(exc)[:120]), "items": []}
+
+    tasks = payload.get("tasks") if isinstance(payload, dict) else payload
+    if isinstance(tasks, dict):
+        tasks = list(tasks.values())
+    if not isinstance(tasks, list):
+        return {"available": False, "reason": "响应里没有 tasks 列表", "items": []}
+
+    items: list[dict] = []
+    for t in tasks:
+        if not isinstance(t, dict):
+            continue
+        title = str(t.get("title") or "")
+        sched = str(t.get("schedule") or "").strip()
+        if not _CRON_DAILY_RE.match(sched):
+            continue
+        if not any(k in title for k in _CRON_KEYWORDS):
+            continue
+        last_at_ms = t.get("lastRunAt")
+        last_run = None
+        minutes_ago = None
+        if last_at_ms:
+            try:
+                last_run_dt = dt.datetime.fromtimestamp(last_at_ms / 1000.0)
+                last_run = last_run_dt.strftime(_TFMT)
+                minutes_ago = int((now - last_run_dt).total_seconds() // 60)
+            except (TypeError, ValueError, OverflowError, OSError):
+                last_run, minutes_ago = None, None
+        st = str(t.get("lastStatus") or "")
+        # 判据（顺序即优先级）：报错 > 没跑成 > 无留痕 > 超期 > 正常
+        if st == "error":
+            verdict = "error"
+        elif st in ("missed", "skipped", "timeout"):
+            verdict = "warn"
+        elif last_run is None:
+            verdict = "unknown"
+        elif minutes_ago is not None and minutes_ago > _CRON_STALE_HOURS * 60:
+            verdict = "stale"
+        else:
+            verdict = "ok"
+        items.append({
+            "id": t.get("id"),
+            "title": title,
+            "schedule": sched,
+            "last_run": last_run,          # 拿不到 ⇒ null（**不编 0**）
+            "last_status": st or None,
+            "minutes_ago": minutes_ago,
+            "status": verdict,
+            "active": t.get("status") == "active",
+        })
+
+    # 差的排前面（error → warn → stale → unknown → ok），同档按越久没跑越前
+    order = {"error": 0, "warn": 1, "stale": 2, "unknown": 3, "ok": 4}
+    items.sort(key=lambda x: (order.get(x["status"], 9), -(x["minutes_ago"] or 0)))
+    return {
+        "available": True,
+        "reason": None,
+        "source": _CRON_API,
+        "stale_after_hours": _CRON_STALE_HOURS,
+        "items": items[:_CRON_MAX],
+        "matched": len(items),
+        "shown": min(len(items), _CRON_MAX),
+    }
 
 
 def _log_path(trading_date: str) -> Path:
@@ -273,6 +373,8 @@ def get_overview(db) -> dict:
         # 情绪落库缺行（派单 `20261004-0850`；**纯只读透出，不接任何门/任何 if**）
         # `null` = 当日**没有**缺行观测（正常日不落该行 ⇒ 不误亮）；非 null = 该有行而没有。
         "emotion_gap": emotion_gap,
+        # dsh-cron 每日自检（2026-10-13 DSH 加 · 老大令）；拿不到 ⇒ 内部 available=False ⇒ 面板显「未知（灰）」
+        "cron_checks": _cron_daily_checks(now),
         "scheduler": {"alive_at": _scheduler_alive_at()},
         "news_flash": {"last_publish_at": last_flash},
         "jobs": jobs,

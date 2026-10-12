@@ -104,6 +104,11 @@ tr.unknown td{color:var(--ink3)}
   border-radius:6px;padding:6px 9px;font-size:var(--fs-label);margin:4px 0;
 }
 .hint{color:var(--ink3);font-size:var(--fs-micro);line-height:1.6}
+/* 区块 B 内的分组小标题（2026-10-13 加：dsh-cron 每日自检） */
+.subhdr{
+  margin:9px 0 3px;padding-top:7px;border-top:1px dashed var(--line);
+  font-size:var(--fs-micro);color:var(--cyan2);letter-spacing:1px;
+}
 .empty-big{font-family:var(--font-num);font-size:var(--fs-hero);color:var(--warn)}
 </style>
 </head>
@@ -126,7 +131,13 @@ tr.unknown td{color:var(--ink3)}
   <!-- 区块 B -->
   <section class="panel" id="pB">
     <div class="ptitle"><b>区块 B · 关键盘中 job</b><span class="tag">最近成功时刻 / 距现</span></div>
-    <div class="scroll"><table id="bTable"><thead><tr><th>job</th><th>周期</th><th>最近成功</th><th>距现</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="bTable"><thead><tr><th>job</th><th>周期</th><th>最近成功</th><th>距现</th><th>状态</th></tr></thead><tbody></tbody></table>
+    <!-- 2026-10-13 DSH 加：dsh-cron「每日自检」健康面（老大令「把它和同类日检接进 B 区块」）。
+         它们在 DSH 那侧跑，`data-<date>.log` 里**没有**包裹行 ⇒ 只能从 dsh-cron API 取。 -->
+    <div class="subhdr" id="bCronHdr" style="display:none">dsh-cron · 每日自检</div>
+    <table id="bCron" style="display:none"><thead><tr><th>自检</th><th>排期</th><th>最近一次</th><th>距现</th><th>状态</th></tr></thead><tbody></tbody></table>
+    <div id="bCronNote" class="hint"></div>
+    </div>
     <div class="hint" id="bHint"></div>
   </section>
   <!-- 区块 C -->
@@ -353,6 +364,41 @@ function render(ov, err, opts){
     el('bHint').innerHTML = c.tradingNow
       ? 'P2 判据：最近成功时刻 &gt; 周期×3 ⇒ 红「超期未跑」。与区块 A 同一条「分钟数」尺度，一眼可比。'
       : '非交易时段：job 不再产新轮，超期<b>不判红</b>（显式标注，原始分钟数照显）。';
+
+    /* 区块 B 续：dsh-cron 每日自检（2026-10-13 加） */
+    var hdr = el('bCronHdr'), tb2 = el('bCron'), note = el('bCronNote');
+    var body2 = tb2.tBodies[0];
+    body2.innerHTML = '';
+    var cc = ov ? ov.cron_checks : null;   // 字段缺失（服务未重启到新版）也算「未知」，不装看不见
+    if (err || !cc || cc.available !== true){
+      hdr.style.display = 'block'; tb2.style.display = 'table';
+      body2.innerHTML = '<tr class="unknown"><td colspan="5">未知 —— '
+        + (err ? '面板取数失败' : (cc && cc.reason ? '取不到 dsh-cron：' + esc(cc.reason) : '接口里暂无 `cron_checks` 字段（服务未重启到含本字段的版本）'))
+        + '（按 P3 不显示绿色）</td></tr>';
+      note.innerHTML = '这些自检在 <b>DSH 侧</b>跑，日志里没有它们的包裹行 ⇒ 只能从 dsh-cron 取；取不到就显「未知」，<b>不用空表冒充"都没问题"</b>。';
+    } else {
+      var items = cc.items || [];
+      hdr.style.display = 'block'; tb2.style.display = 'table';
+      if (!items.length){
+        body2.innerHTML = '<tr class="unknown"><td colspan="5">未知 —— 本次筛出的「每日自检」为 0 条（可能关键词/排期口径未命中）</td></tr>';
+      } else {
+        items.forEach(function(it){
+          var tr = document.createElement('tr');
+          var st = it.status;
+          tr.className = st === 'error' ? 'bad' : (st === 'warn' || st === 'stale' ? 'warn' : (st === 'unknown' ? 'unknown' : ''));
+          var dot = st === 'ok' ? 'g' : (st === 'error' ? 'r' : (st === 'unknown' ? 'x' : 'y'));
+          var label = {ok:'正常', error:'报错', warn:'上次没跑成', stale:'超期未跑', unknown:'未知'}[st] || st;
+          tr.innerHTML = '<td title="' + esc(it.title) + '">' + esc(String(it.title).slice(0, 16)) + '</td>'
+                       + '<td>' + esc(it.schedule) + '</td>'
+                       + '<td>' + esc(it.last_run || '—') + '</td>'
+                       + '<td>' + (it.minutes_ago === null || it.minutes_ago === undefined ? '—' : esc(Math.floor(it.minutes_ago / 60) + 'h' + String(it.minutes_ago % 60).padStart(2, '0'))) + '</td>'
+                       + '<td><span class="dot ' + dot + '"></span> ' + esc(label) + (it.last_status && st !== 'ok' ? '（' + esc(it.last_status) + '）' : '') + '</td>';
+          body2.appendChild(tr);
+        });
+      }
+      note.innerHTML = '源 ' + esc(cc.source || 'dsh-cron') + ' ｜ 命中 ' + esc(cc.matched) + ' 条 / 显示 ' + esc(cc.shown)
+        + ' ｜ 超期线 ' + esc(cc.stale_after_hours) + 'h（日检用 1.5 倍周期，<b>不套 P2 的 ×3</b> —— ×3=3 天会放过"连续两晚没跑成"）';
+    }
   }
 
   /* 区块 C */
@@ -452,7 +498,14 @@ function mock(){
           {name:'posttrade',period_min:60,last_success:t(40),last_status:'ok'},
           {name:'alert_scan',period_min:3,last_success:t(2),last_status:'ok'},
           {name:'heartbeat',period_min:5,last_success:t(3),last_status:'ok'}],
-    today_alerts:{count:0,last_at:null}, today_log_checked:75, frontend_token_ref:'env-only'
+    today_alerts:{count:0,last_at:null}, today_log_checked:75, frontend_token_ref:'env-only',
+    // dsh-cron 每日自检（2026-10-13 加）—— 伪造数据里也带一组，保证 mock 路径同样走到这段渲染
+    cron_checks:{available:true, reason:null, source:'(mock) dsh-cron', stale_after_hours:36,
+      matched:3, shown:3, items:[
+        {id:'cron_j17ytyo', title:'知识库收尾自检', schedule:'32 22 * * *', last_run:t(60), last_status:'error', minutes_ago:60, status:'error', active:true},
+        {id:'cron_eywhrm1', title:'候选池埋点·活体检查', schedule:'31 21 * * 1-5', last_run:t(200), last_status:'success', minutes_ago:200, status:'ok', active:true},
+        {id:'cron_x', title:'战报落地核验', schedule:'17 22 * * *', last_run:t(30), last_status:'success', minutes_ago:30, status:'ok', active:true}
+      ]}
   };
   if (kind === 'silent'){ /* 阳性对照：有检查、零触发、零失败 ⇒ **必须红**（P1） */ return base; }
   if (kind === 'stale'){  /* 阳性对照：job 超期 + 面板数据古老 ⇒ 琥珀（P2/P0） */
