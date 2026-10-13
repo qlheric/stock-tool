@@ -35,7 +35,14 @@ import re
 import sys
 
 ROOT = r"G:/workagent1/stock-tool"
-SKIP = (".venv", "node_modules", "archive", ".git", "__pycache__")
+SKIP = (".venv", "node_modules", "archive", ".git", "__pycache__", "_dsh_tmp")
+
+# 2026-10-13 DSH 修 **扫描范围**：原 SKIP 不含 `_dsh_tmp` ⇒ 该门把**临时/侦察脚本**也当违规。
+#   实测（10-13 07:55 门 RED 5 件）**五件全在 `_dsh_tmp/`**：Claude 的 `r502/r503/*` 三件 ＋
+#   我昨晚的两件侦察脚本 ⇒ 门**永久红**，而它们**gitignored、从不入任何运行链**（不进 cron、不进服务）。
+#   口径：本门管的是「会被调度/被调用执行的脚本」；`_dsh_tmp/` 是 scratch（用完即弃、不入链）
+#   ⇒ 按 `SKIP` 同族处理（与 `.venv`/`archive` 同类：不是运行件）。
+#   ⚠ 若某件从 `_dsh_tmp/` **毕业**进入运行链，它必须落回受管目录并过本门 —— 别把它留在 scratch 里跑。
 
 # 范围口径（v1.8.12③）：以下 2 件是**一次性件**（`v1.8.30③` 用完即删），
 # 已由 DSH 在派单 `20260920-1950` §四 明确排除出改动面 ⇒ 默认不计违规、**但每次输出都显式列出**。
