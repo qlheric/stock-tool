@@ -13,7 +13,7 @@
 import datetime as dt
 import json
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
@@ -107,6 +107,31 @@ def _pct_rank(sorted_vals: list, v: float) -> float | None:
     lo = bisect.bisect_left(sorted_vals, v)
     hi = bisect.bisect_right(sorted_vals, v)
     return (lo + 0.5 * (hi - lo)) / len(sorted_vals)
+
+
+def _market_win_3d(db) -> float | None:
+    """全局市场 3 日胜率（**最近 120 个交易日**全市场 LEAD(close,3) 平均上涨占比，%）。
+
+    用途：作为「相对市场基准」的 lift 参照（证伪脚本 `_dsh_tmp/recon/dsh_metric_falsify.py` 同口径）。
+    2026-10-13 亲验：近期熊市基准 ≈42%，策略 44.8% ⇒ lift 仅 +2.7pp ⇒
+    55% 绝对门在熊市是不可达的（要求 +13pp alpha）。
+    口径：**最近 120 交易日**（≈半年，反映当前市场水位）—— 不用全周期（含牛市会拉到 ≈47.5%，
+    让熊市策略的 lift 系统性偏负、误导「跑输市场」）。
+    **只读透出、不接任何门**：判档换门需先回测校准 margin（见 v3 §8），本函数不改变 status/weight。
+    """
+    try:
+        row = db.execute(text(
+            "SELECT AVG(CASE WHEN fut3d>0 THEN 1.0 ELSE 0.0 END)*100 "
+            "FROM (SELECT ts_code, "
+            "  (LEAD(close,3) OVER (PARTITION BY ts_code ORDER BY trade_date)/close - 1)*100 AS fut3d "
+            "  FROM kline_daily "
+            "  WHERE trade_date >= (SELECT MIN(d) FROM "
+            "    (SELECT DISTINCT trade_date AS d FROM kline_daily ORDER BY d DESC LIMIT 120)))"
+        )).fetchone()
+        return round(float(row[0]), 1) if row and row[0] is not None else None
+    except Exception as exc:  # noqa: BLE001 —— 拿不到基准只是「无法透出」，绝不阻断判档
+        logger.warning("市场基准 3 日胜率取数失败（只读透出，不接门）：%s", exc)
+        return None
 
 
 def _status_for(win3: float, hit3: float, n: int, pct: float | None = None) -> tuple[str, float]:
@@ -383,6 +408,8 @@ def run_evolution_round() -> dict:
         skill_stats = {"强化": 0, "稳定": 0, "观察": 0, "淘汰": 0}
         strategy_summary: dict[str, dict] = {}
         weight_changes: dict[str, dict] = {}
+        # ① 相对市场基准 lift（只读透出，2026-10-13）：算一次市场 3 日基准胜率，供每组 advice 展示 lift
+        _mkt_win = _market_win_3d(db)
 
         for (env, board, stype), items in groups.items():
             # 独立战法（微龙/A杀反抽）：不参与终极进化提炼（提示词定义战法，进化不干预）
@@ -429,6 +456,7 @@ def run_evolution_round() -> dict:
             advice = (
                 f"{env}市 · {board} · {_strategy_cn(stype)}（{horizon_label}）：样本{n}，"
                 f"{eval_field[-3:]}胜率{wr_e}% / 达标率{hr_e}% / 均收益{avg_e:+.2f}%"
+                + (f" / 市场基准{_mkt_win}% / lift{wr_e - _mkt_win:+.1f}pp" if _mkt_win is not None else "")
                 + (f" → {status}（权重{weight}）" if n >= MIN_SAMPLES else " → 样本不足，观察")
             )
             exist = db.execute(
