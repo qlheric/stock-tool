@@ -1671,10 +1671,18 @@ _DUE_ITEMS: list[dict] = [
         "status": "done",
     },
     {
-        "id": "E3",
-        "title": "进化理想·阶段2 提速（三线逼近达标线+模拟盘启动）",
-        "detail": "回放样本喂进化；三线仪表盘+进化引导 UI 上线；模拟盘启动（样本外回测达标=准入）。见 decisions/2026-09-01-evolution-ideal-plan.md **2026-10-10 计划调整（DSH 提案 · 老大当日评审触发）**：E3 的 Gate 改为「**连续 4 周记分卡无缺项、无『数据不干净』标记**」；在此之前先过 **P0 数据合格线**（见新条目 P0-DQ）。计划调整全文：vault `01-Projects/Active/stock-tool/knowledge/decisions/2026-10-10-进化计划调整-数据合格优先-dsh.md` **2026-10-11 进展（DSH）**：① **真样本外切分已决定激活** —— 排查三段：机器（`app/services/oos_split.py`，purged+embargo）与接线（`strategy_evolve_params.py:385` 切出 search_dates/oos_holdout）**本就齐备**，真因只是开关未开（`oos_split.py:18-20` 明文「激活与否只由 DSH 决定」）⇒ 已置 `E3_TRUE_OOS_SPLIT=1` 于 `watchdog.py:_launch_service()` 的 env（连同安全依据与回滚写在旁边）⇒ **已生效（2026-10-11 13:46 亲验：8765 pid 17972→15784、watchdog.log 13:46:42 新增 launching 行、restart 四步 rc 全 0、health ok）；待 2026-10-11 20:50 核进化日志「真样本外切分 …」**；只读试算（120 日窗）：H=1 ⇒ 训练 83/测试 36、H=3 ⇒ 81/36、H=5 ⇒ 79/36 ⇒ 切分不退化、训练段远大于 min_samples=10 ⇒ 不打穿。② **四件套的第四件（PBO/DSR 折减）原先是「已决定但从未实现」** ⇒ 已实现 `app/services/overfit_deflate.py`（DSR 闭式，Bailey & López de Prado 2014；口径随数落盘；自检绿 1＋必红 2）并接进记分卡 ✓。**仍缺的关键输入 = 各线 Sharpe**（三线接口只给 er_net，非 SR）⇒ 已在记分卡里明写，不编数 ✓。③ 真样本外的**生效验证点** = 下次进化日志出现「真样本外切分 <策略>：H=.. 训练=.. 测试=.. purge=..」。**⇒ E3 的工程部分今日已推到位；剩余取决于①重启生效 ②各线 SR 输入（可复算判据见记分卡）** ✓。",
-        "due_date": "2026-10-12",
+        "id": "E3a",
+        "title": "进化理想·阶段2a 模拟盘启动（不依赖三线达标）",
+        "detail": "**【2026-10-13 老大拍「拆」】**：本条原为单一里程碑 `E3`（due 10-12 已逾期），实测**卡住的是『三线逼近达标线』**（受 P0 数据合格线约束），而**『模拟盘启动』不依赖达标、可独立推** ⇒ 拆为 **E3a（本条目）＋ E3b（三线达标）**。拆分依据：昨晚 E3 的**工程侧已到位**（真样本外切分 **PASS**、台账口径 `['真样本外']`）⇒ 工程不是瓶颈，达标才是。回放样本喂进化；三线仪表盘+进化引导 UI 上线；模拟盘启动（样本外回测达标=准入）。见 decisions/2026-09-01-evolution-ideal-plan.md **2026-10-10 计划调整（DSH 提案 · 老大当日评审触发）**：E3 的 Gate 改为「**连续 4 周记分卡无缺项、无『数据不干净』标记**」；在此之前先过 **P0 数据合格线**（见新条目 P0-DQ）。计划调整全文：vault `01-Projects/Active/stock-tool/knowledge/decisions/2026-10-10-进化计划调整-数据合格优先-dsh.md` **2026-10-11 进展（DSH）**：① **真样本外切分已决定激活** —— 排查三段：机器（`app/services/oos_split.py`，purged+embargo）与接线（`strategy_evolve_params.py:385` 切出 search_dates/oos_holdout）**本就齐备**，真因只是开关未开（`oos_split.py:18-20` 明文「激活与否只由 DSH 决定」）⇒ 已置 `E3_TRUE_OOS_SPLIT=1` 于 `watchdog.py:_launch_service()` 的 env（连同安全依据与回滚写在旁边）⇒ **已生效（2026-10-11 13:46 亲验：8765 pid 17972→15784、watchdog.log 13:46:42 新增 launching 行、restart 四步 rc 全 0、health ok）；待 2026-10-11 20:50 核进化日志「真样本外切分 …」**；只读试算（120 日窗）：H=1 ⇒ 训练 83/测试 36、H=3 ⇒ 81/36、H=5 ⇒ 79/36 ⇒ 切分不退化、训练段远大于 min_samples=10 ⇒ 不打穿。② **四件套的第四件（PBO/DSR 折减）原先是「已决定但从未实现」** ⇒ 已实现 `app/services/overfit_deflate.py`（DSR 闭式，Bailey & López de Prado 2014；口径随数落盘；自检绿 1＋必红 2）并接进记分卡 ✓。**仍缺的关键输入 = 各线 Sharpe**（三线接口只给 er_net，非 SR）⇒ 已在记分卡里明写，不编数 ✓。③ 真样本外的**生效验证点** = 下次进化日志出现「真样本外切分 <策略>：H=.. 训练=.. 测试=.. purge=..」。**⇒ E3 的工程部分今日已推到位；剩余取决于①重启生效 ②各线 SR 输入（可复算判据见记分卡）** ✓。",
+        "due_date": "2026-10-17",
+        "remind_time": "09:15",
+        "status": "pending",
+    },
+    {
+        "id": "E3b",
+        "title": "进化理想·阶段2b 三线逼近达标线（受 P0 数据合格线约束）",
+        "detail": "**【2026-10-13 老大拍「拆」】**：本条与 **E3a（模拟盘启动）** 同源（原单一里程碑 `E3`，due 10-12 已逾期）。本条目**只承载受数据门约束的那一半**：三线逼近达标线 —— 其 Gate ＝「连续 4 周记分卡无缺项、无『数据不干净』标记」，且**须先过 P0 数据合格线（`P0-DQ`, due 2026-10-31）**。回放样本喂进化；三线仪表盘+进化引导 UI 上线；模拟盘启动（样本外回测达标=准入）。见 decisions/2026-09-01-evolution-ideal-plan.md **2026-10-10 计划调整（DSH 提案 · 老大当日评审触发）**：E3 的 Gate 改为「**连续 4 周记分卡无缺项、无『数据不干净』标记**」；在此之前先过 **P0 数据合格线**（见新条目 P0-DQ）。计划调整全文：vault `01-Projects/Active/stock-tool/knowledge/decisions/2026-10-10-进化计划调整-数据合格优先-dsh.md` **2026-10-11 进展（DSH）**：① **真样本外切分已决定激活** —— 排查三段：机器（`app/services/oos_split.py`，purged+embargo）与接线（`strategy_evolve_params.py:385` 切出 search_dates/oos_holdout）**本就齐备**，真因只是开关未开（`oos_split.py:18-20` 明文「激活与否只由 DSH 决定」）⇒ 已置 `E3_TRUE_OOS_SPLIT=1` 于 `watchdog.py:_launch_service()` 的 env（连同安全依据与回滚写在旁边）⇒ **已生效（2026-10-11 13:46 亲验：8765 pid 17972→15784、watchdog.log 13:46:42 新增 launching 行、restart 四步 rc 全 0、health ok）；待 2026-10-11 20:50 核进化日志「真样本外切分 …」**；只读试算（120 日窗）：H=1 ⇒ 训练 83/测试 36、H=3 ⇒ 81/36、H=5 ⇒ 79/36 ⇒ 切分不退化、训练段远大于 min_samples=10 ⇒ 不打穿。② **四件套的第四件（PBO/DSR 折减）原先是「已决定但从未实现」** ⇒ 已实现 `app/services/overfit_deflate.py`（DSR 闭式，Bailey & López de Prado 2014；口径随数落盘；自检绿 1＋必红 2）并接进记分卡 ✓。**仍缺的关键输入 = 各线 Sharpe**（三线接口只给 er_net，非 SR）⇒ 已在记分卡里明写，不编数 ✓。③ 真样本外的**生效验证点** = 下次进化日志出现「真样本外切分 <策略>：H=.. 训练=.. 测试=.. purge=..」。**⇒ E3 的工程部分今日已推到位；剩余取决于①重启生效 ②各线 SR 输入（可复算判据见记分卡）** ✓。",
+        "due_date": "2026-11-13",
         "remind_time": "09:15",
         "status": "pending",
     },
@@ -1755,10 +1763,12 @@ def _parse_schedule_delayed() -> dict:
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         # 2026-10-12 DSH 修：原口径 `[A-Z]\d+` **只认 D1/E7 这种形状** ⇒ 台账里 `P0-DQ` 这类
-        # 带连字符的 id **被整行跳过** ⇒ 校验永远报「P0-DQ 在 schedule.md 缺失」，而它其实**就在表里**
-        # （老大 2026-10-12 令「把台账补全」，补完仍报缺失才查出是**量具读不到真源**，不是台账缺）。
-        # 新口径：仍只认「大写字母+数字（可带 -大写后缀）」⇒ 表头（`项`，CJK）与分隔行（`---`）继续被排除。
-        if len(cells) < 4 or not re.fullmatch(r"[A-Z]\d+(?:-[A-Z]+)?", cells[0]):
+        # 带连字符的 id **被整行跳过** ⇒ 校验永远报「P0-DQ 在 schedule.md 缺失」，而它其实**就在表里**。
+        # 2026-10-13 再修（**同一处第三次**）：`P0-DQ` 修好后，`E3` 拆成 `E3a`/`E3b` ⇒ 小写后缀**又认不出**，
+        # 报「E3b 在 schedule.md 缺失」而它就在表里。⇒ **一次把口径写足，别再逐个补**：
+        #   id = 大写字母开头，可含数字、可含小写后缀、可含「-」段（`D1`／`E3a`／`P0-DQ` 全收）。
+        #   表头（`项`，CJK）与分隔行（`---`）仍被排除；其他形状一律跳过（**不猜**）。
+        if len(cells) < 4 or not re.fullmatch(r"[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*", cells[0]):
             continue
         items[cells[0]] = {
             "status": _parse_schedule_status(cells[2]),
