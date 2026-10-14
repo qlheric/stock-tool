@@ -70,7 +70,7 @@ def normalize_date_arg(d: str) -> str:
 def to_sina_symbol(symbol: str) -> str:
     """600519 -> sh600519；000001 -> sz000001；920000 -> bj920000（新浪接口要求市场前缀）。"""
     symbol = symbol.zfill(6)
-    if symbol.startswith(("60", "68", "90")):
+    if symbol.startswith(("5", "60", "68", "90")):  # 5=沪ETF，60=沪主板，68=科创板，90=沪B
         return f"sh{symbol}"
     if symbol.startswith(("43", "83", "87", "88", "92", "4", "8")):
         return f"bj{symbol}"
@@ -85,7 +85,7 @@ def to_tx_symbol(symbol: str) -> str:
     已用 `normalize_symbol` 归一，此处不再重复容错。
     """
     symbol = symbol.zfill(6)
-    if symbol.startswith(("60", "68", "90")):
+    if symbol.startswith(("5", "60", "68", "90")):  # 5=沪ETF，60=沪主板，68=科创板，90=沪B
         return f"sh{symbol}"
     if symbol.startswith(("43", "83", "87", "88", "92", "4", "8")):
         return f"bj{symbol}"

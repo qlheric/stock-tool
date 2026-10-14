@@ -17,11 +17,14 @@ _ROW_FIELDS = ("trade_date", "open", "close", "high", "low", "vol")
 
 
 def market_prefix(symbol: str) -> str:
-    """6 位代码 → 腾讯市场前缀（与 astock-skill 规则一致）。"""
+    """6 位代码 → 腾讯市场前缀（与 akshare_adapter.to_tx_symbol 规则对齐，单一口径）。
+
+    修复：原规则漏北交所 43/83/87/88（会被误判 sz），补齐后两处一致。
+    """
     s = symbol.strip().lower()
     if s.startswith(("sh", "sz", "bj")):
         return s[:2]
-    if s.startswith("92") or s.startswith(("4", "8")):
+    if s.startswith(("43", "83", "87", "88", "92", "4", "8")):
         return "bj"
     if s.startswith(("5", "6", "9")):
         return "sh"
