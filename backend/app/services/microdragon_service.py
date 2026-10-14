@@ -58,15 +58,6 @@ class DragonCandidate:
     verify_list: list[str]
 
 
-def _f(v) -> float | None:
-    try:
-        if v is None or str(v).strip() in ("", "-", "--"):
-            return None
-        return float(v)
-    except (TypeError, ValueError):
-        return None
-
-
 @retry(max_tries=3)
 def _fetch_spot() -> list[dict]:
     """全市场实时快照（腾讯主源，新浪兜底；资金/市值字段必需）。"""

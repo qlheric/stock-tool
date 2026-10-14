@@ -34,22 +34,6 @@ def sma_tdx(values, n: int, m: int = 1) -> np.ndarray:
     return out
 
 
-def ema(values, n: int) -> np.ndarray:
-    """EMA：标准指数移动平均（alpha = 2/(n+1)）。"""
-    values = np.asarray(values, dtype=float)
-    out = np.full(len(values), np.nan)
-    if len(values) == 0:
-        return out
-    alpha = 2.0 / (n + 1)
-    prev = np.nan
-    for i, v in enumerate(values):
-        if np.isnan(v):
-            continue
-        prev = v if np.isnan(prev) else alpha * v + (1 - alpha) * prev
-        out[i] = prev
-    return out
-
-
 def ma(values, n: int) -> np.ndarray:
     """简单移动平均。"""
     values = np.asarray(values, dtype=float)

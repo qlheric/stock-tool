@@ -86,15 +86,6 @@ def _fetch_spot() -> list[dict]:
     return fetch_spot(require_fund=True)
 
 
-def _f(v) -> float | None:
-    try:
-        if v is None or str(v).strip() in ("", "-", "--"):
-            return None
-        return float(v)
-    except (TypeError, ValueError):
-        return None
-
-
 @dataclass
 class BidScore:
     symbol: str

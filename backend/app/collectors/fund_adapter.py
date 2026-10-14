@@ -405,34 +405,6 @@ class FundAdapter(BaseAdapter):
         return records
 
     @retry(max_tries=3)
-    def get_global_index(
-        self, symbol: str, item_code: str, item_name: str, start_date: str
-    ) -> list[dict]:
-        """全球指数日线（新浪）。symbol 用名称表代码（如恒生指数）。"""
-        self._throttle()
-        df = ak.index_global_hist_sina(symbol=symbol)
-        if df is None or df.empty:
-            return []
-        records = []
-        for _, row in df.iterrows():
-            d = str(row.get("date", ""))[:10]
-            if d.replace("-", "") < start_date.replace("-", ""):
-                continue
-            close = _f(row.get("close"))
-            pre_close = _f(row.get("pre_close"))
-            pct = round((close / pre_close - 1) * 100, 4) if pre_close else None
-            records.append(
-                {
-                    "item_code": item_code,
-                    "item_name": item_name,
-                    "trade_date": d,
-                    "close": close,
-                    "pct_chg": pct,
-                }
-            )
-        return records
-
-    @retry(max_tries=3)
     def get_hk_index(
         self, symbol: str, item_code: str, item_name: str, start_date: str
     ) -> list[dict]:

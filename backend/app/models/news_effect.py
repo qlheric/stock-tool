@@ -7,9 +7,6 @@
    提炼【有效事件特征】——哪些类型新闻在当前环境下真正驱动市场，作为选股参考
 4. 机理内置：不只看消息本身，看"消息 × 环境 × 资金验证"共振（利好在退潮期会被无视）
 """
-import datetime as dt
-import json
-
 from sqlalchemy import Column, Float, Integer, String, Text, UniqueConstraint
 
 from app.core.database import Base
