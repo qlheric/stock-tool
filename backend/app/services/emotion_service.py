@@ -428,10 +428,19 @@ def _official_pool_stats(db, trade_date: str) -> dict:
     if official_zt + official_zb > 0:
         break_rate = round(official_zb / (official_zt + official_zb) * 100, 1)
 
-    # 晋级率 = 昨日涨停股今日涨幅 >= 9.8% 的比例
+    # 晋级率 = 昨日涨停股今日再涨停的比例（分板阈值：20cm 板 19.8、30cm 板 29.8、主板 9.8）
+    # 修复：原扁平 9.8 会把 20cm 板（创业板/科创板）9.8%~19.8% 的涨幅误判晋级，系统性高估晋级率。
+    def _limit_pct(symbol: str) -> float:
+        s = str(symbol or "")
+        if s.startswith(("300", "301", "688")):
+            return 19.8
+        if s.startswith(("4", "8", "92")):
+            return 29.8
+        return 9.8
+
     promote_rate = None
     if yzt_rows:
-        promoted = sum(1 for r in yzt_rows if (r.pct or 0) >= 9.8)
+        promoted = sum(1 for r in yzt_rows if (r.pct or 0) >= _limit_pct(r.symbol))
         promote_rate = round(promoted / len(yzt_rows) * 100, 1)
 
     # 分层晋级率：今日 N 板 ∩ 昨日 N-1 板 / 昨日 N-1 板
