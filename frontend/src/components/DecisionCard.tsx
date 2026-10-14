@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api/client'
+
+/** 预告类型 → 颜色（利好红 / 利空绿 / 中性黄，A股红涨绿跌）。 */
+const TYPE_COLOR: Record<string, string> = {
+  预增: 'var(--up)', 扭亏: 'var(--up)', 略增: 'var(--up)', 续盈: 'var(--up)',
+  续亏: 'var(--down)', 略减: 'var(--down)', 预减: 'var(--down)', 首亏: 'var(--down)', 增亏: 'var(--down)',
+  减亏: 'var(--warn)', 不确定: 'var(--warn)',
+}
+
+/** 今日决策卡（简洁）：模型判断一句话 + 预告方向 chips + 新闻发酵 3 条。 */
+export default function DecisionCard() {
+  const [today, setToday] = useState<Awaited<ReturnType<typeof api.dashboardToday>> | null>(null)
+  const [fc, setFc] = useState<Awaited<ReturnType<typeof api.forecastDirection>> | null>(null)
+  const [mj, setMj] = useState<Awaited<ReturnType<typeof api.modelJudgment>>>([])
+
+  useEffect(() => {
+    api.dashboardToday(7).then(setToday).catch(() => undefined)
+    api.forecastDirection(7).then(setFc).catch(() => undefined)
+    api.modelJudgment().then(setMj).catch(() => undefined)
+  }, [])
+
+  const claude = mj.find((m) => m.model === 'claude')
+  const gpt = mj.find((m) => m.model === 'gpt')
+  const hasAny = claude || gpt || (fc && Object.keys(fc.distribution).length > 0) || (today && today.news.length > 0)
+
+  if (!hasAny) return null
+
+  return (
+    <div className="panel" style={{ padding: 12 }}>
+      <div className="panel-title-row">
+        <h3 className="panel-title">🧠 今日决策</h3>
+        <span className="muted" style={{ fontSize: 11 }}>模型判断=参考信号，非交易指令</span>
+      </div>
+
+      {/* 模型判断一句话（只留 target，逻辑/风险折叠） */}
+      {(claude || gpt) && (
+        <div style={{ marginBottom: 8 }}>
+          {claude && (
+            <div style={{ fontSize: 13, marginBottom: 4 }}>
+              <b style={{ color: 'var(--warn)' }}>Claude</b>：{claude.target}
+            </div>
+          )}
+          {gpt && (
+            <div style={{ fontSize: 13 }}>
+              <b style={{ color: 'var(--warn)' }}>GPT</b>：{gpt.target}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 预告方向 chips（只放类型+数量，明细不铺） */}
+      {fc && Object.keys(fc.distribution).length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+          <span className="muted" style={{ fontSize: 12 }}>预告方向：</span>
+          {Object.entries(fc.distribution).slice(0, 8).map(([t, c]) => (
+            <span key={t} className="chip" style={{ color: TYPE_COLOR[t] ?? 'inherit', fontSize: 12 }}>
+              {t} {c}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* 新闻发酵 3 条标题 */}
+      {today && today.news.length > 0 && (
+        <div style={{ fontSize: 12 }}>
+          <span className="muted">新闻发酵：</span>
+          {today.news.slice(0, 3).map((n, i) => (
+            <div key={i} style={{ marginTop: 3 }}>
+              · {n.title}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

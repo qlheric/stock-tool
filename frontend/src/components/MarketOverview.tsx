@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type DailyBrief, type Emotion, type EtfResult, type External, type FundOverview, type IndexQuote, type MarketNews, type MicroDragonResult, type MorningResult, type Overview, type RealPosition, type ReboundResult, type SearchResult, type TailResult, type WatchItem } from '../api/client'
+import { api, type DailyBrief, type Emotion, type EtfResult, type FundOverview, type IndexQuote, type MarketNews, type MicroDragonResult, type MorningResult, type Overview, type RealPosition, type ReboundResult, type SearchResult, type TailResult, type WatchItem } from '../api/client'
 import RealPositionPanel from './RealPositionPanel'
 import TempGauge from './TempGauge'
 import E3HomeStrip from './E3HomeStrip'
+import DecisionCard from './DecisionCard'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -12,13 +13,6 @@ function fmt(v: number | null | undefined, digits = 2): string {
 function cls(v: number | null | undefined): string {
   if (v === null || v === undefined || v === 0) return 'flat'
   return v > 0 ? 'up' : 'down'
-}
-
-const FUTURES_NAMES: Record<string, string> = {
-  IF0: '沪深300期指',
-  IC0: '中证500期指',
-  IH0: '上证50期指',
-  IM0: '中证1000期指',
 }
 
 // 主页指数 key（腾讯 qt 代码，与 overview.indexes.code 一致）
@@ -221,62 +215,6 @@ function EmotionPanel({ emotion }: { emotion: Emotion }) {
       </div>
       <div className="hint muted mt-2">
         择时提示：情绪退潮期（昨日涨停今日闷杀）降低仓位或空仓；高潮期积极做多但防高标炸板。
-      </div>
-    </div>
-  )
-}
-
-function ExternalPanel({ ext }: { ext: External }) {
-  const market = Object.values(ext.market || {}).filter((m) => !m.item_name.includes('/'))
-  const fx = Object.values(ext.market || {}).filter((m) => m.item_name.includes('/')).slice(0, 6)
-  const futures = Object.entries(ext.futures || {})
-
-  return (
-    <div className="panel">
-      <div className="panel-title-row">
-        <h3 className="panel-title">外围市场</h3>
-        <span className={`status-pill ${ext.source === 'realtime' ? '' : 'off'} text-xs pad-2-10`}>
-          {ext.source === 'realtime' ? '● 实时滚动' : '● 日线收盘'}
-          {ext.update_time && <span style={{ marginLeft: 6 }}>{ext.update_time}</span>}
-        </span>
-      </div>
-      <div className="ext-grid">
-        {market.map((m) => (
-          <div className="ext-item" key={m.item_name}>
-            <span className="ext-name">{m.item_name}</span>
-            <span className={`ext-val ${cls(m.pct_chg)}`}>{fmt(m.close)}</span>
-            <span className={`ext-pct ${cls(m.pct_chg)}`}>
-              {m.pct_chg && m.pct_chg > 0 ? '+' : ''}
-              {fmt(m.pct_chg)}%
-            </span>
-          </div>
-        ))}
-      </div>
-      <h3 className="panel-title">股指期货基差</h3>
-      <div className="ext-grid">
-        {futures.map(([code, f]) => (
-          <div className="ext-item" key={code}>
-            <span className="ext-name">{FUTURES_NAMES[code] || code}</span>
-            <span className={`ext-val ${cls(f.premium_rate)}`}>{fmt(f.basis)}</span>
-            <span className={`ext-pct ${cls(f.premium_rate)}`}>
-              {f.premium_rate && f.premium_rate > 0 ? '+' : ''}
-              {fmt(f.premium_rate)}%
-            </span>
-          </div>
-        ))}
-      </div>
-      <h3 className="panel-title">汇率</h3>
-      <div className="ext-grid fx">
-        {fx.map((m) => (
-          <div className="ext-item" key={m.item_name}>
-            <span className="ext-name">{m.item_name}</span>
-            <span className={`ext-val ${cls(m.pct_chg)}`}>{fmt(m.close, 4)}</span>
-            <span className={`ext-pct ${cls(m.pct_chg)}`}>
-              {m.pct_chg && m.pct_chg > 0 ? '+' : ''}
-              {fmt(m.pct_chg)}%
-            </span>
-          </div>
-        ))}
       </div>
     </div>
   )
@@ -491,7 +429,6 @@ function MarketOverview({
   onDashboard: () => void
 }) {
   const [overview, setOverview] = useState<Overview | null>(null)
-  const [external, setExternal] = useState<External | null>(null)
   const [etf, setEtf] = useState<EtfResult | null>(null)
   const [fund, setFund] = useState<FundOverview | null>(null)
   const [emotion, setEmotion] = useState<Emotion | null>(null)
@@ -539,9 +476,8 @@ function MarketOverview({
         // 整体 reject 导致后续 setState 全不执行（断网/超时下首页整屏空白）。
         // 资金概览（fund-overview）已移出本 15s 轮询：它是全市场快照重活（日志「采集 55xx 只快照」），
         // 改由下方 loadFund 独立 30 分钟刷新（2026-09-15 大盘页重活收敛）。
-        const [ov, ext, etfData, emoData, watchData, realData] = await Promise.all([
+        const [ov, etfData, emoData, watchData, realData] = await Promise.all([
           api.overview().catch(() => null),
-          api.external().catch(() => null),
           api.etfScreen('all', 5).catch(() => null),
           api.emotion().catch(() => null),
           api.watchlist().catch(() => null), // 自选股价格随刷新滚动
@@ -560,7 +496,6 @@ function MarketOverview({
         } catch { /* 降级：无状态不显示横幅 */ }
         if (!cancelled) {
           setOverview(ov)
-          setExternal(ext)
           if (etfData) setEtf(etfData)
           if (emoData) setEmotion(emoData)
           if (watchData) setWatchItems(watchData)
@@ -1109,59 +1044,17 @@ function MarketOverview({
         </PrioritySection>
       )}
 
-      {/* ⑤ 参考：ETF 优选 + 外围市场 */}
-      {(etf || external) && !nonTrading && (
-        <PrioritySection
-          tag="⑤ 参考"
-          wide
-          title="ETF 优选 · 外围市场"
-          desc="资产配置与隔夜外围参考。"
-        >
-          {/* ETF 优选板块（主页直接展示，场内/场外分开） */}
-          {etf && (
-            <div className="panel etf-home">
-              <div className="panel-title-row">
-                <h3 className="panel-title">ETF 优选</h3>
-                <button className="mini-btn" onClick={onEtf}>查看全部 →</button>
-              </div>
-              <div className="etf-home-grid">
-                <div className="etf-home-col">
-                  <div className="etf-home-label">场内 ETF</div>
-                  {(etf.on_market ?? []).map((e) => {
-                    const fp = featureRt[e.symbol]
-                    const fpct = fp?.pct_chg ?? e.pct_chg
-                    return (
-                      <div className="etf-home-item" key={e.symbol}>
-                        <span className="etf-home-name">{e.name}</span>
-                        <span className="etf-home-score">{fmt(e.score)}</span>
-                        <span className={`etf-home-pct ${cls(fpct)}`}>
-                          {fpct != null && fpct > 0 ? '+' : ''}
-                          {fmt(fpct)}%
-                        </span>
-                      </div>
-                    )
-                  })}
-                  {(etf.on_market ?? []).length === 0 && <div className="muted">暂无数据</div>}
-                </div>
-                <div className="etf-home-col">
-                  <div className="etf-home-label">场外指数</div>
-                  {(etf.off_market ?? []).map((e) => (
-                    <div className="etf-home-item" key={e.symbol}>
-                      <span className="etf-home-name">{e.name || `基金${e.symbol}`}</span>
-                      <span className="etf-home-score">{fmt(e.score)}</span>
-                      <span className="etf-home-ret">
-                        {e.ret_1y != null && `1年${e.ret_1y > 0 ? '+' : ''}${fmt(e.ret_1y)}%`}
-                      </span>
-                    </div>
-                  ))}
-                  {(etf.off_market ?? []).length === 0 && <div className="muted">暂无数据</div>}
-                </div>
-              </div>
-            </div>
-          )}
-          {external && <ExternalPanel ext={external} />}
-        </PrioritySection>
-      )}
+      {/* ⑤ 决策：模型判断 + 预告方向 + 新闻发酵 */}
+      <PrioritySection
+        tag="⑤ 决策"
+        wide
+        title="今日决策 · 选股逻辑"
+        desc="模型每天盘后判断 + 业绩预告方向 + 新闻发酵，作为当天选股逻辑参考。"
+      >
+        <DecisionCard />
+      </PrioritySection>
+
+      {/* ⑤ 参考已撤（ETF/外围数据收集堆，收进「更多」菜单，2026-10-15） */}
       </div>
     </>
   )
