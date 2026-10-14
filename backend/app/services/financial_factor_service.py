@@ -24,7 +24,7 @@ from app.models.stock import StockBasic
 logger = get_logger("financial_factor", "calc")
 
 # 5 个因子字段（fina_indicator 表内字段名，实测确认存在，单位=%）
-FACTOR_FIELDS = ("roe", "grossprofit_margin", "netprofit_margin", "dt_netprofit_yoy", "debt_to_assets")
+FACTOR_FIELDS = ("roe", "grossprofit_margin", "netprofit_margin", "dt_netprofit_yoy", "debt_to_assets", "or_yoy", "q_sales_yoy")
 # 需要过滤金融股的因子：金融股毛利率无意义（实测 000001.SZ grossprofit_margin=None）、负债率天然高
 FINANCE_SENSITIVE = ("grossprofit_margin", "debt_to_assets")
 

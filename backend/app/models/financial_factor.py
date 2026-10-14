@@ -32,3 +32,5 @@ class FinancialFactor(Base):
     netprofit_margin = Column(Float)                # 净利率 %
     dt_netprofit_yoy = Column(Float)                # 扣非净利润同比 %
     debt_to_assets = Column(Float)                  # 资产负债率 %
+    or_yoy = Column(Float)                          # 营收同比 %（营业收入同比增长率）
+    q_sales_yoy = Column(Float)                     # 单季营收同比 %（单季营收同比增长率）
