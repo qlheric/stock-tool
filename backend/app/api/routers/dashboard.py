@@ -104,12 +104,12 @@ def model_judgment(judge_date: str = ""):
     db = SessionLocal()
     try:
         rows = db.execute(text(
-            "SELECT judge_date, model, target, logic, risk FROM model_judgment "
+            "SELECT judge_date, model, target, logic, risk, strategy_advice FROM model_judgment "
             "WHERE judge_date = COALESCE(NULLIF(:d, ''), (SELECT MAX(judge_date) FROM model_judgment)) "
             "ORDER BY model"
         ), {"d": judge_date}).fetchall()
         return {"code": 0, "msg": "ok", "data": [
-            {"judge_date": r[0], "model": r[1], "target": r[2], "logic": r[3], "risk": r[4]}
+            {"judge_date": r[0], "model": r[1], "target": r[2], "logic": r[3], "risk": r[4], "strategy_advice": r[5]}
             for r in rows
         ]}
     except Exception as exc:  # noqa: BLE001

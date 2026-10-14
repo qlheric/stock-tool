@@ -51,6 +51,15 @@ export default function DecisionCard() {
         </div>
       )}
 
+      {/* 策略调整建议（模型判断 → 强化/弱化哪些因子） */}
+      {(claude?.strategy_advice || gpt?.strategy_advice) && (
+        <div style={{ fontSize: 12, marginBottom: 8, color: 'var(--muted)' }}>
+          <span className="muted">策略调整：</span>
+          {claude?.strategy_advice && <div style={{ marginTop: 2 }}>Claude：{claude.strategy_advice}</div>}
+          {gpt?.strategy_advice && <div style={{ marginTop: 2 }}>GPT：{gpt.strategy_advice}</div>}
+        </div>
+      )}
+
       {/* 必胜候选（业绩验证因子 z-score 组合分 top，只放前 5 名） */}
       {wp.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>

@@ -22,4 +22,5 @@ class ModelJudgment(Base):
     target = Column(String(2000), default="")                    # 选股目标（方向/板块/个股）
     logic = Column(String(2000), default="")                     # 选股逻辑（为什么）
     risk = Column(String(1000), default="")                      # 风险提示
+    strategy_advice = Column(String(1000), default="")           # 策略调整建议（强化/弱化哪些因子）
     created_at = Column(String(20), default="")                  # 生成时间 YYYY-MM-DD HH:MM:SS

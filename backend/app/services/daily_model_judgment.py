@@ -65,7 +65,8 @@ def build_prompt(snapshot: str) -> str:
         "输出严格 JSON（不要 markdown 代码块，不要多余文字）：\n"
         '{"target": "选股目标：方向/板块/具体个股", '
         '"logic": "选股逻辑：为什么（业绩/现金流/拥挤度/事件）", '
-        '"risk": "风险提示：拥挤度/退潮/政策/回撤"}'
+        '"risk": "风险提示：拥挤度/退潮/政策/回撤", '
+        '"strategy_advice": "策略调整建议：今天该强化/弱化哪些选股因子（如强化业绩验证/毛利率环比，弱化换手/小市值溢价），一句话"}'
     )
 
 
@@ -79,7 +80,7 @@ def _parse_json(text: str) -> dict[str, str]:
         s = s.rsplit("```", 1)[0]
     try:
         d = json.loads(s)
-        return {k: str(d.get(k, "")) for k in ("target", "logic", "risk")}
+        return {k: str(d.get(k, "")) for k in ("target", "logic", "risk", "strategy_advice")}
     except Exception:  # noqa: BLE001
         # 退化为整体存 logic（不丢内容）
         return {"target": "", "logic": text[:2000], "risk": ""}
@@ -111,7 +112,8 @@ def run_daily_judgment(judge_date: str = "") -> dict:
             db.add(ModelJudgment(
                 judge_date=judge_date, model=model,
                 target=parsed["target"][:2000], logic=parsed["logic"][:2000],
-                risk=parsed["risk"][:1000], created_at=now,
+                risk=parsed["risk"][:1000], strategy_advice=parsed.get("strategy_advice", "")[:1000],
+                created_at=now,
             ))
         db.commit()
     finally:

@@ -1253,6 +1253,7 @@ interface ModelJudgmentItem {
   target: string
   logic: string
   risk: string
+  strategy_advice: string
 }
 interface WinningPickItem {
   pick_date: string
