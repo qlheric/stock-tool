@@ -233,6 +233,32 @@ class TushareAdapter(BaseAdapter):
         )
         return df.to_dict("records") if df is not None else []
 
+    @retry(max_tries=3)
+    def forecast(self, ann_date: str) -> list[dict]:
+        """某公告日全市场业绩预告（一次调用全市场，无需 ts_code）。
+
+        实测（2000 积分档）：`forecast(ann_date=YYYYMMDD)` 返回该日全部预告
+        （约 10~30 行）；不支持按 start/end 公告日范围批量（需 ann_date 或 ts_code 单点）。
+        字段含 ann_date（公告日，point-in-time 铁律）与 end_date（报告期）、
+        p_change_min/max（净利变动幅度%）、net_profit_min/max（预告净利，万元）、
+        last_parent_net（去年同期净利，万元）、first_ann_date（首次公告日）、update_flag。
+        """
+        self._throttle()
+        df = self._api().forecast(ann_date=_norm_date(ann_date))
+        return df.to_dict("records") if df is not None else []
+
+    @retry(max_tries=3)
+    def express(self, ann_date: str) -> list[dict]:
+        """某公告日全市场业绩快报（一次调用全市场，无需 ts_code）。
+
+        实测（2000 积分档）：`express(ann_date=YYYYMMDD)` 返回该日全部快报
+        （通常 0~2 行）；字段含 ann_date/end_date、revenue（营收）、n_income（净利）、
+        yoy_net_profit（净利同比差额）、diluted_eps/roe、bps、update_flag。
+        """
+        self._throttle()
+        df = self._api().express(ann_date=_norm_date(ann_date))
+        return df.to_dict("records") if df is not None else []
+
 
 def get_adapter() -> TushareAdapter | None:
     """获取单例适配器；未配置 token 返回 None（调用方降级跳过）。"""

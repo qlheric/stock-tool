@@ -40,6 +40,7 @@ from app.models.master_strategy import EvolutionRound, MasterStrategy, StrategyS
 from app.models.replay import StrategyEvolutionReplay
 from app.models.concept import ConceptBoard, ConceptMember
 from app.models.financial_factor import FinancialFactor
+from app.models.financial_disclosure import FinancialForecast, FinancialExpress
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
 from app.models.selection_run import SelectionRun
@@ -109,6 +110,8 @@ __all__ = [
     "ConceptBoard",
     "ConceptMember",
     "FinancialFactor",
+    "FinancialForecast",
+    "FinancialExpress",
     "ShadowPick",
     "RegimeGateShadow",
     "SelectionRun",
