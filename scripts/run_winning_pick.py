@@ -20,7 +20,7 @@ from app.services.winning_pick_service import compute_winning_picks  # noqa: E40
 
 def main() -> int:
     factor_res = compute_fundamental_factors()
-    pick_res = compute_winning_picks(top_n=20)
+    pick_res = compute_winning_picks(top_n=5)
     print(f"因子重算: {factor_res}")
     print(f"必胜候选: {pick_res}")
     return 0

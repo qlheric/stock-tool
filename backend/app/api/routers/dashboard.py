@@ -138,3 +138,22 @@ def winning_pick(pick_date: str = ""):
         return {"code": 502, "msg": f"必胜候选获取失败: {exc}", "data": None}
     finally:
         db.close()
+
+
+@router.get("/next-day-buy")
+def next_day_buy():
+    """次日买入候选（早盘宝最新选股日入选，短线开盘信号）。"""
+    db = SessionLocal()
+    try:
+        rows = db.execute(text(
+            "SELECT pick_date, ts_code, name, suggestion, direction FROM morning_pick "
+            "WHERE pick_date = (SELECT MAX(pick_date) FROM morning_pick) ORDER BY ts_code"
+        )).fetchall()
+        return {"code": 0, "msg": "ok", "data": [
+            {"pick_date": r[0], "ts_code": r[1], "name": r[2], "suggestion": r[3], "direction": r[4]}
+            for r in rows
+        ]}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"次日买入候选获取失败: {exc}", "data": None}
+    finally:
+        db.close()
