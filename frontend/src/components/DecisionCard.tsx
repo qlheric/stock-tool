@@ -13,16 +13,18 @@ export default function DecisionCard() {
   const [today, setToday] = useState<Awaited<ReturnType<typeof api.dashboardToday>> | null>(null)
   const [fc, setFc] = useState<Awaited<ReturnType<typeof api.forecastDirection>> | null>(null)
   const [mj, setMj] = useState<Awaited<ReturnType<typeof api.modelJudgment>>>([])
+  const [wp, setWp] = useState<Awaited<ReturnType<typeof api.winningPick>>>([])
 
   useEffect(() => {
     api.dashboardToday(7).then(setToday).catch(() => undefined)
     api.forecastDirection(7).then(setFc).catch(() => undefined)
     api.modelJudgment().then(setMj).catch(() => undefined)
+    api.winningPick().then(setWp).catch(() => undefined)
   }, [])
 
   const claude = mj.find((m) => m.model === 'claude')
   const gpt = mj.find((m) => m.model === 'gpt')
-  const hasAny = claude || gpt || (fc && Object.keys(fc.distribution).length > 0) || (today && today.news.length > 0)
+  const hasAny = claude || gpt || (fc && Object.keys(fc.distribution).length > 0) || (today && today.news.length > 0) || wp.length > 0
 
   if (!hasAny) return null
 
@@ -46,6 +48,18 @@ export default function DecisionCard() {
               <b style={{ color: 'var(--warn)' }}>GPT</b>：{gpt.target}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 必胜候选（业绩验证因子 z-score 组合分 top，只放前 5 名） */}
+      {wp.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+          <span className="muted" style={{ fontSize: 12 }}>必胜候选：</span>
+          {wp.slice(0, 5).map((w) => (
+            <span key={w.ts_code} className="chip" style={{ fontSize: 12 }}>
+              {w.rank}. {w.name} <span className="muted">{(w.combo_score ?? 0).toFixed(2)}</span>
+            </span>
+          ))}
         </div>
       )}
 

@@ -7,6 +7,7 @@ from app.models.futures_market import FuturesDaily, MarketDaily
 from app.models.indicator import IndicatorDaily
 from app.models.alert import AlertRule, AlertRecord
 from app.models.enhance import StockNews, FinancialMetric, ValuationDaily
+from app.models.winning_pick import WinningPick
 from app.models.watch import WatchItem
 from app.models.sim import SimPosition, SimTrade
 from app.models.etf import EtfSpot, FundIndex
@@ -67,6 +68,7 @@ __all__ = [
     "StockNews",
     "FinancialMetric",
     "ValuationDaily",
+    "WinningPick",
     "WatchItem",
     "SimPosition",
     "SimTrade",

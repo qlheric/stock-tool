@@ -1,0 +1,77 @@
+# -*- coding: utf-8 -*-
+"""必胜股票排序服务（新工程攻坚：必胜股票筛选引擎的产品化）。
+
+每天盘后：取每只股票「ann_date ≤ 今天」的最新业绩验证因子
+（毛利率环比 + 合同负债同比），全市场 z-score 等权组合分排序，选 top N
+（必胜候选），落库 winning_pick 供决策台展示。
+
+铁律：point-in-time（只用已披露因子）；组合分 = 截面 z-score 等权。
+"""
+from __future__ import annotations
+
+from datetime import date
+
+import numpy as np
+
+from app.core.database import SessionLocal
+from app.core.logging import get_logger
+from app.models.fundamental_factor import FundamentalFactor
+from app.models.stock import StockBasic
+from app.models.winning_pick import WinningPick
+
+logger = get_logger("winning_pick", "calc")
+
+
+def _latest_factors(db, pick_date: str) -> dict[str, tuple[str, float, float]]:
+    """每只股票 ann_date ≤ pick_date 的最新因子，返回 {ts_code: (ann_date, gm_qoq, cl_yoy)}。"""
+    rows = db.query(FundamentalFactor).filter(FundamentalFactor.ann_date <= pick_date).all()
+    out: dict[str, tuple[str, float, float]] = {}
+    for r in rows:
+        if r.gross_margin_qoq is None or r.contract_liab_yoy is None:
+            continue
+        cur = out.get(r.ts_code)
+        if cur is None or (r.ann_date or "") > cur[0]:
+            out[r.ts_code] = (r.ann_date, float(r.gross_margin_qoq), float(r.contract_liab_yoy))
+    return out
+
+
+def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict:
+    """盘后算必胜候选：最新因子 z-score 组合分排序 top N，落库（幂等重跑覆盖）。"""
+    pick_date = pick_date or date.today().isoformat()
+    own_db = db is None
+    if db is None:
+        db = SessionLocal()
+    try:
+        factors = _latest_factors(db, pick_date)
+        if not factors:
+            return {"pick_date": pick_date, "rows": 0, "error": "无已披露因子"}
+
+        # 全市场截面 z-score
+        gm = np.asarray([v[1] for v in factors.values()], dtype=float)
+        cl = np.asarray([v[2] for v in factors.values()], dtype=float)
+        z_gm = (gm - gm.mean()) / (gm.std() + 1e-9)
+        z_cl = (cl - cl.mean()) / (cl.std() + 1e-9)
+        combo = z_gm + z_cl
+
+        names = {ts: name for ts, name in db.query(StockBasic.ts_code, StockBasic.name).all()}
+
+        order = sorted(range(len(combo)), key=lambda i: combo[i], reverse=True)
+        ts_list = list(factors.keys())
+        top = order[:top_n]
+
+        # 幂等覆盖：先删当日旧记录
+        db.query(WinningPick).filter(WinningPick.pick_date == pick_date).delete()
+        for rank, i in enumerate(top, start=1):
+            ts = ts_list[i]
+            db.add(WinningPick(
+                pick_date=pick_date, ts_code=ts, name=names.get(ts, ""),
+                rank=rank, combo_score=round(float(combo[i]), 4),
+                gross_margin_qoq=round(float(gm[i]), 2),
+                contract_liab_yoy=round(float(cl[i]), 2),
+            ))
+        db.commit()
+        logger.info("必胜候选计算完成：%d 只（%s）", len(top), pick_date)
+        return {"pick_date": pick_date, "rows": len(top), "pool": len(factors)}
+    finally:
+        if own_db:
+            db.close()

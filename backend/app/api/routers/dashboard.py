@@ -116,3 +116,25 @@ def model_judgment(judge_date: str = ""):
         return {"code": 502, "msg": f"模型判断获取失败: {exc}", "data": None}
     finally:
         db.close()
+
+
+@router.get("/winning-pick")
+def winning_pick(pick_date: str = ""):
+    """必胜候选（业绩验证因子 z-score 组合分排序 top，读 winning_pick）。"""
+    db = SessionLocal()
+    try:
+        rows = db.execute(text(
+            "SELECT pick_date, ts_code, name, rank, combo_score, gross_margin_qoq, contract_liab_yoy "
+            "FROM winning_pick "
+            "WHERE pick_date = COALESCE(NULLIF(:d, ''), (SELECT MAX(pick_date) FROM winning_pick)) "
+            "ORDER BY rank"
+        ), {"d": pick_date}).fetchall()
+        return {"code": 0, "msg": "ok", "data": [
+            {"pick_date": r[0], "ts_code": r[1], "name": r[2], "rank": r[3],
+             "combo_score": r[4], "gross_margin_qoq": r[5], "contract_liab_yoy": r[6]}
+            for r in rows
+        ]}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"必胜候选获取失败: {exc}", "data": None}
+    finally:
+        db.close()

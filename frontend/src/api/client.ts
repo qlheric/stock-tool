@@ -1254,6 +1254,15 @@ interface ModelJudgmentItem {
   logic: string
   risk: string
 }
+interface WinningPickItem {
+  pick_date: string
+  ts_code: string
+  name: string
+  rank: number
+  combo_score: number | null
+  gross_margin_qoq: number | null
+  contract_liab_yoy: number | null
+}
 
 // 访问口令：从 localStorage 读；改用 Authorization 头传输（避免 token 明文进 URL，防局域网嗅探/access log 泄露）
 function authHeader(): Record<string, string> {
@@ -1333,6 +1342,7 @@ export const api = {
   forecastDirection: (days = 7) => get<ForecastDirection>(`/api/v1/dashboard/forecast-direction?days=${days}`),
   dashboardToday: (days = 7) => get<DashboardToday>(`/api/v1/dashboard/today?days=${days}`),
   modelJudgment: (judge_date = '') => get<ModelJudgmentItem[]>(`/api/v1/dashboard/model-judgment${judge_date ? `?judge_date=${judge_date}` : ''}`),
+  winningPick: (pick_date = '') => get<WinningPickItem[]>(`/api/v1/dashboard/winning-pick${pick_date ? `?pick_date=${pick_date}` : ''}`),
   // 进化理想 · 三线达标进度（短线/波段/长线）
   lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
   // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）

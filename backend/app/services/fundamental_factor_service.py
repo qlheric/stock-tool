@@ -63,6 +63,13 @@ def _qoq(cur, prev) -> float | None:
     return round(float(cur) - float(prev), 2)
 
 
+def _clip(v, lo, hi) -> float | None:
+    """winsorize 截尾（同比爆表治理：基数小时同比会炸到 +2 万 %，clip 到合理区间）。"""
+    if v is None:
+        return None
+    return float(max(lo, min(hi, v)))
+
+
 # ---------------------------------------------------------------------------
 # 计算 + 落库
 # ---------------------------------------------------------------------------
@@ -116,7 +123,7 @@ def compute_fundamental_factors(limit: int | None = None) -> dict:
 
             cl = bs.get((ts_code, q), ("", None))[1]
             cl_prev = bs.get((ts_code, q - 4), ("", None))[1]  # 去年同期（-4 季度）
-            cl_yoy = _yoy(cl, cl_prev)
+            cl_yoy = _clip(_yoy(cl, cl_prev), -100.0, 500.0)
 
             gm_now = gm.get((ts_code, q), ("", None))[1]
             gm_prev = gm.get((ts_code, q - 1), ("", None))[1]  # 上一报告期（-1 季度）
