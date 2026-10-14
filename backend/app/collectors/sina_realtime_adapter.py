@@ -75,6 +75,8 @@ def parse_ashare(key: str, line: str) -> dict | None:
     t = parts[30].strip() if len(parts) > 30 else ""
     if len(parts) > 31 and parts[31].strip():
         t = f"{t} {parts[31].strip()}"
+    vol = _f(parts[8])
+    amt = _f(parts[9])
     return {
         "symbol": key[2:] if key[:2] in ("sh", "sz", "bj") else key,
         "key": key,
@@ -84,8 +86,8 @@ def parse_ashare(key: str, line: str) -> dict | None:
         "open": _f(parts[1]),
         "high": _f(parts[4]),
         "low": _f(parts[5]),
-        "volume": _f(parts[8]),
-        "amount": _f(parts[9]),
+        "volume": (vol / 100) if vol is not None else None,     # 股 → 手（对齐腾讯主源单位）
+        "amount": (amt / 10000) if amt is not None else None,   # 元 → 万元（对齐腾讯主源单位）
         "time": t,
         "change": change,
         "pct_chg": pct,
