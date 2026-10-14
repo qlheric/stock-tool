@@ -95,9 +95,9 @@ def suggest_position(
     elif emotion_phase == "高潮":
         emo_mult = 1.2
         emo_note = "情绪高潮，可适度加仓"
-    elif emotion_phase == "回暖":
+    elif emotion_phase in ("复苏", "回暖"):  # 「复苏」= regime 权威四态，「回暖」= emotion 旧词，语义一致
         emo_mult = 1.0
-        emo_note = "情绪回暖，正常仓位"
+        emo_note = "情绪复苏，正常仓位"
 
     # 3. 波动率目标乘数（D8③）：波动大 → 自动收敛（Moreira & Muir 2017；A股下行波动管理实证）
     VOL_TARGET = 2.0  # 目标日波动 2%
