@@ -109,7 +109,9 @@ def compute_fundamental_factors(limit: int | None = None) -> dict:
         # 2) OCF÷净利（financial_cash_flow）+ 3) 合同负债（financial_balance_sheet）
         cf = _load_series(db, FinancialCashFlow, "n_cashflow_act")
         cf_np = _load_series(db, FinancialCashFlow, "net_profit")
+        cf_capex = _load_series(db, FinancialCashFlow, "c_pay_acq_const_fiolta")
         bs = _load_series(db, FinancialBalanceSheet, "contract_liab")
+        bs_ta = _load_series(db, FinancialBalanceSheet, "total_assets")
         gm = _load_series(db, FinancialFactor, "grossprofit_margin")
 
         for (ts_code, end_date), meta in fc.items():
@@ -129,10 +131,15 @@ def compute_fundamental_factors(limit: int | None = None) -> dict:
             gm_prev = gm.get((ts_code, q - 1), ("", None))[1]  # 上一报告期（-1 季度）
             gm_qoq = _qoq(gm_now, gm_prev)
 
+            capex = cf_capex.get((ts_code, q), ("", None))[1]
+            ta = bs_ta.get((ts_code, q), ("", None))[1]
+            capex_to_assets = _ratio(capex, ta)
+
             row = FundamentalFactor(
                 ts_code=ts_code, end_date=end_date, ann_date=ann_date,
                 surprise_yoy=surprise, gross_margin_qoq=gm_qoq,
                 ocf_to_np=ocf_to_np, contract_liab_yoy=cl_yoy,
+                capex_to_assets=capex_to_assets,
             )
             # 幂等 upsert
             exist = (
@@ -151,6 +158,7 @@ def compute_fundamental_factors(limit: int | None = None) -> dict:
                 exist.gross_margin_qoq = gm_qoq
                 exist.ocf_to_np = ocf_to_np
                 exist.contract_liab_yoy = cl_yoy
+                exist.capex_to_assets = capex_to_assets
             n += 1
         db.commit()
         logger.info("业绩验证因子计算完成：%d 行", n)

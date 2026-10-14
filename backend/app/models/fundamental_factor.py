@@ -30,3 +30,4 @@ class FundamentalFactor(Base):
     gross_margin_qoq = Column(Float)                # 毛利率环比（pp）
     ocf_to_np = Column(Float)                       # OCF÷净利（比率）
     contract_liab_yoy = Column(Float)               # 合同负债同比（%）
+    capex_to_assets = Column(Float)                 # CapEx÷总资产（比率，资本开支强度）

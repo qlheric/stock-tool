@@ -18,7 +18,7 @@ from app.models.fundamental_factor import FundamentalFactor
 from app.models.kline import KlineDaily
 from app.services.financial_factor_service import _month_end_days, ic_summary, spearman_ic
 
-FACTOR_FIELDS = ("surprise_yoy", "gross_margin_qoq", "ocf_to_np", "contract_liab_yoy")
+FACTOR_FIELDS = ("surprise_yoy", "gross_margin_qoq", "ocf_to_np", "contract_liab_yoy", "capex_to_assets")
 
 
 def _fwd_return_pct(pcts: list[float | None], idx: int, h: int) -> float | None:
