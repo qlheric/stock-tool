@@ -43,6 +43,7 @@ from app.models.financial_factor import FinancialFactor
 from app.models.financial_disclosure import FinancialForecast, FinancialExpress
 from app.models.financial_statement import FinancialBalanceSheet, FinancialCashFlow
 from app.models.consensus_forecast import ConsensusForecast
+from app.models.model_judgment import ModelJudgment
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
 from app.models.selection_run import SelectionRun
@@ -117,6 +118,7 @@ __all__ = [
     "FinancialBalanceSheet",
     "FinancialCashFlow",
     "ConsensusForecast",
+    "ModelJudgment",
     "ShadowPick",
     "RegimeGateShadow",
     "SelectionRun",
