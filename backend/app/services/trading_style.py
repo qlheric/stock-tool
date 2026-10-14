@@ -159,12 +159,18 @@ CRITERIA_VERSION = "v2"  # 2026-09-11 老大拍板（短线去胜率门槛，改
 # ponytail: evolution_service._write_skill 仍在硬编码 55/40（本轮派单未点名该文件，未动）；
 #           待 DSH 裁定后改为引用本常量，否则两处仍可能各自漂移。
 EVOLUTION_TARGETS = {
-    "win_rate": 55.0,      # 整体 3 日胜率达标线（%）
-    "hit_rate": 40.0,      # 整体 3 日达标率达标线（%，定义：pct_3d >= 3%）
-    "near_win_rate": 45.0,  # 「接近达标」下沿（%），仅用于状态分档文案
-    "near_hit_rate": 25.0,  # 「接近达标」下沿（%），仅用于状态分档文案
+    "win_rate": 55.0,      # ⚠️ 旧绝对门（3日胜率），2026-10-14 拍板改用「必胜严格度 B」取代
+    "hit_rate": 40.0,      # ⚠️ 旧达标率（pct_3d>=3%），改用「小赚也是赚（pct>0）」取代
+    "near_win_rate": 45.0,  # ⚠️ 旧接近达标下沿，随 55 门一并废弃
+    "near_hit_rate": 25.0,  # ⚠️ 旧接近达标下沿，随 40 线一并废弃
+    # ── 必胜严格度 B（2026-10-14 老大拍板「全部按推荐」）──
+    # 判据：正收益（pct>0，小赚也是赚）且 跑赢市场基准（lift = win_rate - 市场基准正收益率 > 0）。
+    # 旧 55/40 绝对门已证伪（46h 证伪链：市场基准 3 日胜率 42%，55% = +13pp alpha，IR≤0.14 不可达）。
+    # 判档逻辑切换（evolution_service._skill_status_weight 接入 market_win）待落地。
+    "win_benchmark": None,   # 市场基准正收益率（%），由 master_strategy_service._market_win_3d 动态提供
+    "lift_threshold": 0.0,   # lift > 0 即「跑赢基准」= 必胜
     "caliber": "overall_evolution",
-    "caliber_note": "整体口径：全池 3 日胜率/达标率（进化强化线），与三线判据 v2（分线、含盈亏比/E(R)）不同源，勿混用",
+    "caliber_note": "必胜严格度 B：正收益(pct>0)+跑赢基准(lift>0)，替代旧的 55/40 绝对门",
 }
 
 

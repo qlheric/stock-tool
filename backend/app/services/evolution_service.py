@@ -38,13 +38,19 @@ ELIMINATE_MIN_SAMPLES = 20
 ELIMINATE_WIN_RATE = 40.0
 
 
-def _skill_status_weight(win_rate_3d: float, hit_rate: float, n: int) -> tuple[str, float]:
+def _skill_status_weight(win_rate_3d: float, hit_rate: float, n: int,
+                         win_benchmark: float | None = None) -> tuple[str, float]:
     """进化技能判档：按 3 日胜率 / 3 日达标率 / 样本数 给 (状态, 权重)。
 
     阈值**真源 = `trading_style.EVOLUTION_TARGETS`**（整体口径）—— 与仪表盘
     `master_strategy_service._goal_progress` 的达标进度条**同源**；本函数不再硬编码
     55/40/45，否则「进度条描述的线」与「权重判定执行的线」会各自漂移（2026-10-02 D3）。
     函数内取模块属性 ⇒ 测试可打桩、口径只有一处定义。
+
+    **必胜严格度 B（2026-10-14 老大拍板）**：传入 `win_benchmark`（市场基准正收益率）时
+    改用 `lift = win_rate_3d - win_benchmark` 判档（lift>0=强化、>-5=观察、否则淘汰），
+    弃用旧的 55/40 绝对门（46h 证伪链：市场基准 3 日胜率 42%，55% 不可达）与「达标率
+    pct>=3%」（小赚也是赚：pct>0 即赚）。未传 `win_benchmark` 时回退旧逻辑（向后兼容）。
 
     调用方职责：`refine_skills._write_skill` 负责"独立战法/独立功能层"的分支与后续的
     E(R) 负期望强制降档；本函数只管纯判档。
@@ -54,6 +60,15 @@ def _skill_status_weight(win_rate_3d: float, hit_rate: float, n: int) -> tuple[s
     cfg = _ts.EVOLUTION_TARGETS
     if n < MIN_SAMPLES:
         return "观察", 0.8
+    if win_benchmark is not None:
+        # 必胜 B：跑赢基准=强化；略跑输（5pp 内）=观察；明显跑输=淘汰
+        lift = win_rate_3d - win_benchmark
+        if lift > 0:
+            return "强化", 1.3
+        if lift > -5:
+            return "观察", 0.8
+        return "淘汰", 0.3
+    # 回退旧逻辑（向后兼容，待 refine_skills 接入 market_win）
     if win_rate_3d >= cfg["win_rate"] and hit_rate >= cfg["hit_rate"]:
         return "强化", 1.3
     if win_rate_3d >= cfg["near_win_rate"]:
@@ -916,6 +931,15 @@ def refine_skills() -> dict:
     db = SessionLocal()
     try:
         updated = 0
+        # 必胜严格度 B（2026-10-14 拍板）：市场基准正收益率（lift 判据的分母）。
+        # 取数失败回退旧绝对门判档（向后兼容，不阻断进化）。
+        try:
+            from app.services.master_strategy_service import _market_win_3d
+
+            _mkt_win = _market_win_3d(db)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("市场基准取数失败（回退旧判档）：%s", exc)
+            _mkt_win = None
 
         def _eval_items(items: list[StrategyEvolution], stype: str) -> tuple[int, float, float, float, list] | None:
             """按周期窗口评估，返回 (n, win_rate, hit_rate, avg3, items_e)；窗口未积累返回 None。"""
@@ -967,7 +991,7 @@ def refine_skills() -> dict:
                 status, weight = "独立", 1.0
             else:
                 # 判档阈值真源 = trading_style.EVOLUTION_TARGETS（见 _skill_status_weight 头注）
-                status, weight = _skill_status_weight(win_rate_3d, hit_rate, n)
+                status, weight = _skill_status_weight(win_rate_3d, hit_rate, n, win_benchmark=_mkt_win)
             # E(R) 期望值评估（D8⑤，2026-08-30）：负期望强制降为观察——胜率会骗人、期望R不会。
             # 只降不升（保守）：E(R)≥0.15 的强化判定等数据积累后按回测固化（宁缺毋滥）。
             er_note = ""
