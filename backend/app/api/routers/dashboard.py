@@ -96,3 +96,23 @@ def today(days: int = 7):
         return {"code": 502, "msg": f"当天决策台获取失败: {exc}", "data": None}
     finally:
         db.close()
+
+
+@router.get("/model-judgment")
+def model_judgment(judge_date: str = ""):
+    """当天（或指定日）的模型判断（claude + gpt 双模型，第五步）。"""
+    db = SessionLocal()
+    try:
+        rows = db.execute(text(
+            "SELECT judge_date, model, target, logic, risk FROM model_judgment "
+            "WHERE judge_date = COALESCE(NULLIF(:d, ''), (SELECT MAX(judge_date) FROM model_judgment)) "
+            "ORDER BY model"
+        ), {"d": judge_date}).fetchall()
+        return {"code": 0, "msg": "ok", "data": [
+            {"judge_date": r[0], "model": r[1], "target": r[2], "logic": r[3], "risk": r[4]}
+            for r in rows
+        ]}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"模型判断获取失败: {exc}", "data": None}
+    finally:
+        db.close()

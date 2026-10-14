@@ -12,11 +12,13 @@ const TYPE_COLOR: Record<string, string> = {
 export default function DashboardToday({ onBack }: { onBack: () => void }) {
   const [today, setToday] = useState<Awaited<ReturnType<typeof api.dashboardToday>> | null>(null)
   const [fc, setFc] = useState<Awaited<ReturnType<typeof api.forecastDirection>> | null>(null)
+  const [mj, setMj] = useState<Awaited<ReturnType<typeof api.modelJudgment>>>([])
   const [err, setErr] = useState('')
 
   useEffect(() => {
     api.dashboardToday(7).then(setToday).catch((e) => setErr(String(e?.message || e)))
     api.forecastDirection(7).then(setFc).catch(() => undefined)
+    api.modelJudgment().then(setMj).catch(() => undefined)
   }, [])
 
   return (
@@ -25,6 +27,25 @@ export default function DashboardToday({ onBack }: { onBack: () => void }) {
       <h2 className="panel-title" style={{ marginTop: 10 }}>当天决策台</h2>
 
       {err && <div className="muted" style={{ color: 'var(--e3-fail)' }}>{err}</div>}
+
+      {/* ⓪ 模型判断（第五步：高等模型每天实时判断） */}
+      {mj.length > 0 && (
+        <div className="panel" style={{ marginTop: 10, padding: 12, borderLeft: '3px solid var(--warn)' }}>
+          <div className="muted" style={{ marginBottom: 6 }}>
+            🧠 模型判断（{mj[0].judge_date} · 双模型交叉 · 参考信号非交易指令）
+          </div>
+          {mj.map((m) => (
+            <div key={m.model} style={{ marginBottom: 10 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 3 }}>
+                {m.model === 'claude' ? 'Claude' : 'GPT'}：
+              </div>
+              {m.target && <div style={{ fontSize: 13, marginBottom: 3 }}><b>选股目标</b>：{m.target}</div>}
+              {m.logic && <div style={{ fontSize: 12, marginBottom: 3 }}><b>逻辑</b>：{m.logic}</div>}
+              {m.risk && <div style={{ fontSize: 12, color: 'var(--e3-fail)' }}><b>风险</b>：{m.risk}</div>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* ① 当天选股 */}
       {today && (
