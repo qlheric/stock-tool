@@ -14,12 +14,14 @@ export default function DecisionCard() {
   const [fc, setFc] = useState<Awaited<ReturnType<typeof api.forecastDirection>> | null>(null)
   const [mj, setMj] = useState<Awaited<ReturnType<typeof api.modelJudgment>>>([])
   const [wp, setWp] = useState<Awaited<ReturnType<typeof api.winningPick>>>([])
+  const [so, setSo] = useState<Awaited<ReturnType<typeof api.shadowObservation>> | null>(null)
 
   useEffect(() => {
     api.dashboardToday(7).then(setToday).catch(() => undefined)
     api.forecastDirection(7).then(setFc).catch(() => undefined)
     api.modelJudgment().then(setMj).catch(() => undefined)
     api.winningPick().then(setWp).catch(() => undefined)
+    api.shadowObservation().then(setSo).catch(() => undefined)
   }, [])
 
   const claude = mj.find((m) => m.model === 'claude')
@@ -60,15 +62,22 @@ export default function DecisionCard() {
         </div>
       )}
 
-      {/* 必胜候选（业绩验证因子 z-score 组合分 top，只放前 5 名） */}
+      {/* 必胜候选（业绩验证因子 z-score 组合分 top，只放前 5 名）+ 影子观察胜率 */}
       {wp.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
-          <span className="muted" style={{ fontSize: 12 }}>必胜候选：</span>
+          <span className="muted" style={{ fontSize: 12 }}>必胜候选（60日长线）：</span>
           {wp.slice(0, 5).map((w) => (
             <span key={w.ts_code} className="chip" style={{ fontSize: 12 }}>
               {w.rank}. {w.name} <span className="muted">{(w.combo_score ?? 0).toFixed(2)}</span>
             </span>
           ))}
+          {so && (
+            <span className="muted" style={{ fontSize: 11 }}>
+              · 影子观察 {so.samples} 样本
+              {so.win_rate != null && ` · 胜率 ${so.win_rate}%`}
+              {so.lift != null && ` · 跑赢基准 ${so.lift >= 0 ? '+' : ''}${so.lift}pp`}
+            </span>
+          )}
         </div>
       )}
 

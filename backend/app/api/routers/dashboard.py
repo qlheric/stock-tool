@@ -140,6 +140,14 @@ def winning_pick(pick_date: str = ""):
         db.close()
 
 
+@router.get("/shadow-observation")
+def shadow_observation():
+    """影子观察验证（历史 top5 的 60 日收益 + 累计胜率 + 跑赢基准）。"""
+    from app.services.shadow_observation import compute_shadow_observation
+
+    return {"code": 0, "msg": "ok", "data": compute_shadow_observation()}
+
+
 @router.get("/next-day-buy")
 def next_day_buy():
     """次日买入候选（早盘宝最新选股日入选，短线开盘信号）。"""
