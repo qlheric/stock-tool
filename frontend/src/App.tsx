@@ -23,6 +23,7 @@ import E3Dashboard from './components/E3Dashboard'
 import E3EvolutionGuide from './components/E3EvolutionGuide'
 import UltimateStrategyPage from './components/UltimateStrategyPage'
 import ShadowPage from './components/ShadowPage'
+import DashboardToday from './components/DashboardToday'
 import RedconFrame, { REDCON_L0, REDCON_L1, type L1Key } from './components/RedconFrame'
 
 type View =
@@ -51,6 +52,7 @@ type View =
   | { kind: 'e3guide' }
   | { kind: 'ultimate' }
   | { kind: 'shadow' }
+  | { kind: 'dashboard' }
   | { kind: 'stock'; code: string }
   | { kind: 'index'; code: string }
 
@@ -361,6 +363,9 @@ function App() {
   if (view.kind === 'shadow') {
     return <ShadowPage onBack={() => setView({ kind: 'market' })} />
   }
+  if (view.kind === 'dashboard') {
+    return <DashboardToday onBack={() => setView({ kind: 'market' })} />
+  }
   return (
     <div className="page">
       <MarketOverview
@@ -386,6 +391,7 @@ function App() {
         onE3={() => setView({ kind: 'e3' })}
         onUltimate={() => setView({ kind: 'ultimate' })}
         onShadow={() => setView({ kind: 'shadow' })}
+        onDashboard={() => setView({ kind: 'dashboard' })}
       />
       <footer className="footer">本工具仅供学习研究，不构成投资建议 · 数据来源：新浪/腾讯/东财/乐咕/百度</footer>
     </div>

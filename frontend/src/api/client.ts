@@ -1221,6 +1221,33 @@ interface ShadowHoldings {
   top: { ts_code: string; weight: number }[]
 }
 
+// 当天决策台（第四步前端重构）：预告方向 + 当天选股 + 新闻发酵
+interface ForecastDetail {
+  ts_code: string
+  end_date: string
+  ann_date: string
+  type: string
+  p_change_min: number | null
+  p_change_max: number | null
+  net_profit_min: number | null
+  net_profit_max: number | null
+}
+interface ForecastDirection {
+  days: number
+  count: number
+  distribution: Record<string, number>
+  detail: ForecastDetail[]
+}
+interface DashboardToday {
+  forecast_distribution: Record<string, number>
+  picks: {
+    morning: { trade_date: string | null; count: number }
+    tail: { trade_date: string | null; count: number }
+    shadow: { trade_date: string | null; count: number }
+  }
+  news: { title: string; publish_time: string }[]
+}
+
 // 访问口令：从 localStorage 读；改用 Authorization 头传输（避免 token 明文进 URL，防局域网嗅探/access log 泄露）
 function authHeader(): Record<string, string> {
   try {
@@ -1295,6 +1322,9 @@ export const api = {
   // 影子策略（CH-3 中证1000 指增 · 独立于进化链）
   shadowNav: () => get<ShadowNavItem[]>('/api/v1/shadow/nav'),
   shadowHoldings: () => get<ShadowHoldings>('/api/v1/shadow/holdings'),
+  // 当天决策台（第四步：可视化看盘 + 当天选股/预告方向/新闻发酵）
+  forecastDirection: (days = 7) => get<ForecastDirection>(`/api/v1/dashboard/forecast-direction?days=${days}`),
+  dashboardToday: (days = 7) => get<DashboardToday>(`/api/v1/dashboard/today?days=${days}`),
   // 进化理想 · 三线达标进度（短线/波段/长线）
   lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
   // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）
