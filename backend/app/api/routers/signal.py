@@ -1,4 +1,6 @@
 """信号卡片 API 路由。"""
+import logging
+
 from fastapi import APIRouter, HTTPException
 
 from app.services.market_service import get_overview
@@ -19,8 +21,8 @@ def signal(code: str):
         market_temp = None
         try:
             market_temp = get_overview()["temperature"]["score"]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger("signal").warning("市场温度取数失败：%s", exc)
 
         result = get_signal(ts_code, market_temp=market_temp)
         if result is None:

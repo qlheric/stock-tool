@@ -416,7 +416,7 @@ class FundAdapter(BaseAdapter):
         records = []
         for _, row in df.iterrows():
             d = str(row.get("date", ""))[:10]
-            if d < start_date.replace("-", ""):
+            if d.replace("-", "") < start_date.replace("-", ""):
                 continue
             close = _f(row.get("close"))
             pre_close = _f(row.get("pre_close"))

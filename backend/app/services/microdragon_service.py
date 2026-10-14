@@ -162,12 +162,13 @@ def _load_financial(ts_code: str) -> list[dict]:
             db.execute(
                 select(FinancialMetric)
                 .where(FinancialMetric.ts_code == ts_code)
-                .order_by(FinancialMetric.report_date.asc())
+                .order_by(FinancialMetric.report_date.desc())
                 .limit(12)
             )
             .scalars()
             .all()
         )
+        rows = list(reversed(rows))  # 最新 12 期，转回升序（fin[-1] = 最新报告期）
         return [
             {
                 "report_date": r.report_date,

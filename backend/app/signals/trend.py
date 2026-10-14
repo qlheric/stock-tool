@@ -150,12 +150,8 @@ def _calc_strength(state: str, close: np.ndarray, ma20: np.ndarray, m5, m20, m60
         s2 = abs(m20 / m60 - 1) * 100
         spread = min(15, (s1 + s2) * 3)  # ±2.5% 平均间距 -> 满分15
 
-    # 方向修正：下降趋势给负向斜率/乖离贡献
-    if state == DOWN:
-        score = base + slope + bias + spread
-    else:
-        score = base + slope + bias + spread
-
+    # 强度方向中性：上升/下降都按「趋势陡峭度」计分（斜率/乖离/发散取绝对值，陡峭下跌也是强趋势）
+    score = base + slope + bias + spread
     return max(0, min(100, score))
 
 

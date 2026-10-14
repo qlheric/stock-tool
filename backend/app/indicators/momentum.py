@@ -16,8 +16,15 @@ def add_macd(df: pd.DataFrame, fast: int = 12, slow: int = 26, signal: int = 9) 
     DIF = EMA(fast) - EMA(slow)；DEA = EMA(DIF, signal)；MACD柱 = 2 * (DIF - DEA)
     """
     close = df["close"]
-    dif = ta.ema(close, length=fast, sma=False) - ta.ema(close, length=slow, sma=False)
-    dea = ta.ema(dif, length=signal, sma=False)
+    ema_fast = ta.ema(close, length=fast, sma=False)
+    ema_slow = ta.ema(close, length=slow, sma=False)
+    # 样本行数 < 慢周期(26) 时 pandas-ta 返回 None，需守卫置 NaN（同 overlap._col_or_nan 语义）
+    if ema_fast is None or ema_slow is None:
+        dif = pd.Series(np.nan, index=df.index)
+    else:
+        dif = ema_fast - ema_slow
+    dea_raw = ta.ema(dif, length=signal, sma=False)
+    dea = dea_raw if dea_raw is not None else pd.Series(np.nan, index=df.index)
     df["macd_dif"] = dif.to_numpy()
     df["macd_dea"] = dea.to_numpy()
     df["macd"] = (2 * (dif - dea)).to_numpy()

@@ -182,7 +182,7 @@ class AkshareAdapter(BaseAdapter):
         tx = to_tx_symbol(symbol)
         url = (
             "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
-            f"?param={tx},day,{start_date},{end_date},640,qfq"
+            f"?param={tx},day,{start_date},{end_date},640,{adjust or 'qfq'}"
         )
         try:
             resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)

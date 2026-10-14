@@ -19,7 +19,7 @@ HK_INDEX_CODES = {"hsci": "hkHSI", "hstech": "hkHSTECH"}
 
 def _f(v: str) -> float | None:
     try:
-        if v in ("", "--", "0.00"):
+        if v in ("", "--"):
             return None
         return float(v)
     except (TypeError, ValueError):

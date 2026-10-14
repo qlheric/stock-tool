@@ -26,7 +26,12 @@ def listing_days(ts_code: str) -> int | None:
         try:
             ld = dt.date.fromisoformat(row.list_date)
         except ValueError:
-            return None
+            # 兼容 YYYYMMDD（Tushare 原生 8 位）；仍失败才按未知处理
+            s = str(row.list_date).strip().replace("-", "")
+            if len(s) == 8 and s.isdigit():
+                ld = dt.date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+            else:
+                return None
         return (dt.date.today() - ld).days
     finally:
         db.close()

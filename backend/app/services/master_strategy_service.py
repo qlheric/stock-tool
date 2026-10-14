@@ -123,7 +123,9 @@ def _market_win_3d(db) -> float | None:
         row = db.execute(text(
             "SELECT AVG(CASE WHEN fut3d>0 THEN 1.0 ELSE 0.0 END)*100 "
             "FROM (SELECT ts_code, "
-            "  (LEAD(close,3) OVER (PARTITION BY ts_code ORDER BY trade_date)/close - 1)*100 AS fut3d "
+            "  (EXP(SUM(LOG(1+COALESCE(pct_chg,0)/100.0)) OVER "
+            "     (PARTITION BY ts_code ORDER BY trade_date "
+            "      ROWS BETWEEN 1 FOLLOWING AND 3 FOLLOWING)) - 1)*100 AS fut3d "
             "  FROM kline_daily "
             "  WHERE trade_date >= (SELECT MIN(d) FROM "
             "    (SELECT DISTINCT trade_date AS d FROM kline_daily ORDER BY d DESC LIMIT 120)))"
@@ -487,11 +489,12 @@ def run_evolution_round() -> dict:
                     )
                 )
             # 按策略聚合摘要
-            strategy_summary.setdefault(stype, {"n": 0, "wins": 0, "hits": 0, "avg3": 0.0})
+            strategy_summary.setdefault(stype, {"n": 0, "wins": 0, "hits": 0, "n_h": 0, "avg3": 0.0})
             s = strategy_summary[stype]
             s["n"] += n
             s["wins"] += wins_e
             s["hits"] += hits_e
+            s["n_h"] += n_h
             s["avg3"] += avg3 * n
 
         # 4. 下发权重（strategy_skill_weight：两级架构 2026-08-28，b18/b19）
@@ -602,7 +605,7 @@ def run_evolution_round() -> dict:
                 "name": _strategy_cn(st),
                 "n": v["n"],
                 "win_rate_3d": round(v["wins"] / v["n"] * 100, 1) if v["n"] else 0,
-                "hit_rate_3d": round(v["hits"] / v["n"] * 100, 1) if v["n"] else 0,
+                "hit_rate_3d": round(v["hits"] / v["n_h"] * 100, 1) if v["n_h"] else 0,
                 "avg_3d": round(v["avg3"] / v["n"], 2) if v["n"] else 0,
             }
             for st, v in strategy_summary.items()

@@ -50,6 +50,7 @@ def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
         return {}
     # 新闻情绪批量加载（同批缓存）
     try:
+        reset_news_cache()  # 每批股票集合不同，先复位，避免 _news_loaded 短路导致第二次加载为空
         _load_news_batch(ts_codes)
     except Exception:  # noqa: BLE001
         pass
@@ -57,7 +58,7 @@ def load_fundamentals(ts_codes: list[str]) -> dict[str, dict]:
     _ck = None
     try:
         floor = _val_floor(db)
-        _ck = (len(ts_codes), floor)
+        _ck = (tuple(sorted(ts_codes)), floor)
         _hit = _FUND_CACHE.get(_ck)
         if _hit is not None:
             return _hit

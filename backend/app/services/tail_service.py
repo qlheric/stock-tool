@@ -1150,7 +1150,12 @@ def run_tail_screen_history(date: str, limit: int = MAX_RESULTS, threshold: floa
             ts_code = resolve_ts_code(c.symbol)
             if ts_code is None:
                 continue
-            card = get_signal(ts_code)
+            # 前视偏差修复：历史补生成禁用 get_signal（其读当前最新指标/新闻/财务 = 未来数据，
+            # 会污染历史胜率统计）。用降级 card（六维信号置中性），只用当日收盘重建的因子。
+            card = {
+                "signal": {"direction": "hold", "score": 0, "confidence": ""},
+                "trend": {"resonance": {"level": 3, "label": ""}},
+            }
         except Exception as exc:  # noqa: BLE001
             logger.warning("盘尾宝补生成融合 %s 失败: %s", c.symbol, exc)
             continue

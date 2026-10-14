@@ -653,10 +653,11 @@ def _run_daily_data_ready() -> None:
         logger.info("今日 K 线未就绪（%s/%s），补跑全市场日K更新（约 10-30 分钟）…", st["count"], st["base"])
         # require_today=True：兜底任务，走到这里就是「今日未就绪」；若仍拿不到当日 ⇒ 首轮后自动重试 1 轮
         res = fetch_daily_kline_safe(incremental_days=5, require_today=True)
-        if st["need"] and not (res or {}).get("today_cnt"):
+        st2 = kline_completeness(today)  # 补拉后复核，别用补拉前的陈旧 st["need"] 判失败
+        if st2["need"] and not (res or {}).get("today_cnt"):
             logger.error(
                 "今日数据就绪兜底**失败**：补拉后仍无当日数据（返回 %s，基准 %s）⇒ 夜间数据链需人工介入",
-                res, st["base"],
+                res, st2["base"],
             )
 
     # 回填刷新：早盘/尾盘/进化胜率

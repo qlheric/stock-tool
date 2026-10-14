@@ -50,7 +50,8 @@ def evaluate_records(records, strategy_type: str) -> dict:
     payoff = (avg_win / avg_loss) if avg_loss > 0 else None  # 无亏损样本时盈亏比无定义
     avg = sum(vals) / n
     hits = sum(1 for r in records if (getattr(r, hit_field, None) or 0) >= hit_thr)
-    hit_rate = hits / n * 100
+    n_h = sum(1 for r in records if getattr(r, hit_field, None) is not None)
+    hit_rate = hits / n_h * 100 if n_h else 0.0
 
     return {
         "n": n,

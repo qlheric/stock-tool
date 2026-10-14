@@ -124,24 +124,24 @@ def _snapshot_environment(db) -> dict:
 
         env_data = get_market_environment()
         env["environment"] = env_data.get("env", "震荡")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("环境快照取数失败（market environment）：%s", exc)
     try:
         from app.models.emotion import EmotionDaily
 
         emo = db.execute(select(EmotionDaily).order_by(EmotionDaily.trade_date.desc()).limit(1)).scalar_one_or_none()
         if emo is not None:
             env["emotion_phase"] = getattr(emo, "emotion_phase", "") or ""
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("环境快照取数失败（emotion_phase）：%s", exc)
     try:
         from app.services.money_effect_gate import get_market_gate
 
         g = get_market_gate()
         if not g.get("is_pending"):
             env["gate"] = g.get("gate", "")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("环境快照取数失败（money_effect_gate）：%s", exc)
     return env
 
 
@@ -898,10 +898,10 @@ def _resolve_ts(symbol: str) -> str:
     s = str(symbol or "")
     if not s:
         return ""
+    if s.startswith(("4", "8", "92")):
+        return f"{s}.BJ"
     if s.startswith(("6", "9")):
         return f"{s}.SH"
-    if s.startswith(("4", "8")):
-        return f"{s}.BJ"
     return f"{s}.SZ"
 
 
@@ -931,7 +931,8 @@ def refine_skills() -> dict:
                 return None
             wins = sum(1 for x in items_e if (getattr(x, eval_field, None) or 0) > 0)
             hits = sum(1 for x in items_e if (getattr(x, hit_field, None) or 0) >= hit_thr)
-            avg3 = sum((x.pct_3d or 0) for x in items_e) / n
+            _avg3_vals = [x.pct_3d for x in items_e if getattr(x, "pct_3d", None) is not None]
+            avg3 = (sum(_avg3_vals) / len(_avg3_vals)) if _avg3_vals else 0.0
             return n, round(wins / n * 100, 1), round(hits / n * 100, 1), avg3, items_e
 
         def _expectancy(items_e: list[StrategyEvolution]) -> float | None:

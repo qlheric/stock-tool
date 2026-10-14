@@ -712,7 +712,8 @@ def calc_emotion(trade_date: str | None = None) -> dict:
         # 4. 涨跌家数 15（涨跌比极差时为负分——冰点不应只给 0）
         #    up/down 为 None（乐咕不可得）时按既有"缺失"分支处理（+7），不做 0 冒充
         if (up_count or 0) + (down_count or 0) > 0:
-            ratio = up_count / (up_count + down_count)
+            up_n, down_n = up_count or 0, down_count or 0
+            ratio = up_n / (up_n + down_n)
             if ratio >= 0.7:
                 score += 15
             elif ratio >= 0.5:
