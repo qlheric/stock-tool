@@ -359,23 +359,20 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 交易日 20:50：模拟盘曲线日更（P2 · 2026-10-04 DSH 接入）
-    # 为什么加：`equity_snapshot` 那条只有 1 笔手工单的 −119 直线**不是资金曲线**，
-    #   `sim_position`/`sim_trade` 也各只有 1 笔手工单 ⇒ 模拟盘从未真正日更。
-    # 时点理由：晚于 20:00 日K / 20:35 进化（当日选股就位），早于 21:40 E2 影子库增量，
-    #   避开同库写锁；只读引擎（不写业务表），产物落 data/paper_trade/paper_trade_curve.jsonl。
-    from app.collectors.jobs_paper_trade import job_paper_trade_curve
-
-    scheduler.add_job(
-        job_paper_trade_curve,
-        CronTrigger(day_of_week="mon-fri", hour=20, minute=50, timezone=TZ),
-        id="paper_trade_curve",
-        name="模拟盘曲线日更",
-        replace_existing=True,
-        misfire_grace_time=3600,
-        coalesce=True,
-        max_instances=1,
-    )
+    # 交易日 20:50：模拟盘曲线日更 —— 2026-10-15 停用（旧短线模拟盘方向已被证伪，
+    #   产物 paper_trade_curve.jsonl 无读方；已被新引擎影子 enhanced_index 20:40/45/50 取代）
+    # from app.collectors.jobs_paper_trade import job_paper_trade_curve
+    #
+    # scheduler.add_job(
+    #     job_paper_trade_curve,
+    #     CronTrigger(day_of_week="mon-fri", hour=20, minute=50, timezone=TZ),
+    #     id="paper_trade_curve",
+    #     name="模拟盘曲线日更",
+    #     replace_existing=True,
+    #     misfire_grace_time=3600,
+    #     coalesce=True,
+    #     max_instances=1,
+    # )
 
     # 每周五 21:50：回放 → 评估通道（E3 重定第 2 条，2026-09-26 接链）—— **只做评估读数**，
     # 不碰进化权重面、不让进化读回放表（DSH 2026-09-26 裁定：回放样本用于校准「秤」而非喂权重）。
