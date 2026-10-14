@@ -39,8 +39,19 @@ rows = cur.execute(
     "WHERE d.circ_mv IS NOT NULL AND d.turnover_rate IS NOT NULL "
     "WINDOW w2 AS (PARTITION BY k.ts_code ORDER BY k.trade_date ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)").fetchall()
 
-# 最新调仓日 = daily_basic_hist 已有数据的最后交易日（daily_basic 盘后才拉，可能滞后 kline）
+# 最新可调仓日 = daily_basic_hist 已有数据的最后交易日（daily_basic 盘后才拉，可能滞后 kline）
 latest = cur.execute("select max(trade_date) from daily_basic_hist").fetchone()[0]
+
+# 60 日调仓判断：距上次调仓 < 60 交易日则跳过（每天跑但不重算持仓）
+T_last = cur.execute("select max(trade_date) from enhanced_index_shadow").fetchone()[0]
+if T_last is not None:
+    elapsed = cur.execute(
+        "select count(*) from (select distinct trade_date from daily_basic_hist "
+        "where trade_date > ? and trade_date <= ?)", (T_last, latest)).fetchone()[0]
+    if elapsed < 60:
+        print("距上次调仓 %d 交易日 < 60，跳过（上次调仓 %s，今日 %s）" % (elapsed, T_last, latest))
+        sys.exit(0)
+
 print("最新可调仓日（daily_basic 有数据） = %s" % latest)
 
 by_date = defaultdict(list)
