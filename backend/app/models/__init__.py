@@ -40,6 +40,7 @@ from app.models.master_strategy import EvolutionRound, MasterStrategy, StrategyS
 from app.models.replay import StrategyEvolutionReplay
 from app.models.concept import ConceptBoard, ConceptMember
 from app.models.financial_factor import FinancialFactor
+from app.models.fundamental_factor import FundamentalFactor
 from app.models.financial_disclosure import FinancialForecast, FinancialExpress
 from app.models.financial_statement import FinancialBalanceSheet, FinancialCashFlow
 from app.models.consensus_forecast import ConsensusForecast
@@ -113,6 +114,7 @@ __all__ = [
     "ConceptBoard",
     "ConceptMember",
     "FinancialFactor",
+    "FundamentalFactor",
     "FinancialForecast",
     "FinancialExpress",
     "FinancialBalanceSheet",
