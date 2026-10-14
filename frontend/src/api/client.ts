@@ -1204,6 +1204,23 @@ interface ApiResp<T> {
   data: T | null
 }
 
+// 影子策略（CH-3 中证1000 指增）：净值逐日序列
+interface ShadowNavItem {
+  trade_date: string
+  strategy_ret: number
+  benchmark_ret: number
+  excess_ret: number
+  strategy_nav: number
+  benchmark_nav: number
+  excess_nav: number
+}
+interface ShadowHoldings {
+  trade_date: string | null
+  count: number
+  weight_sum: number
+  top: { ts_code: string; weight: number }[]
+}
+
 // 访问口令：从 localStorage 读；改用 Authorization 头传输（避免 token 明文进 URL，防局域网嗅探/access log 泄露）
 function authHeader(): Record<string, string> {
   try {
@@ -1275,6 +1292,9 @@ export const api = {
   // 策略自我进化
   evolutionDashboard: () => get<EvolutionDashboard>('/api/v1/evolution/dashboard'),
   evolutionMaster: () => get<MasterDashboard>('/api/v1/evolution/master'),
+  // 影子策略（CH-3 中证1000 指增 · 独立于进化链）
+  shadowNav: () => get<ShadowNavItem[]>('/api/v1/shadow/nav'),
+  shadowHoldings: () => get<ShadowHoldings>('/api/v1/shadow/holdings'),
   // 进化理想 · 三线达标进度（短线/波段/长线）
   lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
   // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）
