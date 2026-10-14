@@ -259,6 +259,34 @@ class TushareAdapter(BaseAdapter):
         df = self._api().express(ann_date=_norm_date(ann_date))
         return df.to_dict("records") if df is not None else []
 
+    @retry(max_tries=3)
+    def balancesheet(self, ts_code: str, start: str, end: str) -> list[dict]:
+        """资产负债表（逐股，实测不支持 period 全市场批量，需 ts_code）。
+
+        字段（152 个）关键项：contract_liab 合同负债 / prepayment 预付款项 /
+        adv_receipts 预收款项 / total_assets 总资产，单位均为**元**。
+        ann_date = 公告日（point-in-time 铁律）。
+        """
+        self._throttle()
+        df = self._api().balancesheet(
+            ts_code=ts_code, start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        return df.to_dict("records") if df is not None else []
+
+    @retry(max_tries=3)
+    def cashflow(self, ts_code: str, start: str, end: str) -> list[dict]:
+        """现金流量表（逐股，实测不支持 period 全市场批量，需 ts_code）。
+
+        字段（97 个）关键项：c_pay_acq_const_fiolta 购建固定资产（CapEx 代理）/
+        n_cashflow_act 经营现金流净额（OCF）/ net_profit 净利润 / free_cashflow 自由现金流，
+        单位均为**元**。ann_date = 公告日（point-in-time 铁律）。
+        """
+        self._throttle()
+        df = self._api().cashflow(
+            ts_code=ts_code, start_date=_norm_date(start), end_date=_norm_date(end)
+        )
+        return df.to_dict("records") if df is not None else []
+
 
 def get_adapter() -> TushareAdapter | None:
     """获取单例适配器；未配置 token 返回 None（调用方降级跳过）。"""
