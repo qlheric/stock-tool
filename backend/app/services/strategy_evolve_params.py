@@ -689,16 +689,15 @@ def _phase4_gate_check(db) -> None:
     )
     logger.warning("Phase 4 门槛已破：达标组=%d 最大组行=%d(已回填%d)",
                    b["ge_threshold"], b["max_rows"], b["max_filled"])
-    try:
-        from app.services.push_service import content_dedup_suffix, push_message
-
-        # 2026-10-02 派单 §A3：标题固定 + body 随读数变 ⇒ 按**内容哈希**分键（已剔时间戳），
-        # 否则当天第二条「门槛状态变了」的呈报会被「同日+标题」误判重复而漏推。
-        logger.warning("Phase 4 门槛呈报推送结果: %s",
-                       push_message("【stock-tool】D1 Phase 4 激活门槛已破", body,
-                                    dedup_suffix=content_dedup_suffix(body)))
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Phase 4 门槛推送失败（不影响进化）: %s", exc)
+    # 2026-10-15 停用推送：Phase 4 是旧工程（D1 两级进化·按板块回放参数进化），
+    # 已被必胜引擎取代；保留日志自检但不再打扰老大（原推送代码注释备查）。
+    # try:
+    #     from app.services.push_service import content_dedup_suffix, push_message
+    #     logger.warning("Phase 4 门槛呈报推送结果: %s",
+    #                    push_message("【stock-tool】D1 Phase 4 激活门槛已破", body,
+    #                                 dedup_suffix=content_dedup_suffix(body)))
+    # except Exception as exc:  # noqa: BLE001
+    #     logger.warning("Phase 4 门槛推送失败（不影响进化）: %s", exc)
 
 
 def _holdout_dates(dates: list) -> list:
