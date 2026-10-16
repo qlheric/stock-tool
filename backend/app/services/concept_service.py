@@ -612,16 +612,17 @@ def _alarm_member_stall(shape: str, reason: str, n_batch: int, n_boards: int, to
         "🔴 概念成分股链停摆[%s]: %s · 本批可采 %d 个 / 全量 %d 个 · 归属日 %s",
         shape, reason, n_batch, n_boards, today,
     )
-    try:  # 懒导入：jobs 在函数级反向依赖本模块，模块级导入会成环（同 warn_if_undercovered）
-        from app.collectors.jobs import _notify_agent
-
-        _notify_agent(
-            "概念成分股链停摆[%s]" % shape,
-            "%s\n本批可采 %d 个 / 全量 %d 个 · 归属日 %s · 库=%s"
-            % (reason, n_batch, n_boards, today, "stock_tool.db"),
-        )
-    except Exception as exc:  # noqa: BLE001  推送失败不能反过来压掉 ERROR 日志
-        logger.warning("概念成分股停摆告警推送失败: %s", exc)
+    # 2026-10-16 降级（老大拍板）：东财 push2delay 持续不可达、概念板块低价值、有缓存兜底
+    # ⇒ 停推送、只记日志。原推送代码注释备查。
+    # try:
+    #     from app.collectors.jobs import _notify_agent
+    #     _notify_agent(
+    #         "概念成分股链停摆[%s]" % shape,
+    #         "%s\n本批可采 %d 个 / 全量 %d 个 · 归属日 %s · 库=%s"
+    #         % (reason, n_batch, n_boards, today, "stock_tool.db"),
+    #     )
+    # except Exception as exc:  # noqa: BLE001  推送失败不能反过来压掉 ERROR 日志
+    #     logger.warning("概念成分股停摆告警推送失败: %s", exc)
 
 
 # ── 码空间守卫（2026-09-29 立据 · 写入端只落东财 BK 码）─────────────────────────
