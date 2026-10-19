@@ -46,6 +46,16 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
         if not factors:
             return {"pick_date": pick_date, "rows": 0, "error": "无已披露因子"}
 
+        # 环境闸门（DSH 自主逻辑①环境层）：四态 + 仓位系数（strict：冰点/退潮 0 仓）
+        regime = ""
+        try:
+            from app.services.regime_service import get_market_state
+
+            ms = get_market_state(pick_date)
+            regime = ms.get("state", "")
+        except Exception:  # noqa: BLE001  环境判断失败不阻断选股，只缺标注
+            logger.warning("环境判断失败（不影响选股），regime 留空")
+
         # 全市场截面 z-score
         gm = np.asarray([v[1] for v in factors.values()], dtype=float)
         cl = np.asarray([v[2] for v in factors.values()], dtype=float)
@@ -68,6 +78,9 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
                 rank=rank, combo_score=round(float(combo[i]), 4),
                 gross_margin_qoq=round(float(gm[i]), 2),
                 contract_liab_yoy=round(float(cl[i]), 2),
+                regime=regime,
+                stop_pct=-8.0,      # 执行层：固定止损 −8%（长线档），无止盈
+                position_cap=5.0,   # 执行层：单票仓位上限 5%
             ))
         db.commit()
         logger.info("必胜候选计算完成：%d 只（%s）", len(top), pick_date)

@@ -27,3 +27,6 @@ class WinningPick(Base):
     combo_score = Column(Float)                      # z-score 组合分
     gross_margin_qoq = Column(Float)                 # 毛利率环比（pp）
     contract_liab_yoy = Column(Float)                # 合同负债同比（%）
+    regime = Column(String(10), default="")          # 选股日环境四态（冰点/退潮/复苏/高潮）
+    stop_pct = Column(Float)                         # 建议止损（%），执行层固定止损·无止盈
+    position_cap = Column(Float)                     # 单票仓位上限（%），默认 5.0

@@ -1263,6 +1263,9 @@ interface WinningPickItem {
   combo_score: number | null
   gross_margin_qoq: number | null
   contract_liab_yoy: number | null
+  regime: string
+  stop_pct: number | null
+  position_cap: number | null
 }
 interface ShadowObservation {
   samples: number

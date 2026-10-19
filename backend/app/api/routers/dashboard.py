@@ -124,14 +124,16 @@ def winning_pick(pick_date: str = ""):
     db = SessionLocal()
     try:
         rows = db.execute(text(
-            "SELECT pick_date, ts_code, name, rank, combo_score, gross_margin_qoq, contract_liab_yoy "
+            "SELECT pick_date, ts_code, name, rank, combo_score, gross_margin_qoq, contract_liab_yoy, "
+            "       regime, stop_pct, position_cap "
             "FROM winning_pick "
             "WHERE pick_date = COALESCE(NULLIF(:d, ''), (SELECT MAX(pick_date) FROM winning_pick)) "
             "ORDER BY rank"
         ), {"d": pick_date}).fetchall()
         return {"code": 0, "msg": "ok", "data": [
             {"pick_date": r[0], "ts_code": r[1], "name": r[2], "rank": r[3],
-             "combo_score": r[4], "gross_margin_qoq": r[5], "contract_liab_yoy": r[6]}
+             "combo_score": r[4], "gross_margin_qoq": r[5], "contract_liab_yoy": r[6],
+             "regime": r[7], "stop_pct": r[8], "position_cap": r[9]}
             for r in rows
         ]}
     except Exception as exc:  # noqa: BLE001
