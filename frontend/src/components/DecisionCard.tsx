@@ -84,10 +84,15 @@ export default function DecisionCard() {
       {/* 环境闸门 + 执行层（DSH 自主逻辑①④层） */}
       {wp.length > 0 && (() => {
         const r = wp[0].regime
-        const down = r === '退潮' || r === '冰点'
+        const ice = r === '冰点'
         return (
-          <div style={{ fontSize: 11, marginBottom: 8, color: down ? 'var(--e3-fail)' : 'var(--muted)' }}>
-            {r && <span>环境：{r}{down ? ' → 仓位闸门关，候选仅供观察不追' : ' → 可正常出手'} · </span>}
+          <div style={{ fontSize: 11, marginBottom: 8, color: ice ? 'var(--e3-fail)' : 'var(--muted)' }}>
+            {r && (
+              <span>
+                环境：{r}
+                {ice ? ' → 冰点空仓，候选仅供观察不追' : r === '退潮' ? ' → 退潮期持有（防守型 beta 弱市抗跌）' : ' → 可正常出手'} ·{' '}
+              </span>
+            )}
             执行：止损 {wp[0].stop_pct ?? '—'}% · 单票 ≤{wp[0].position_cap ?? '—'}% · 持有 60 日
           </div>
         )

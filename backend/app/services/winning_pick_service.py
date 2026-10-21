@@ -46,12 +46,14 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
         if not factors:
             return {"pick_date": pick_date, "rows": 0, "error": "无已披露因子"}
 
-        # 环境闸门（DSH 自主逻辑①环境层）：四态 + 仓位系数（strict：冰点/退潮 0 仓）
+        # 环境闸门（DSH 自主逻辑①环境层）：ice_only 模式 = 只在冰点空仓、退潮持有。
+        # 依据（2026-10-21 老大拍板①）：策略是「防守型 beta」（弱市抗跌），退潮期持有让优势发挥，
+        # 只在冰点（最差）空仓。strict 模式（退潮也空仓）会错杀唯一的优势段。
         regime = ""
         try:
             from app.services.regime_service import get_market_state
 
-            ms = get_market_state(pick_date)
+            ms = get_market_state(pick_date, mode="ice_only")
             regime = ms.get("state", "")
         except Exception:  # noqa: BLE001  环境判断失败不阻断选股，只缺标注
             logger.warning("环境判断失败（不影响选股），regime 留空")
