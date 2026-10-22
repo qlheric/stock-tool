@@ -20,6 +20,7 @@ from app.core.logging import get_logger
 logger = get_logger("llm", "calc")
 
 BASE_URL = "https://llmapi.pro"
+S4API_BASE_URL = "https://4sapi.com"   # 4sapi 备用接口（anthropic 原生，直充防订阅走完；函数内拼 /v1/messages）
 CRED_PATH = r"C:\Users\38628\.dsh\.credentials.yaml"
 
 
@@ -63,18 +64,20 @@ def _claude_key() -> str:
     return _read_creds().get("LLMAPI_API_KEY", "")
 
 
+def _s4api_claude_key() -> str:
+    return _read_creds().get("S4API_CLAUDE_API_KEY", "")
+
+
 def _gpt_key() -> str:
     return _read_creds().get("LLMAPI_GPT_API_KEY", "")
 
 
-def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 2000) -> str:
-    """调中转站 Claude（anthropic 格式），返回文本；失败返回空串。"""
-    key = _claude_key()
+def _ask_claude_anthropic(base_url: str, key: str, prompt: str, model: str, max_tokens: int) -> str:
+    """anthropic 格式调 Claude（llmapi.pro 主接口）。"""
     if not key:
-        logger.warning("LLMAPI_API_KEY 缺失，Claude 不可用")
         return ""
     body = _post(
-        f"{BASE_URL}/v1/messages",
+        f"{base_url}/v1/messages",
         {"content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"},
         {"model": model, "max_tokens": max_tokens,
          "messages": [{"role": "user", "content": prompt}]},
@@ -87,6 +90,19 @@ def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 20
     except Exception as exc:  # noqa: BLE001
         logger.warning("Claude 响应解析失败：%s", exc)
         return ""
+
+
+def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 2000) -> str:
+    """调 Claude：主 llmapi.pro → 备 4sapi（均 anthropic 格式）。失败返回空串。
+
+    2026-10-22 老大令：claude 设两个接口，防 llm 订阅走完走不通，加 4sapi 直充作 fallback。
+    亲验：4sapi 走 anthropic 格式（/v1/messages + x-api-key）status 200；openai 格式不通。
+    """
+    text = _ask_claude_anthropic(BASE_URL, _claude_key(), prompt, model, max_tokens)
+    if text:
+        return text
+    logger.info("llmapi.pro Claude 失败（订阅可能走完），fallback 到 4sapi 直充")
+    return _ask_claude_anthropic(S4API_BASE_URL, _s4api_claude_key(), prompt, model, max_tokens)
 
 
 def ask_gpt(prompt: str, model: str = "gpt-6-astra", max_tokens: int = 2000) -> str:
