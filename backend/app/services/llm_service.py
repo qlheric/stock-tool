@@ -102,7 +102,13 @@ def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 20
     if text:
         return text
     logger.info("llmapi.pro Claude 失败（订阅可能走完），fallback 到 4sapi 直充")
-    return _ask_claude_anthropic(S4API_BASE_URL, _s4api_claude_key(), prompt, model, max_tokens)
+    # 4sapi 偶发 SSL EOF/连接超时，重试 3 次
+    for attempt in range(1, 4):
+        text = _ask_claude_anthropic(S4API_BASE_URL, _s4api_claude_key(), prompt, model, max_tokens)
+        if text:
+            return text
+        logger.warning("4sapi 第 %d 次调用失败，重试", attempt)
+    return ""
 
 
 def ask_gpt(prompt: str, model: str = "gpt-6-astra", max_tokens: int = 2000) -> str:
