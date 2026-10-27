@@ -111,6 +111,22 @@ ref: 老大 **2026-10-27 答「纳入」**；复核发现该项 **v2.4.8（2026-
 
 > **这处「被纠正」是免费的量具审计** —— 复核方没放过我自己的两处自指/不精确表述，当场认账改了，并在 §三 同步更正了对外说法。
 
+## 八、AOCI 收尾欠账（**未完成，且当前不可完成** · 如实登记）
+
+本次在 `stock-tool` 仓内改了两件**受 AOCI 管理**的文件（`aoci scope explain` 判定：`knowledge/decisions/2026-10-27-老大型soft_cap公示纠偏-dsh.md` 与 `knowledge/INDEX.md` 均为 **`index` 角色 / `Whole-Index=true` / `safe_inventory_allowed`**）。按仓库 AOCI 约定，受管对象变更后应调用一次 `aoci_maintain`，若返回语义候选再由模型独立创作 F/R/A/S 并经 `aoci_update_entry` 提交。
+
+**本会话两条路都堵着，故本项欠账未清**：
+
+| # | 堵点 | 证据 |
+|:--|:--|:--|
+| 1 | **本会话未注册 AOCI MCP 工具** —— `aoci_maintain` / `aoci_update_entry` / `aoci_rules` / `aoci_overview` 均不在可用工具面内；而按 AOCI 规则「专项流程必须只follow当前机器签发的 Plan 与实时 Guide」，**不得自造 CLI 流程替代** | 本会话工具清单无 `aoci_*` |
+| 2 | **CLI 治理通道处于 blocked 态** —— `aoci index inventory`（纯离线只读）直接报错「该命令或兼容写入路径不支持修改Volumes v1正式认知」；`aoci check` 报 `Volumes治理: blocked（332项finding）`、exit 1 | 实跑输出 |
+| 3 | 该 blocked 属**既存治理态**，非本次改动所致 —— 基线 `946 文件 / 更新于 2026-10-06`，`aoci status` 最近操作停在 2026-10-08 的 `check`；10-04 优化汇总已把「**Volumes v1 治理类命令不可用（漂移刷新／条目删除）**」「**无 v1→v2 升级入口**」登记为待拍项之二 | `03-Knowledge/2026-10-04-本阶段优化方向汇总-dsh.md` §三 / §六 |
+
+**具体欠什么**：`knowledge/decisions/` 是**逐件索引面**（`aoci.code.txt` 内每个 `knowledge/decisions/*.md` 各有一条 Entry）⇒ 本次新增的决策件**需要一条新 Entry**（F/R/A/S 三栏由模型基于真实证据独立创作，不得由工具模板生成）；`knowledge/INDEX.md` 属既有条目的关系面（多条 Entry 的 `R:` 指向它），内容改动未必需要新条目，但需在维护批次中核对。
+
+**处置建议（不自行执行）**：等 **Volumes v1→v2 升级入口**这条待拍项落地（或在有 AOCI MCP 的会话里），再按机器签发的 Plan 走一次维护；**在此之前不硬写条目**——按「制度件落偏会让人按错的规则正确执行」的同族风险，**宁可欠着，不写错**。
+
 ---
 
 *DSH · 2026-10-27 · 全部读数为当日实测；独立复核五项全通过（见 §七）。*
