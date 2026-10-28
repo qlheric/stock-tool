@@ -182,6 +182,30 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 盘后 15:45：微龙战法自动选股（2026-10-28 老大令：原页面触发，加定时作交叉验证对照组）
+    scheduler.add_job(
+        jobs.job_microdragon_screen,
+        CronTrigger(day_of_week="mon-fri", hour=15, minute=45, timezone=TZ),
+        id="microdragon_screen",
+        name="微龙战法",
+        replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 盘后 15:50：A杀反抽自动选股（2026-10-28 老大令：原页面触发，加定时作交叉验证对照组）
+    scheduler.add_job(
+        jobs.job_rebound_screen,
+        CronTrigger(day_of_week="mon-fri", hour=15, minute=50, timezone=TZ),
+        id="rebound_screen",
+        name="A杀反抽",
+        replace_existing=True,
+        misfire_grace_time=600,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 盘后 15:35：全市场日K增量
     scheduler.add_job(
         jobs.job_posttrade,

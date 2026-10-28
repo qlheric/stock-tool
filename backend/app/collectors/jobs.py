@@ -1466,6 +1466,38 @@ def job_tail_screen() -> None:
     _safe("盘尾宝推送", _push_tail)
 
 
+def job_microdragon_screen() -> None:
+    """交易日盘后：微龙战法自动选股（原页面触发生成，2026-10-28 老大令加定时调度作交叉验证对照组）。"""
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过微龙战法")
+        return
+    _safe("微龙战法自动选股", _run_microdragon)
+
+
+def _run_microdragon() -> None:
+    """运行微龙战法选股（产业研究视角精选），结果写 dragon_pick。"""
+    from app.services.microdragon_service import run_micro_dragon
+
+    result = run_micro_dragon(limit=10, bg=False)
+    logger.info("微龙战法选股完成：status=%s", result.get("status"))
+
+
+def job_rebound_screen() -> None:
+    """交易日盘后：A杀反抽自动选股（原页面触发生成，2026-10-28 老大令加定时调度作交叉验证对照组）。"""
+    if not is_trade_day():
+        logger.info("今日非交易日，跳过A杀反抽")
+        return
+    _safe("A杀反抽自动选股", _run_rebound)
+
+
+def _run_rebound() -> None:
+    """运行龙头超跌反弹战法选股，结果写 rebound_watch/trigger。"""
+    from app.services.rebound_service import run_rebound
+
+    result = run_rebound(limit=20, bg=False)
+    logger.info("A杀反抽选股完成：status=%s", result.get("status"))
+
+
 def _run_tail() -> None:
     """运行盘尾宝综合选股，结果写入 reports 缓存目录供前端秒开。"""
     import json
