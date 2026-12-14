@@ -144,13 +144,15 @@ def update_margin(trade_date: str = "") -> int:
                     "（避免残缺一天冒充完整数据、且入库后永不回补）",
                     d, len(failed), ",".join(failed),
                 )
-                from app.services.push_service import push_message  # 延迟导入避免循环依赖
-
-                push_message(
-                    "融资融券取数部分失败",
-                    f"{d} 三所中 {len(failed)} 所失败（{','.join(failed)}），当日**未落库**。"
-                    "请检查上游 stock_margin_detail_sse / stock_margin_detail_szse / stock_margin_bse。",
-                )
+                # 2026-12-10（b25，老大批「按你推荐处理」）**停推**：
+                # margin_detail 自 2026-10-08 起已停 2 个月，且**全仓无业务消费方**
+                # （只有本适配器自身读写）⇒ 每天推送但无人使用。保留上面的 ERROR 日志。
+                # 若将来接入消费方，把下面 push 段取消注释即可。
+                # from app.services.push_service import push_message
+                # push_message(
+                #     "融资融券取数部分失败",
+                #     f"{d} 三所中 {len(failed)} 所失败（{','.join(failed)}），当日**未落库**。",
+                # )
                 continue
             if records:
                 n = upsert_margin_details(db, records)

@@ -9,6 +9,9 @@ REM        ③ **每一步都写进日志文件** ? 再出问题可直接看日志，不靠肉眼。
 REM 你现在只需要：双击本文件，然后在 UAC 弹窗点「是」。
 REM ============================================================================
 setlocal EnableExtensions
+REM 2026-11-26 DSH：系统 PATH 曾被清空导致 `powershell` 命令找不到（9009）? 一律用绝对路径
+set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS%" set "PS=pwsh"
 set "ST=G:\workagent1\stock-tool"
 set "PY=%ST%\backend\.venv\Scripts\python.exe"
 set "LOG=%ST%\logs\restart_service.log"
@@ -19,7 +22,7 @@ net session >nul 2>&1
 if errorlevel 1 (
   echo [%DATE% %TIME%] 需要提权；正在弹出 UAC（若你没看到弹窗，就是这里失败）>> "%LOG%"
   echo 需要管理员权限，正在请求提权（请在 UAC 弹窗点「是」）...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs" >> "%LOG%" 2>&1
+  "%PS%" -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs" >> "%LOG%" 2>&1
   echo [%DATE% %TIME%] 提权调用返回，退出码=%ERRORLEVEL%（0=已拉起管理员窗口）>> "%LOG%"
   exit /b 0
 )
@@ -28,7 +31,7 @@ echo ============================================================> "%LOG%"
 echo [%DATE% %TIME%] ==== 重启开始（已获得管理员权限）====>> "%LOG%"
 
 echo [1/4] 杀掉 8765 端口的服务进程（证据：端口占用者 + 其 python 父进程）...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%KILL%" >>"%LOG%" 2>&1
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%KILL%" >>"%LOG%" 2>&1
 echo     [1/4] 退出码=%ERRORLEVEL% >>"%LOG%"
 echo     [1/4] done（详见日志）
 echo [1/4] done

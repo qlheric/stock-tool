@@ -74,15 +74,17 @@ def update_pledge_data() -> dict:
                 " => 本轮不得视为成功（接口照常对外输出该快照的风险等级）",
                 why, as_of or "(空)", result["stale_days"], result["ratios"],
             )
-            from app.services.push_service import push_message  # 延迟导入避免循环依赖
-
-            push_message(
-                "股权质押数据停滞",
-                f"质押比例上游快照：{why}。as_of={as_of or '(空)'}"
-                f" stale_days={result['stale_days']} 本轮新增 {result['ratios']} 行。"
-                "接口仍按该快照输出风险等级，请检查上游"
-                " stock_gpzy_pledge_ratio_em 是否停止更新。",
-            )
+            # 2026-12-10（b25）**停推**：本告警盯的是 `pledge_ratio`，其上游
+            # `stock_gpzy_pledge_ratio_em` 自 2024-09-06 起就没再更新（stale_days>800），
+            # 而业务真正消费的是 `pledge_profile`（最新 2026-12-04，活数据）
+            # ⇒ 本告警的对象已废弃，保留上面的 ERROR 日志、不再每日推送。
+            # 若要恢复：把下面 push 段取消注释。
+            # from app.services.push_service import push_message
+            # push_message(
+            #     "股权质押数据停滞",
+            #     f"质押比例上游快照：{why}。as_of={as_of or '(空)'}"
+            #     f" stale_days={result['stale_days']} 本轮新增 {result['ratios']} 行。",
+            # )
     except Exception as exc:  # noqa: BLE001
         logger.error("质押比例采集/入库失败: %s", exc)
 

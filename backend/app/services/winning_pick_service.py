@@ -18,6 +18,7 @@ from app.core.logging import get_logger
 from app.models.fundamental_factor import FundamentalFactor
 from app.models.stock import StockBasic
 from app.models.winning_pick import WinningPick
+from app.services.three_piece_config import stop_for_line
 
 logger = get_logger("winning_pick", "calc")
 
@@ -81,7 +82,12 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
                 gross_margin_qoq=round(float(gm[i]), 2),
                 contract_liab_yoy=round(float(cl[i]), 2),
                 regime=regime,
-                stop_pct=-8.0,      # 执行层：固定止损 −8%（长线档），无止盈
+                # 执行层止损：**2026-11-06 老大拍板改**，原硬编码 -8%（无实测依据，v3 §18.4/§19
+                # 判其外样本过拟合）。改取三件套锁档真源 three_piece_config.stop_for_line("long")
+                # = −5%（长线档：hold 10 / stop −5%，valid 段 43.0%/2.01/+1.33% 三条件全过）。
+                # 注意：60 日持有档本身没有实测止损值，−5% 是「锁档长线档」的最近借用，
+                # 等影子样本出来后按真实胜率再定；改值只动 three_piece_config.STOP_PCT。
+                stop_pct=round(stop_for_line("long") * 100.0, 2),
                 position_cap=5.0,   # 执行层：单票仓位上限 5%
             ))
         db.commit()

@@ -1188,6 +1188,15 @@ def _push_morning_notify(result: dict) -> None:
             else f"{icon} {item['name']}（{item['symbol']}）{item.get('suggestion','')} 评分 {score}"
         )
     lines.append("")
+    # 2026-12-10（b25 推送分档）：标出该策略当前档位，让人一眼知道该不该跟
+    try:
+        from app.services.strategy_tier import push_hint
+
+        hint = push_hint("morning")
+        if hint:
+            lines.append(hint)
+    except Exception:  # noqa: BLE001
+        pass
     lines.append("⚠ 竞价推断仅供参考，开盘后结合实时盘面决策，止损优先。")
     try:
         push_message("早盘宝 " + result["date"], "\n".join(lines))
@@ -1545,6 +1554,15 @@ def _push_tail() -> None:
         content = "盘尾宝精选 " + "、".join(
             f"{r.get('name')}({r.get('composite_score')}分)" for r in results[:6]
         )
+        # 2026-12-10（b25 推送分档）：档位提示
+        try:
+            from app.services.strategy_tier import push_hint
+
+            tail_hint = push_hint("tail")
+            if tail_hint:
+                content = content + "\n" + tail_hint
+        except Exception:  # noqa: BLE001
+            pass
         db.add(
             AlertRecord(
                 rule_id=0,
@@ -1646,10 +1664,12 @@ def job_evolution_check() -> None:
                 " strategy_evolution 数据是否被早期批次污染（见 knowledge/troubleshooting/2026-08-26-morning-empty.md）。",
             )
         else:
-            _notify_agent(
-                "早盘宝进化核验",
-                f"morning 在 {env} 环境状态「{status}」(权重 {weight})，样本 {sample}，"
-                f"3日胜率 {wr}%。早盘宝进化健康，今日正常推送。",
+            # 2026-12-11（b26 推送总账）：健康时**不再推送**，只记日志。
+            # 依据：近 7 天「早盘宝进化核验」5/5 全推且内容恒为「健康」，属无事也报；
+            # 真正需要人看的是上面的 aborted 分支（会剔除整组）。
+            logger.info(
+                "进化核验通过（不推送）: morning %s 状态=%s 权重=%s 样本=%s 3日胜率=%s%%",
+                env, status, weight, sample, wr,
             )
         logger.info("进化核验推送：morning %s 状态=%s 权重=%s", env, status, weight)
     except Exception as exc:  # noqa: BLE001
@@ -1863,6 +1883,13 @@ def job_due_reminder() -> None:
         sync_issues = check_due_items_sync()
         if sync_issues:
             logger.warning("到期提醒-台账脱节 %d 项: %s", len(sync_issues), sync_issues)
+        # 2026-12-11（b29 推送总账第二轮，老大批「按你推荐改」）：**逾期项只在周一汇总提醒**。
+        # 依据：逾期项原为「每日提醒直至处理」⇒ 天天推（近 7 天 7/7），但逾期项本身不会一夜消失，
+        # 每日重复只是噪音；改成周一统一报一次，今天到期的项（due）仍照常每天推。
+        is_monday = dt.date.today().weekday() == 0
+        if overdue and not is_monday:
+            logger.info("到期提醒：%d 项逾期，非周一 ⇒ 只记日志不推送（周一汇总）", len(overdue))
+            overdue = []
         if not due and not overdue and not sync_issues:
             logger.info("到期提醒：今日无到期项")
             return

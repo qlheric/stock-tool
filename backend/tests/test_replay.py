@@ -7,7 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.backtest_framework import evaluate_records, render_report, split_dates
+from app.services.backtest_framework import (
+    _assign_groups, evaluate_records, render_report, split_dates,
+)
 from app.services.replay_service import _is_new_stock_asof
 
 
@@ -58,6 +60,45 @@ def test_is_new_stock_asof_no_future_leak():
     stock = SimpleNamespace(list_date="2026-01-01")
     assert _is_new_stock_asof(stock, "2026-02-01") is True   # 回放日 31 天 → 次新
     assert _is_new_stock_asof(stock, "2026-05-01") is False  # 回放日 120 天 → 非次新
+
+
+def test_assign_groups_legacy_when_flag_off(monkeypatch):
+    """开关关 ⇒ 逐字段同旧逻辑：全部日期按 split_dates 落到 train/test。"""
+    monkeypatch.delenv("E3_TRUE_OOS_SPLIT", raising=False)
+    dates = [f"2026-08-{d:02d}" for d in range(1, 11)]     # 10 日
+    rows = [SimpleNamespace(trade_date=d, strategy_type="screener_breakout") for d in dates]
+    groups, train, test, mode, splits = _assign_groups(rows, dates, 0.3)
+    assert mode is None and splits is None
+    assert train == dates[:7] and test == dates[7:]
+    assert len(groups["screener_breakout"]["train"]) == 7
+    assert len(groups["screener_breakout"]["test"]) == 3
+
+
+def test_assign_groups_purged_keeps_test_segment(monkeypatch):
+    """开关开 ⇒ 测试段与关闭态逐日相等；purged 日期两段都不进。"""
+    monkeypatch.setenv("E3_TRUE_OOS_SPLIT", "1")
+    dates = [f"2026-08-{d:02d}" for d in range(1, 11)]
+    rows = [SimpleNamespace(trade_date=d, strategy_type="screener_breakout") for d in dates]
+    legacy_train, legacy_test = split_dates(dates, 0.3)
+
+    groups, train, test, mode, splits = _assign_groups(rows, dates, 0.3)
+    sp = splits["screener_breakout"]
+    assert mode == "purged_embargo"
+    assert test == legacy_test                    # 硬条件：尾部测试日集合逐日相等
+    assert sp["test"] == legacy_test
+    assert sp["purged"] and sp["h"] >= 1
+    assert len(train) == len(legacy_train) - len(sp["purged"])   # 唯一差别 = purge
+    train_rows = {r.trade_date for r in groups["screener_breakout"]["train"]}
+    test_rows = {r.trade_date for r in groups["screener_breakout"]["test"]}
+    assert not (set(sp["purged"]) & train_rows)   # 被 purge 的日期不得回到训练段
+    assert train_rows | test_rows == set(dates) - set(sp["purged"])
+
+
+def test_render_report_caliber_title(monkeypatch):
+    base = {"train_dates": ["2026-08-17"], "test_dates": ["2026-08-18"], "results": {}}
+    monkeypatch.delenv("E3_TRUE_OOS_SPLIT", raising=False)
+    assert "非真样本外" in render_report(dict(base))
+    assert "真样本外" in render_report({**base, "split_mode": "purged_embargo"})
 
 
 def test_render_report_smoke():

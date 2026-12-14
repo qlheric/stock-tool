@@ -99,8 +99,11 @@ def update_concepts(backfill_days: int = 45, include_index: bool = True) -> dict
             .where(ConceptDaily.trade_date == today)
         ).scalar() or 0
         if coverage_check_applicable(today):
+            # 2026-12-11（b26）：push=False —— 与 21:00 的概念板块告警是同一条链，
+            # 只让 21:00 推送一条，这里只留 ERROR 日志（避免一天两条重复告警）。
             warn_if_undercovered(db, ConceptDaily, today, int(n_today), "ths",
-                                 label="概念指数日线", floor=COVERAGE_ABS_FLOOR_DAILY)
+                                 label="概念指数日线", floor=COVERAGE_ABS_FLOOR_DAILY,
+                                 push=False)
         else:
             logger.info("非交易日（%s），跳过概念指数覆盖判据", today)
         return {"concept_events": n_event, "concept_rows": total, "failed": failed,

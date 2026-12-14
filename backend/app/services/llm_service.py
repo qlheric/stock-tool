@@ -20,8 +20,16 @@ from app.core.logging import get_logger
 logger = get_logger("llm", "calc")
 
 BASE_URL = "https://llmapi.pro"
+CIYUAN_BASE_URL = "https://ciyuanweb.cn"   # 2026-12-07 老大拍板「以后只走词元」（anthropic-messages）
+CIYUAN_CLAUDE_MODEL = "claude-opus-5-5"    # 词元 Claude 20x / Opus 5.5 专线
 S4API_BASE_URL = "https://4sapi.com"   # 4sapi 备用接口（anthropic 原生，直充防订阅走完；函数内拼 /v1/messages）
 CRED_PATH = r"C:\Users\38628\.dsh\.credentials.yaml"
+
+# 2026-11-03 老大拍板：4sapi 「直连 3 次失败后再走代理回试」。
+# 实测依据：本机直连 4sapi.com:443 不通（TCP 连接超时），走系统代理才 200。
+# 代理候选优先取 getproxies()（注册表/环境），取不到再探本机 Clash 惯例端口。
+LOCAL_PROXY_FALLBACKS = (("127.0.0.1", 7897),)
+_PROBE_TIMEOUT = 0.8
 
 
 def _read_creds() -> dict[str, str]:
@@ -44,10 +52,22 @@ def _read_creds() -> dict[str, str]:
         return {}
 
 
+_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
 def _post(url: str, headers: dict, payload: dict, timeout: int = 120) -> str | None:
-    """POST JSON，返回响应文本；失败返回 None 并留痕。"""
+    """POST JSON，返回响应文本；失败返回 None 并留痕。
+
+    2026-11-12：llmapi.pro 加了 **UA 拦截**（默认 urllib UA 会被 Cloudflare 直接
+    403 `error code: 1010`，gpt 因此整晚空）。实测同一请求换浏览器 UA 即通过
+    （403→502，说明已过 CF 层）。故此处统一补浏览器 UA；调用方自带的 UA 优先。
+    """
+    hdrs = {"user-agent": _BROWSER_UA, **headers}
     req = urllib.request.Request(
-        url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
+        url, data=json.dumps(payload).encode("utf-8"), headers=hdrs, method="POST"
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -58,6 +78,115 @@ def _post(url: str, headers: dict, payload: dict, timeout: int = 120) -> str | N
     except Exception as exc:  # noqa: BLE001
         logger.warning("模型调用失败：%s", exc)
         return None
+
+
+def _tcp_alive(host: str, port: int) -> bool:
+    """TCP 探测端口是否真的有监听（防把死代理当可用）。"""
+    import socket
+
+    sock = socket.socket()
+    sock.settimeout(_PROBE_TIMEOUT)
+    try:
+        sock.connect((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def _proxy_candidates() -> list[str]:
+    """可用的代理 URL 候选（只返回 TCP 探测可达的），按优先级去重。
+
+    ① getproxies()：Windows 注册表 / 环境变量里的系统代理；
+    ② 本机 Clash 惯例端口（127.0.0.1:7897）——仅在探测可达时使用。
+    两处都拿不到 ⇒ 返回空列表（调用方直接跳过代理回试，行为与改动前一致）。
+    """
+    from urllib.parse import urlsplit
+    from urllib.request import getproxies
+
+    out: list[str] = []
+    seen: set[tuple[str, int]] = set()
+    try:
+        configured = getproxies()
+    except Exception:  # noqa: BLE001
+        configured = {}
+    for key in ("https", "http"):
+        url = configured.get(key)
+        if not url:
+            continue
+        hostport = url.split("://")[-1].split("/")[0]
+        host, sep, port = hostport.rpartition(":")
+        if not sep:
+            continue
+        try:
+            hp = (host, int(port))
+        except ValueError:
+            continue
+        if hp in seen:
+            continue
+        seen.add(hp)
+        if _tcp_alive(*hp):
+            scheme = urlsplit(url).scheme or "http"
+            out.append(f"{scheme}://{host}:{hp[1]}")
+    for host, port in LOCAL_PROXY_FALLBACKS:
+        if (host, port) in seen:
+            continue
+        seen.add((host, port))
+        if _tcp_alive(host, port):
+            out.append(f"http://{host}:{port}")
+    return out
+
+
+def _post_via_proxy(url: str, headers: dict, payload: dict, timeout: int = 120) -> str | None:
+    """显式经代理 POST（不走全局 urlopen 补丁，避免被「直连优先」策略改回直连）。
+
+    2026-11-03 新增：4sapi 直连在本机不通，而走系统代理 200 —— 这条通道专供
+    `ask_claude` 在直连全败后回试。代理不可用则返回 None（不抛异常）。
+    """
+    body = json.dumps(payload).encode("utf-8")
+    hdrs = {"user-agent": _BROWSER_UA, **headers}   # 同 _post：补浏览器 UA 过 CF
+    for proxy in _proxy_candidates():
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy})
+        )
+        req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+        try:
+            with opener.open(req, timeout=timeout) as r:
+                logger.info("模型调用经代理成功（proxy=%s）", proxy)
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            logger.warning("经代理模型调用 HTTP %s（proxy=%s）：%s", e.code, proxy,
+                           e.read().decode("utf-8", "replace")[:200])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("经代理模型调用失败（proxy=%s）：%s", proxy, exc)
+    return None
+
+
+def _env_file_value(name: str) -> str:
+    """从项目 `.env` 读一个键（只读、不打印值）。环境变量优先。"""
+    val = os.environ.get(name, "").strip()
+    if val:
+        return val
+    try:
+        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))), ".env")
+        with open(env_path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                if k.strip() == name:
+                    return v.strip().strip('"').strip("'")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("读 .env 失败（%s）：%s", name, exc)
+    return ""
+
+
+def _ciyuan_key() -> str:
+    """词元中转站 key（2026-12-07 老大配置；缺失则整条词元段自动跳过）。"""
+    return _env_file_value("CIYUAN_CLAUDE_API_KEY")
 
 
 def _claude_key() -> str:
@@ -72,11 +201,12 @@ def _gpt_key() -> str:
     return _read_creds().get("LLMAPI_GPT_API_KEY", "")
 
 
-def _ask_claude_anthropic(base_url: str, key: str, prompt: str, model: str, max_tokens: int) -> str:
-    """anthropic 格式调 Claude（llmapi.pro 主接口）。"""
+def _ask_claude_anthropic(base_url: str, key: str, prompt: str, model: str, max_tokens: int,
+                          poster=_post) -> str:
+    """anthropic 格式调 Claude；`poster` 决定直连还是走代理（2026-11-03 加）。"""
     if not key:
         return ""
-    body = _post(
+    body = poster(
         f"{base_url}/v1/messages",
         {"content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"},
         {"model": model, "max_tokens": max_tokens,
@@ -98,6 +228,17 @@ def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 20
     2026-10-22 老大令：claude 设两个接口，防 llm 订阅走完走不通，加 4sapi 直充作 fallback。
     亲验：4sapi 走 anthropic 格式（/v1/messages + x-api-key）status 200；openai 格式不通。
     """
+    # 2026-12-07 老大拍板「以后只走词元」：词元优先（直连、anthropic-messages）。
+    # 事故背景：12-04 21:35 claude 全空——4sapi 直连失败且代理未启动，旧链路整条放弃。
+    # 词元段失败不抛异常，自然落回下方旧链路（llmapi.pro → 4sapi → 代理），避免单点故障。
+    _wy_key = _ciyuan_key()
+    if _wy_key:
+        text = _ask_claude_anthropic(CIYUAN_BASE_URL, _wy_key, prompt, CIYUAN_CLAUDE_MODEL, max_tokens)
+        if text:
+            logger.info("模型调用经词元成功（base=%s model=%s）", CIYUAN_BASE_URL, CIYUAN_CLAUDE_MODEL)
+            return text
+        logger.warning("词元调用失败，回落旧链路（llmapi.pro → 4sapi → 代理）")
+
     text = _ask_claude_anthropic(BASE_URL, _claude_key(), prompt, model, max_tokens)
     if text:
         return text
@@ -108,6 +249,20 @@ def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 20
         if text:
             return text
         logger.warning("4sapi 第 %d 次调用失败，重试", attempt)
+    # 2026-11-03 老大拍板：直连全败后再走代理回试（本机直连 4sapi 不通、走代理 200）
+    key = _s4api_claude_key()
+    candidates = _proxy_candidates()
+    if candidates:
+        logger.info("4sapi 直连 3 次全败，改走代理回试（候选=%s）", candidates)
+        for attempt in range(1, 3):
+            text = _ask_claude_anthropic(
+                S4API_BASE_URL, key, prompt, model, max_tokens, poster=_post_via_proxy
+            )
+            if text:
+                return text
+            logger.warning("4sapi 走代理第 %d 次失败，重试", attempt)
+    else:
+        logger.warning("4sapi 直连失败且无可用代理（候选为空），本条链路放弃")
     return ""
 
 

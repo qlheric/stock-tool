@@ -52,3 +52,27 @@ def ma(values, n: int) -> np.ndarray:
             continue
         out[i] = np.mean(window)
     return out
+
+
+def ema(values, n: int) -> np.ndarray:
+    """指数移动平均（EMA）。
+
+    2026-11-28 补回：`tests/test_indicators.py` 一直按 `ema(arr, n)` 调用本函数，
+    但实现早已缺失（`app.indicators.overlap.add_ema` 是 DataFrame 版、签名不同），
+    导致整个测试套件收集失败。按测试定义的语义实现：alpha = 2/(N+1)，首个有效值作初值。
+    """
+    values = np.asarray(values, dtype=float)
+    out = np.full(len(values), np.nan)
+    if len(values) == 0:
+        return out
+    alpha = 2.0 / (n + 1.0)
+    prev = None
+    for i, v in enumerate(values):
+        if np.isnan(v):
+            continue
+        if prev is None:
+            prev = v
+        else:
+            prev = prev * (1.0 - alpha) + v * alpha
+        out[i] = prev
+    return out

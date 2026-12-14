@@ -5,7 +5,7 @@
 安全设计（对齐 AGENTS.md 删除类三铁律 + README 归档约定）：
   · **只移不删**（shutil.move，内容零改动、status 不改）；
   · 只动 `status: done` / `cancelled`（README 定义的终态）；**dead-letter 保留**（要老大裁决）；
-  · `superseded` 保留（不在 README 定义内，宁可少动）；
+  · `superseded` **2026-10-16 老大拍板：改为可归档终态**（原「保留」使队列永不缩、红线恒红；仍**只移不删**、可回滚）；
   · **保留最近一天（今天 09-20）的终态单**，避免打断在途引用；
   · **pending / acknowledged 一个都不动**（watcher 只对 pending 打铃）；
   · 先干跑；`--apply` 才真移；移完写清单 + 复核计数。
@@ -40,7 +40,10 @@ def status_of(path: str) -> str:
 #    `20260925-2300-dsh-claude-concept-member-stall.md`（Claude 交付时置 `done`）移出活动队列
 #    ⇒ **未结项被移出活动队列 = 静默丢单**。且旧自检只覆盖 `pending/acknowledged` ⇒ 拦不住。
 #    修法照 `AGENTS.md` L997「收窄到原文形状」：标题行含 `DSH` ∧ 含正面整句 ∧ **不含否定形状**。
-POSITIVE = re.compile(r'验收通过[、·, ]*销项|已验结案')
+# 2026-12-14（b28 收尾）：补两个**实际存在**的写法 —— 实测 37 个 done 里大量写的是
+# `## ✅ 销项 DSH · 2026-10-04`（销项在前）和 `## ✅ DSH 验收（…）`，而原正则只认
+# `DSH 销项`（DSH 在前）⇒ 明明已销项却判 is_closed=False，被永久留在队列。
+POSITIVE = re.compile(r'验收通过[、·, ]*销项|已验结案|DSH\s*销项|销项\s*DSH|DSH\s*验收')
 NEGATIVE = re.compile(r'不销项|未销项|待销项|销项权')
 
 
@@ -83,7 +86,7 @@ def main(argv) -> int:
         by_status[st] = by_status.get(st, 0) + 1
         is_today = f.startswith(KEEP_DATE_PREFIX)
         # 2026-09-26 修：`done` 必须**另有真销项段**才可归档（`cancelled` 是人为终态，照旧）。
-        if ((st == 'cancelled' or (st == 'done' and is_closed(os.path.join(Q, f))))
+        if ((st in ('cancelled', 'superseded') or (st == 'done' and is_closed(os.path.join(Q, f))))
                 and not is_today and f != 'README.md'):
             move.append(f)
         else:
@@ -114,7 +117,7 @@ def main(argv) -> int:
     for f in move + bak_move:          # 终态 .md + .bak 留底（都只移不删；同名已存在则跳过）
         src, dst = os.path.join(Q, f), os.path.join(ARC, f)
         if os.path.exists(dst):
-            print('  跳过（归档已有同名）：%s' % f)
+            print(f'  跳过（归档已有同名）：{f}')
             continue
         shutil.move(src, dst)
         moved.append(f)
@@ -134,7 +137,7 @@ def main(argv) -> int:
     # 旧版只比 `pending/acknowledged` 计数 ⇒ `done` 的误归档**拦不住**（09-26 事故即此）。
     bad_moved = [f for f in moved
                  if f.endswith('.md')
-                 and status_of(os.path.join(ARC, f)) != 'cancelled'
+                 and status_of(os.path.join(ARC, f)) not in ('cancelled', 'superseded')
                  and not is_closed(os.path.join(ARC, f))]
 
     log = os.path.join(LOG_DIR, 'dispatch_queue_archive_%s.txt' % datetime.now().strftime('%Y%m%d'))
@@ -156,7 +159,17 @@ def main(argv) -> int:
     print('  清单 =', log)
     print('  移走的 .md 全部「真已销项/cancelled」：%s%s'
           % ('✅' if not bad_moved else '❌ **有误归档**', '' if not bad_moved else ' ' + str(bad_moved)))
-    return 0 if (len(after_all) < 100 and same_open and not bad_moved) else 1
+    # 2026-12-14 修（b27）：**退出码只看真失败，不看队列是否 <100**。
+    # 立据：队列 387 条里 `pending 289` 是设计上**不许动**的（watcher 只对 pending 打铃），
+    # `done 79` 又全部缺「真销项段」（实测 is_closed=True 命中 0 个）⇒ 归档脚本**不可能**
+    # 把队列压到 100 以内。而 `<100` 被写成成功条件 ⇒ 每天必然 return 1 ⇒ cron 每天记 error，
+    # `dispatch_queue_archive_*.txt` 自 2026-11-09 起再无产出（silent 失败 35 天）。
+    # 现在：能归档的照移；`>=100` 只作告警输出，不影响退出码。真失败仍红（误归档/动了 pending）。
+    if bad_moved or not same_open:
+        return 1
+    if len(after_all) >= 100:
+        print('  ⚠ 队列仍 >=100（pending 堆积所致，归档脚本无权处理）—— 不记为失败')
+    return 0
 
 
 if __name__ == '__main__':

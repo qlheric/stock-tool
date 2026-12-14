@@ -27,6 +27,22 @@ def line_progress():
         return {"code": 502, "msg": f"三线达标进度获取失败: {exc}", "data": None}
 
 
+@router.get("/stage-validity")
+def stage_validity(phase: str | None = None):
+    """阶段有效性标注（2026-11-26 老大拍板「加」）。
+
+    **不改选股、不加闸门**，只回答「某策略在某情绪阶段的历史胜率如何」：
+    返回阶段警示（该阶段全策略平均胜率<40%或均收益<-2% ⇒ 排名参考价值低）
+    与各策略的历史胜率/均收益/样本数。phase 省略 ⇒ 返回全部阶段。
+    """
+    from app.services.stage_validity import phase_validity as _phase_validity
+
+    try:
+        return {"code": 0, "msg": "ok", "data": _phase_validity(phase)}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"阶段有效性获取失败: {exc}", "data": None}
+
+
 @router.get("/line-progress-v2")
 def line_progress_v2_route():
     """三线达标进度 v2（进化仪表盘 v2 设计稿 §5.3 定死契约）。
@@ -99,7 +115,7 @@ def master_run():
 def trading_styles():
     """炒股类型策略组合：短线/波段/长线 各自推荐策略 + 进化权重（周期匹配）。"""
     try:
-        from app.services.trading_style import trading_styles_with_weights
+        from app.services.trading_styles_view import trading_styles_with_weights  # P1-c: 展示层已迁出契约模块
 
         return {"code": 0, "msg": "ok", "data": trading_styles_with_weights()}
     except Exception as exc:  # noqa: BLE001

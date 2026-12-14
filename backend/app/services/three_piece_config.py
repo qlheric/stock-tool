@@ -114,13 +114,13 @@ def stop_for_strategy(strategy_type: str) -> float:
 
     用 trading_style.horizon_of 查周期，再经 HORIZON_TO_LINE 归一成三线。
     """
-    from app.services.trading_style import horizon_of
+    from app.services.contracts.trading_contracts import horizon_of  # P1-a: 只依赖契约层
 
     return stop_for_line(HORIZON_TO_LINE.get(horizon_of(strategy_type), "mid"))
 
 
 def hold_for_strategy(strategy_type: str) -> int:
     """策略 → 分线持有天数。"""
-    from app.services.trading_style import horizon_of
+    from app.services.contracts.trading_contracts import horizon_of  # P1-a: 只依赖契约层
 
     return hold_for_line(HORIZON_TO_LINE.get(horizon_of(strategy_type), "mid"))

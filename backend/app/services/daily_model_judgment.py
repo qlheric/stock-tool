@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 
 from sqlalchemy import text
@@ -21,37 +22,100 @@ from app.services.llm_service import ask_both
 logger = get_logger("daily_model_judgment", "calc")
 
 
-def _today_snapshot(db) -> str:
-    """组装当天数据快照（文本，喂模型）。只用当天已披露数据（point-in-time）。"""
-    parts = []
+def _latest_trade_date(db) -> str:
+    """最新已有日K的交易日（盘后跑时就是当天；凌晨补跑时不会错拿次日）。"""
+    d = db.execute(text("SELECT MAX(trade_date) FROM kline_daily")).scalar()
+    return str(d)[:10] if d else date.today().isoformat()
 
-    # 1. 业绩预告方向（近 3 天）
+
+def _pick_rows(db, table: str, d: str, limit: int = 5) -> list[tuple]:
+    """当天选股名单（名称/代码/评分/方向）。当日无记录则空。"""
+    try:
+        return db.execute(text(
+            f"SELECT name, ts_code, ROUND(IFNULL(score,0),1), IFNULL(direction,'') "
+            f"FROM {table} WHERE pick_date=:d ORDER BY IFNULL(score,0) DESC LIMIT :n"
+        ), {"d": d, "n": limit}).fetchall()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("快照取 %s 名单失败：%s", table, exc)
+        return []
+
+
+def _turnover_map(db, d: str, codes: list[str]) -> dict[str, float]:
+    """给定代码 → 各自最新换手率（daily_basic_hist）。取不到就空（不编）。"""
+    out: dict[str, float] = {}
+    for c in codes:
+        try:
+            r = db.execute(text(
+                "SELECT turnover_rate FROM daily_basic_hist WHERE ts_code=:c "
+                "ORDER BY trade_date DESC LIMIT 1"), {"c": c}).scalar()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("快照取换手率失败（%s）：%s", c, exc)
+            continue
+        if r is not None:
+            out[c] = float(r)
+    return out
+
+
+def _today_snapshot(db) -> str:
+    """组装当天数据快照（文本，喂模型）。只用当天已披露数据（point-in-time）。
+
+    2026-11-18 补（老大拍板）：原先只给「早盘宝 N 只、盘尾宝 N 只」的数量、没有名单，
+    也没有涨跌停家数与换手率 ⇒ claude 直接拒答（「基于残缺信息做选股决策会是编造」，见 §六.10）。
+    现补齐四项：①选股名单 ②涨跌停/涨跌家数 ③换手率 ④业绩预告明细。
+    """
+    parts = []
+    d = _latest_trade_date(db)
+
+    # 1. 业绩预告方向 + 明细（近 3 天）
     fc = db.execute(text(
         "SELECT type, COUNT(*) FROM financial_forecast "
-        "WHERE ann_date >= date('now','-3 day') GROUP BY type ORDER BY COUNT(*) DESC"
-    )).fetchall()
+        "WHERE ann_date >= date(:d,'-3 day') GROUP BY type ORDER BY COUNT(*) DESC"
+    ), {"d": d}).fetchall()
     if fc:
         parts.append("【业绩预告方向】" + "，".join(f"{t}{c}家" for t, c in fc))
+    fcd = db.execute(text(
+        "SELECT ts_code, type, p_change_min, p_change_max, ann_date FROM financial_forecast "
+        "WHERE ann_date >= date(:d,'-3 day') ORDER BY ann_date DESC, ABS(IFNULL(p_change_max,0)) DESC LIMIT 8"
+    ), {"d": d}).fetchall()
+    if fcd:
+        parts.append("【业绩预告明细】" + "；".join(
+            f"{c} {t}" + (f" 同比[{a:.0f}%,{b:.0f}%]" if a is not None and b is not None else "")
+            + f"({ad})" for c, t, a, b, ad in fcd))
 
-    # 2. 当天选股
-    morning = db.execute(text(
-        "SELECT COUNT(*) FROM morning_pick WHERE pick_date=(SELECT MAX(pick_date) FROM morning_pick)")).scalar() or 0
-    tail = db.execute(text(
-        "SELECT COUNT(*) FROM tail_pick WHERE pick_date=(SELECT MAX(pick_date) FROM tail_pick)")).scalar() or 0
-    parts.append(f"【当天选股】早盘宝 {morning} 只、盘尾宝 {tail} 只")
+    # 2. 当天选股名单（不是只报数量）
+    m_rows = _pick_rows(db, "morning_pick", d)
+    t_rows = _pick_rows(db, "tail_pick", d)
+    if m_rows:
+        parts.append("【早盘宝名单】" + "；".join(f"{n}({c}) 评分{s} {dr}" for n, c, s, dr in m_rows))
+    else:
+        parts.append("【早盘宝名单】今日 0 只（情绪闸门拦截或无入选）")
+    if t_rows:
+        parts.append("【盘尾宝名单】" + "；".join(f"{n}({c}) 评分{s} {dr}" for n, c, s, dr in t_rows))
+    else:
+        parts.append("【盘尾宝名单】今日 0 只")
 
-    # 3. 新闻发酵（近 1 天快讯 top）
+    # 3. 情绪 + 涨跌停/涨跌家数（拥挤度与赚钱效应的原料）
+    emo = db.execute(text(
+        "SELECT trade_date, emotion_score, emotion_phase, limit_up_count, limit_down_count, "
+        "up_count, down_count, max_height FROM emotion_daily ORDER BY trade_date DESC LIMIT 1"
+    )).fetchone()
+    if emo:
+        parts.append(
+            f"【情绪温度】{emo[1]} 分 · {emo[2]}（{emo[0]}）｜涨停 {emo[3]} / 跌停 {emo[4]}，"
+            f"上涨 {emo[5]} / 下跌 {emo[6]}，最高连板 {emo[7]}")
+
+    # 4. 换手率（拥挤度）——选中股逐个给，取不到就不写
+    codes = [r[1] for r in (m_rows + t_rows)]
+    tmap = _turnover_map(db, d, codes)
+    if tmap:
+        parts.append("【换手率】" + "，".join(f"{c} {v:.2f}%" for c, v in tmap.items()))
+
+    # 5. 新闻发酵（近 1 天快讯 top）
     news = db.execute(text(
         "SELECT title FROM news_flash WHERE publish_time >= datetime('now','-1 day') "
         "ORDER BY publish_time DESC LIMIT 8")).fetchall()
     if news:
         parts.append("【新闻发酵】" + "；".join(n[0] for n in news))
-
-    # 4. 情绪（最新情绪分）
-    emo = db.execute(text(
-        "SELECT emotion_score FROM emotion_daily ORDER BY trade_date DESC LIMIT 1")).scalar()
-    if emo is not None:
-        parts.append(f"【情绪温度】{emo}")
 
     return "\n".join(parts)
 
@@ -70,20 +134,93 @@ def build_prompt(snapshot: str) -> str:
     )
 
 
+_FIELDS = ("target", "logic", "risk", "strategy_advice")
+
+
+def _extract_json_object(text: str) -> str:
+    """从混杂文本里抠出第一个配对完整的 `{...}`（跳过字符串内的花括号）。
+
+    2026-11-04 老大拍板新增：模型答了但前后有解释、或 JSON 被 markdown 包裹时，
+    原实现整段 `json.loads` 失败 ⇒ 退化成「target 留空、全文进 logic」，
+    导致当日 claude 判断缺 target（11-03 / 11-04 各中一次）。
+    """
+    start = text.find("{")
+    if start < 0:
+        return ""
+    depth = 0
+    in_str = False
+    escaped = False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return ""
+
+
+def _salvage_fields(text: str) -> dict[str, str]:
+    r"""字段级抢救：JSON 被平台/代理**截断**时，逐字段正则抠取（2026-11-27 实证新增）。
+
+    事故：11-27 / 11-27 补跑，claude 两次都在 `{"target": "...", "l` 处被截断（约 460 字），
+    大括号永不闭合 ⇒ `_extract_json_object` 返回空 ⇒ 退化成 target 空、全文进 logic。
+    max_tokens=2000 远未到，属**上游截断**（代理/中转层），改 token 没用。
+    对策：只要某个字段的引号完整，就单独抠出来——不要求整段 JSON 合法。
+    """
+    out: dict[str, str] = {}
+    for key in _FIELDS:
+        m = re.search(r'"%s"\s*:\s*"((?:[^"\\]|\\.)*)"' % re.escape(key), text)
+        if not m:
+            continue
+        raw = m.group(1)
+        try:
+            out[key] = json.loads('"' + raw + '"')
+        except Exception:  # noqa: BLE001
+            out[key] = raw
+    return out
+
+
 def _parse_json(text: str) -> dict[str, str]:
-    """从模型文本里抠 JSON（容忍前后杂字）。"""
+    """从模型文本里抠 JSON（容忍代码块 / 前后杂字 / 多余解释）。"""
     if not text:
-        return {"target": "", "logic": "", "risk": ""}
+        return {k: "" for k in _FIELDS}
     s = text.strip()
     if s.startswith("```"):
         s = s.split("\n", 1)[1] if "\n" in s else s
         s = s.rsplit("```", 1)[0]
-    try:
-        d = json.loads(s)
-        return {k: str(d.get(k, "")) for k in ("target", "logic", "risk", "strategy_advice")}
-    except Exception:  # noqa: BLE001
-        # 退化为整体存 logic（不丢内容）
-        return {"target": "", "logic": text[:2000], "risk": ""}
+    # ①整段；②大括号配对抠出的对象（2026-11-04 加固）
+    for cand in (s, _extract_json_object(s)):
+        if not cand:
+            continue
+        try:
+            d = json.loads(cand)
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(d, dict):
+            got = {k: str(d.get(k, "")) for k in _FIELDS}
+            if any(v.strip() for v in got.values()):
+                return got
+    # ③字段级抢救（2026-11-27 加）：整段 JSON 被截断、但个别字段完整时，救回 target 等
+    salvaged = _salvage_fields(s)
+    if any(v.strip() for v in salvaged.values()):
+        got = {k: salvaged.get(k, "") for k in _FIELDS}
+        got["logic"] = got.get("logic") or text[:2000]  # logic 全无时保留原文
+        return got
+
+    # 仍失败才退化为整体存 logic（不丢内容）
+    return {"target": "", "logic": text[:2000], "risk": "", "strategy_advice": ""}
 
 
 def run_daily_judgment(judge_date: str = "") -> dict:

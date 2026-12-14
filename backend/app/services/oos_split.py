@@ -47,7 +47,7 @@ def horizon_bars(strategy_type: str) -> int:
     未注册的策略名走 `horizon_of` 的同一条归一/回退规则（会回退到 `mid`），
     这与评估窗口本身的口径一致 —— **不在这里另造第二套归属**。
     """
-    from app.services.trading_style import eval_window
+    from app.services.contracts.trading_contracts import eval_window  # P1-a: 只依赖契约层
 
     field = eval_window(strategy_type)["eval_field"]      # pct_1d / pct_3d / pct_5d
     tail = field.rsplit("_", 1)[-1]                       # 1d / 3d / 5d

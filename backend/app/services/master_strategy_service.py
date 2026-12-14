@@ -82,7 +82,7 @@ def _strategy_cn(stype: str) -> str:
 def _horizon_label(stype: str) -> str:
     """策略周期标签（短线/波段/长线），供展示区分不同炒股类型。"""
     try:
-        from app.services.trading_style import HORIZON_META, horizon_of
+        from app.services.contracts.trading_contracts import HORIZON_META, horizon_of  # P1-c
 
         return HORIZON_META[horizon_of(stype)]["label"]
     except Exception:  # noqa: BLE001
@@ -190,7 +190,7 @@ def _pool_of(board: str, stype: str) -> str:
 
 def _pool_horizon(stype: str) -> str:
     """族的合并桶键（按评估窗口）：小池按窗口合并，保证桶内同为一种胜率口径。"""
-    from app.services.trading_style import horizon_of
+    from app.services.contracts.trading_contracts import horizon_of  # P1-c
 
     base = stype
     if stype.startswith("morning_dim:"):
@@ -380,7 +380,7 @@ def run_evolution_round() -> dict:
         for (_p_env, _p_board, _p_stype), _p_items in groups.items():
             if _p_stype in INDEPENDENT_TACTICS:
                 continue
-            from app.services.trading_style import eval_window as _p_ew
+            from app.services.contracts.trading_contracts import eval_window as _p_ew  # P1-c
 
             _p_meta = _p_ew(_p_stype)
             _p_fld = _p_meta["eval_field"]
@@ -418,7 +418,7 @@ def run_evolution_round() -> dict:
             if stype in INDEPENDENT_TACTICS:
                 continue
             # 周期匹配评估：短线用 1/3 日，波段/长线用 5 日（策略周期 vs 评估窗口对应）
-            from app.services.trading_style import eval_window
+            from app.services.contracts.trading_contracts import eval_window  # P1-c
 
             win_meta = eval_window(stype)
             eval_field = win_meta["eval_field"]
@@ -505,7 +505,7 @@ def run_evolution_round() -> dict:
 
         def _upsert_weight(env: str, board: str, stype: str, items: list, min_samples: int = 0) -> None:
             """按 (env, board, stype) 计算胜率并 upsert 权重；样本 < min_samples 不写（走回退链）。"""
-            from app.services.trading_style import eval_window
+            from app.services.contracts.trading_contracts import eval_window  # P1-c
 
             eval_base = "morning" if stype.startswith("morning_dim:") else stype
             if stype.startswith("tail_dim:"):
@@ -911,7 +911,7 @@ def get_ultimate_strategy_plan(environment: str = "") -> dict:
 
     返回 {"horizons": [{key,label,items}], "evol_status": {...}}
     """
-    from app.services.trading_style import HORIZON_META, horizon_of
+    from app.services.contracts.trading_contracts import HORIZON_META, horizon_of  # P1-c
 
     from app.models.master_strategy import StrategySkillWeight
 

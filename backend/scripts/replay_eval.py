@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """回放 → 评估通道 CLI（E3 重定第 2 条 · 2026-09-26）。
 
-用途：把回放样本的**样本外读数**落成机读 JSON（`logs/replay_eval/replay_eval_<窗口end>.json`）。
+用途：把回放样本的**评估读数**落成机读 JSON（`logs/replay_eval/replay_eval_<窗口end>.json`）；
+读数件 `window.true_oos_split` / `window.caliber` 标明测试段是否真样本外。
 判定逻辑全在 `app.services.replay_eval`（本文件只是入口，app 层不依赖 scripts 层）。
 
 用法（后端 `.venv` 解释器）：
@@ -38,7 +39,7 @@ def _case(win_rate: float | None, payoff: float | None, er: float | None,
 
     三线各只放 1 个策略 ⇒ 线级数字可被引用（多策略会被判「不合并」，那是真实运行时的另一条路径）。
     """
-    dates = ["2026-08-%02d" % d for d in range(1, 11)]      # 10 日 → 训练 7 / 测试 3
+    dates = [f"2026-08-{d:02d}" for d in range(1, 11)]      # 10 日 → 训练 7 / 测试 3
     train, test = re_.btf.split_dates(dates, re_.TEST_RATIO_DEFAULT)
     results = {}
     for stype in ("morning", "tail", "screener_value_pick"):  # → short / mid / long
@@ -77,7 +78,7 @@ def selftest() -> int:
         print("        %-5s passed=%-5s gate_ok=%-5s %s"
               % (ln, d["passed"], d["gate_ok"], "；".join(d["fail_reasons"])))
     gate_ok_all = all(red["lines"][ln]["gate_ok"] for ln in LINES)
-    print("  口径维是否全绿（红与口径无关的判据）：%s" % gate_ok_all)
+    print(f"  口径维是否全绿（红与口径无关的判据）：{gate_ok_all}")
     print("-" * 78)
     print("【阳性对照】三线均 win_rate=60.0 / 盈亏比=2.00 / E(R)=+1.5")
     print("  期望：判据**能绿**（防「判据恒红」）")
@@ -87,7 +88,7 @@ def selftest() -> int:
     print("-" * 78)
     print("【零样本对照】三线 test 段 n=0（指标均为 None）")
     print("  期望：判未达标 ＋ 标记「样本不足」，**不把 None 当 0 值**")
-    print("  实得：verdict=%s" % empty["verdict"])
+    print(f"  实得：verdict={empty['verdict']}")
     for ln in LINES:
         s = empty["lines"][ln]["strategies"][0]
         print("        %-5s n=%s 指标=%s insufficient=%s %s"
@@ -126,7 +127,7 @@ def run(days: int, test_ratio: float | None, out_dir: Path) -> int:
     w = reading["window"]
     print("窗口：%s ~ %s（%s 天，end 取自 %s）"
           % (w["start"], w["end"], w.get("days"), w.get("end_source", "-")))
-    print("样本外测试段（只评不调）：%s" % w["test_dates"])
+    print(f"样本外测试段（只评不调）：{w['test_dates']}")
     print("判据版本：%s ｜ 判定：%s"
           % (reading["criteria_version"], reading["verdict"]))
     if reading.get("unregistered_strategy_types"):
@@ -143,7 +144,7 @@ def run(days: int, test_ratio: float | None, out_dir: Path) -> int:
             print("        └ %-22s n=%s 胜率=%s 盈亏比=%s E(R)=%s %s"
                   % (s["strategy_type"], s["n_test"], s["win_rate"], s["payoff"], s["er"],
                      "达标" if s["passed"] else "未达标：" + "；".join(s["reasons"])))
-    print("机读读数：%s" % reading["reading_path"])
+    print(f"机读读数：{reading['reading_path']}")
     return 0
 
 

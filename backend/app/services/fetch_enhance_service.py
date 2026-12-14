@@ -96,31 +96,37 @@ def _rotating_stocks(limit: int, model) -> list:
 #
 # 注：`refresh=False`（初始全量）仍走 `_pending_stocks`，新股首次采集不受影响。
 _NEWS_CURSOR_FILE = Path(__file__).resolve().parents[3] / "data" / "cursor" / "news_rotate.json"
+# 财务腿游标（2026-10-20 派单 20261020-2224）：同新闻腿模式。
+# 原 `_rotating_stocks` 以「数据自身 MAX(id)」当游标，前提是「取数成功会写行」；财务季度数据
+# 采回的 6 个报告期常已全部入库 ⇒ 新增 0 行、MAX(id) 不变 ⇒ 已完成 Q2 的股票永久占据队首
+# ⇒ Q1 滞留 3,806 只按每日实际推进 ~16 只需约 238 天（实测见 R546 通报）。
+# 持久化 offset 只表示「上一轮处理到哪」，与是否采到行完全解耦 ⇒ 每轮必前进。
+_FIN_CURSOR_FILE = Path(__file__).resolve().parents[3] / "data" / "cursor" / "financial_rotate.json"
 
 
-def _load_news_offset() -> int:
-    """读新闻轮转 offset；文件缺失/损坏一律回落 0（不抛异常，游标坏不该阻断采集）。"""
+def _load_offset(cursor_file: Path) -> int:
+    """读轮转 offset；文件缺失/损坏一律回落 0（不抛异常，游标坏不该阻断采集）。"""
     try:
-        raw = json.loads(_NEWS_CURSOR_FILE.read_text(encoding="utf-8"))
+        raw = json.loads(cursor_file.read_text(encoding="utf-8"))
         return max(0, int(raw["offset"]))
     except (OSError, ValueError, KeyError, TypeError):
         return 0
 
 
-def _save_news_offset(offset: int, batch_size: int) -> None:
+def _save_offset(cursor_file: Path, offset: int, batch_size: int) -> None:
     """原子写 offset（临时文件 + `os.replace`），防断电/被杀留半截 JSON。"""
-    _NEWS_CURSOR_FILE.parent.mkdir(parents=True, exist_ok=True)
+    cursor_file.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "offset": int(offset),
         "batch_size": int(batch_size),
         "updated_at": dt.datetime.now().isoformat(timespec="seconds"),
     }
-    tmp = _NEWS_CURSOR_FILE.with_name(_NEWS_CURSOR_FILE.name + ".tmp")
+    tmp = cursor_file.with_name(cursor_file.name + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, _NEWS_CURSOR_FILE)
+    os.replace(tmp, cursor_file)
 
 
-def _news_rotate_batch(limit: int) -> list:
+def _rotate_batch(limit: int, cursor_file: Path) -> list:
     """按 `ts_code` 升序分片取一批待刷新股票，**取数即推进并持久化游标**。
 
     到末尾自动回绕到 0（从头再轮）。返回值 = 本批股票（可能不足 `limit`，即最后一小批）。
@@ -140,11 +146,21 @@ def _news_rotate_batch(limit: int) -> list:
     total = len(stocks)
     if not total:
         return []
-    off = _load_news_offset() % total
+    off = _load_offset(cursor_file) % total
     end = off + limit
     batch = stocks[off:end]
-    _save_news_offset(0 if end >= total else end, len(batch))
+    _save_offset(cursor_file, 0 if end >= total else end, len(batch))
     return batch
+
+
+def _news_rotate_batch(limit: int) -> list:
+    """新闻腿轮转取批（保留原调用点）。"""
+    return _rotate_batch(limit, _NEWS_CURSOR_FILE)
+
+
+def _fin_rotate_batch(limit: int) -> list:
+    """财务腿轮转取批：持久化 offset（`data/cursor/financial_rotate.json`）。"""
+    return _rotate_batch(limit, _FIN_CURSOR_FILE)
 
 
 def _cleanup_old_news(retention_days: int = NEWS_RETENTION_DAYS) -> int:
@@ -248,12 +264,12 @@ def update_financial(limit: int = 100, refresh: bool = False) -> int:
     """采集财务指标。
 
     refresh=False：初始全量（近3年，跳过已采股票）
-    refresh=True：刷新已采股票（近1年，覆盖最新季度财报）
+    refresh=True：刷新已采股票（近1年，覆盖最新季度财报；`ts_code` 分片游标，每轮必前进）
     """
     if refresh:
-        stocks = _rotating_stocks(limit, FinancialMetric)
+        stocks = _fin_rotate_batch(limit)
         years = 1
-        logger.info("财务刷新模式：轮转取 %d 只（近1年，最久未更新优先）", len(stocks))
+        logger.info("财务刷新模式：轮转取 %d 只（近1年，游标 `%s`）", len(stocks), _FIN_CURSOR_FILE)
     else:
         stocks = _pending_stocks(limit, FinancialMetric)
         years = 3

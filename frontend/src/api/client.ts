@@ -487,6 +487,33 @@ export interface LineTargets {
   all_passed: boolean
 }
 
+/** 阶段有效性标注（2026-11-26 加；GET /evolution/stage-validity） */
+export interface StageValidityItem {
+  strategy: string
+  label: string
+  n: number
+  win_rate: number | null
+  avg_ret: number | null
+  verdict: string
+}
+
+export interface StagePhaseStat {
+  n_strategies: number
+  avg_win_rate: number | null
+  avg_ret: number | null
+  warning: string | null
+}
+
+export interface StageValidityResp {
+  current_phase: string | null
+  phases: string[]
+  verdict_rule: string
+  min_samples: number
+  lookback_days: number
+  phase_stats: Record<string, StagePhaseStat>
+  data: Record<string, StageValidityItem[]>
+}
+
 /** 三线达标进度（GET /evolution/line-progress 返回项） */
 export interface LineProgress {
   line: string // short / mid / long
@@ -1360,6 +1387,8 @@ export const api = {
   lineProgress: () => get<LineProgress[]>('/api/v1/evolution/line-progress'),
   // 三线达标进度 v2（成本落差条 / 环境总览卡 / 环境×三线矩阵 / 换手率自证）
   lineProgressV2: () => get<LineProgressV2Resp>('/api/v1/evolution/line-progress-v2'),
+    stageValidity: (phase?: string) =>
+      get<StageValidityResp>(`/api/v1/evolution/stage-validity${phase ? `?phase=${encodeURIComponent(phase)}` : ''}`),
   // 终极策略四层数据（混合动态策略：①决策 ②组合 ③执行 ④验证）
   ultimateStrategy: (date = '') =>
     get<UltimateStrategy>(`/api/v1/evolution/ultimate-strategy${date ? `?date=${date}` : ''}`),

@@ -178,7 +178,55 @@ def content_dedup_suffix(content: str) -> str:
     return _hashlib.sha1(stable.encode("utf-8")).hexdigest()[:12]
 
 
-def push_message(title: str, content: str, dedup_suffix: str | None = None) -> dict:
+_STREAK_DAYS = 7   # 同一告警连续出现 N 个自然日 ⇒ 降为周报（2026-12-10 b25）
+_DEFAULT_STREAK_FILE = _Path(__file__).resolve().parents[3] / "data" / "alert_streak.json"
+
+
+def _streak_file() -> _Path:
+    """告警连续状态落点（`ALERT_STREAK_FILE` 可注入，供测试隔离；生产不设 = 默认路径）。"""
+    override = _os.environ.get("ALERT_STREAK_FILE")
+    return _Path(override) if override else _DEFAULT_STREAK_FILE
+
+
+def _load_streak() -> dict:
+    try:
+        p = _streak_file()
+        if p.exists():
+            raw = _json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("告警连续状态读取失败（按空处理）: %s", exc)
+    return {}
+
+
+def _should_downgrade(title: str) -> bool:
+    """同一告警连续 ≥ `_STREAK_DAYS` 个自然日 ⇒ 之后只在**周一**推，其余日只记日志。
+
+    背景（2026-12-10 b25）：融资融券/质押/概念三条告警连续推了一个多月没人处理，
+    其中两条盯的是**已废弃的数据源**（上游停更 824 天 / 无业务消费方）。
+    根子是「告警没有失效即静默机制」⇒ 数据源死了会永久每天骚扰。
+    本函数只对 `kind="alert"` 的推送生效（业务日报/早盘宝/盘尾宝不受影响）。
+    """
+    today = _dt.date.today()
+    state = _load_streak()
+    rec = state.get(title) or {}
+    if rec.get("last") == today.isoformat():
+        return bool(rec.get("downgraded", False))
+    yesterday = (today - _dt.timedelta(days=1)).isoformat()
+    count = int(rec.get("count", 0)) + 1 if rec.get("last") == yesterday else 1
+    downgraded = count >= _STREAK_DAYS and today.weekday() != 0   # 0 = 周一
+    state[title] = {"count": count, "last": today.isoformat(), "downgraded": downgraded}
+    try:
+        f = _streak_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(_json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("告警连续状态写入失败: %s", exc)
+    return downgraded
+
+
+def push_message(title: str, content: str, dedup_suffix: str | None = None, kind: str = "notice") -> dict:
     """向所有已配置渠道推送（企微 + 个人微信）。返回 {渠道: 是否成功}。
 
     去重：同一天 + 同标题 + **同内容** 只推一次（状态**落盘** ⇒ 跨进程重启仍有效），
@@ -207,6 +255,10 @@ def push_message(title: str, content: str, dedup_suffix: str | None = None) -> d
     if _push_cache.get(key, 0) > now - _PUSH_DEDUP_SEC:
         logger.info("推送去重跳过（同日同标题）: %s", title)
         return {"deduped": True}
+    # 2026-12-10（b25）：告警连续 ≥7 天 ⇒ 降为周报（仅 kind="alert" 的调用方受影响）
+    if kind == "alert" and _should_downgrade(title):
+        logger.info("告警已连续 ≥%d 天，降级为周报（今日非周一，仅记日志）: %s", _STREAK_DAYS, title)
+        return {"downgraded": True}
     results = {
         "wecom": _wecom(title, content),
         "pushplus": _pushplus(title, content),

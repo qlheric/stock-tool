@@ -10,6 +10,7 @@ import {
   type LineTargets,
   type EnvOverview,
   type EnvMatrixRow,
+  type StageValidityResp,
 } from '../api/client'
 
 // 只注册 bullet 所需：custom series + canvas 渲染器（K 线仍走 lightweight-charts，E3 内不混用）
@@ -510,6 +511,7 @@ type V2RespFull = LineProgressV2Resp & { sources?: V2Sources }
 /** E3 三线达标仪表盘 v2：环境总览卡 + 三线（bullet+成本落差条+换手自证）+ 环境矩阵 */
 export default function E3Dashboard() {
   const [data, setData] = useState<V2RespFull | null>(null)
+  const [stage, setStage] = useState<StageValidityResp | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -539,12 +541,44 @@ export default function E3Dashboard() {
     }
   }, [])
 
+  // 阶段有效性（2026-11-26 加）：独立拉取，失败不影响三线主视图
+  useEffect(() => {
+    let cancelled = false
+    api.stageValidity()
+      .then((s) => { if (!cancelled) setStage(s) })
+      .catch(() => { /* 静默：旧后端无此端点时页面照常 */ })
+    return () => { cancelled = true }
+  }, [])
+
   if (error) return <p className="muted p-3">三线达标进度获取失败：{error}</p>
   if (!data) return <div className="skeleton-block" />
 
   const { lines, env, env_matrix, sources } = data
   return (
     <div className="e3-dashboard">
+      {stage && (() => {
+        const ph = stage.current_phase ?? stage.phases[0]
+        const st = ph ? stage.phase_stats[ph] : null
+        const items = ((ph && stage.data[ph]) || []).filter((x) => x.verdict !== '样本不足').slice(0, 5)
+        if (!ph) return null
+        return (
+          <div className="e3-env-meta" style={{ marginBottom: 12, lineHeight: 1.7 }}>
+            <div>
+              🎯 阶段有效性（只标注 · 不改选股）：<b>{ph}</b>
+              {st?.warning
+                ? <span style={{ color: 'var(--warn, #b8860b)' }}> ⚠️ {st.warning}</span>
+                : <span className="muted-2"> · 全策略平均胜率 {st?.avg_win_rate ?? '—'}%、均收益 {st?.avg_ret ?? '—'}%</span>}
+            </div>
+            <div style={{ marginTop: 4 }}>
+              {items.map((x) => (
+                <span key={x.strategy} style={{ marginRight: 12, whiteSpace: 'nowrap' }}>
+                  {x.verdict === '警戒' ? '🔴' : '·'} {x.label} {x.win_rate}%/{x.avg_ret}%
+                </span>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
       {env && <EnvCard env={env} />}
       {lines.map((l) => (
         <LineCard key={l.line} line={l} />

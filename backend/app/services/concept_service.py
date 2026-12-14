@@ -48,6 +48,10 @@ COVERAGE_MIN_RATIO = 0.9
 #   （09-28 就是如此）。BK 码是唯一能与 `concept_member` / `/concept/members` join 的码空间，
 #   故判据只认它；T 行既不删也不改（存量数据红线），只在 ERROR 文案里与 BK 数**并列报出**，
 #   便于分辨「T 掩护」。
+# ⚠️ 2026-12-10（b25）：曾拟把 300 降到 220（理由「实际只有 239、阈值高于真实值」），
+# **实测推翻**：concept_board 月度 504(8月)→466(9月)→205(10月)→239(12月) 是**退化**，
+# concept_member 只覆盖 5/385、日志报「概念成分股链停摆[源不可达]」+ 148/385 码映射失败
+# ⇒ 300 在正确工作，**保持 300 不动**。真问题在数据源，不在阈值。
 COVERAGE_ABS_FLOOR_BOARD = 300
 COVERAGE_ABS_FLOOR_DAILY = 300
 
@@ -123,7 +127,8 @@ def _prev_day_coverage(db, model, today: str) -> tuple[str, int, str]:
 
 def warn_if_undercovered(db, model, today: str, today_n: int,
                          src_today: str = "", label: str = "概念板块",
-                         floor: int = 0, total_n: int | None = None) -> str | None:
+                         floor: int = 0, total_n: int | None = None,
+                         push: bool = True) -> str | None:
     """覆盖不足 ⇒ 打 `ERROR` ＋ 推送（不是一行 `WARNING`）；返回告警文本供回执引用。
 
     与 `v1.8.72①`（任务时点 vs 数据源就绪刻）同族的现场判据：不区分「换源」与「采集中断」
@@ -144,6 +149,11 @@ def warn_if_undercovered(db, model, today: str, today_n: int,
         "🔴 %s覆盖不足（部分缺失）: %s；对比日=%s（源=%s）· 当日源=%s%s",
         label, msg, prev_date, prev_src or "?", src_today or "?", tip,
     )
+    # 2026-12-11（b26 推送总账）：`push=False` 时只记 ERROR、不推送。
+    # 用途：概念日线覆盖（16:20 市场结构采集）与概念板块覆盖（21:00 刷新）**是同一件事**，
+    # 原来两个任务各推一次 ⇒ 一天两条重复告警。现只让 21:00 那条推，16:20 只记日志。
+    if not push:
+        return msg
     try:  # 懒导入：jobs 在函数级反向依赖本模块，模块级导入会成环
         from app.collectors.jobs import _notify_agent
 

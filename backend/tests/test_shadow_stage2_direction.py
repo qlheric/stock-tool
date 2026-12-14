@@ -20,7 +20,10 @@ from types import SimpleNamespace
 import pytest
 
 _BACKEND = Path(__file__).resolve().parents[1]
-for _p in (str(_BACKEND), str(_BACKEND / "scripts")):
+# 2026-11-28 整理：被测脚本 `claude_shadow_stage2_direction.py` 已被归档到
+# `scripts/archive/`（原 backend/scripts 下已不存在）⇒ 补一条归档路径，让测试继续有效，
+# 而不是删测试或跳过（跳过等于放弃覆盖）。若将来脚本恢复到位，删掉这一条即可。
+for _p in (str(_BACKEND), str(_BACKEND / "scripts"), str(_BACKEND.parent / "scripts" / "archive")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 

@@ -1,0 +1,116 @@
+﻿模块名,行数,层级,运行时引用者数,运行时引用者,全部引用者数
+rebound_service,1351,主线,2,rebound jobs,4
+evolution_service,1215,主线,7,evolution jobs line_progress_v2 master_strategy_service replay_service review_push_service strategy_evolve_params,18
+tail_service,1179,主线,3,tail jobs evolution_service,8
+master_strategy_service,1127,主线,11,evolution jobs evolution_service morning_service report_service review_push_service screener_service strategy_evolve_params tail_service tomorrow_watch_service trading_style,18
+morning_service,1122,主线,3,morning jobs evolution_service,7
+emotion_service,1064,主线,6,emotion jobs market_struct_service money_effect_gate morning_service tail_service,20
+forecast_service,987,主线,4,reports evolution_service report_service review_push_service,5
+screener_service,927,主线,7,screener jobs evolution_service replay_service report_service strategy_evolve_params tomorrow_watch_service,14
+strategy_evolve_params,839,主线,2,jobs screener_service,4
+concept_service,834,主线,3,concept jobs fetch_market_struct_service,6
+risk_service,730,主线,4,risk jobs daily_brief_service review_push_service,5
+microdragon_service,713,主线,2,microdragon jobs,2
+market_struct_service,602,主线,3,market_struct daily_brief_service emotion_service,5
+volume_price_factor,583,离线链,0,,2
+concept_adapter,569,主线,1,concept_service,3
+fetch_service,548,主线,2,jobs main,11
+replay_eval,493,主线,2,evolution jobs,4
+decision_log_service,473,主线,2,jobs decision_log_bridge,3
+review_push_service,453,主线,1,jobs,3
+emotion_series,446,离线链,0,,0
+etf_service,445,主线,1,etf,1
+tomorrow_watch_service,437,主线,2,tomorrow_watch report_service,5
+fetch_enhance_service,433,主线,1,jobs,2
+market_service,406,主线,7,market signal jobs main daily_brief_service report_service review_push_service,7
+financial_factor_service,390,离线链,0,,8
+heartbeat_service,384,主线,1,heartbeat,3
+alert_service,379,主线,2,alert jobs,4
+realtime_alert_service,342,主线,1,jobs,6
+backtest_service,340,主线,3,backtest forecast_service report_service,5
+regime_service,335,主线,4,line_progress_v2 regime_gate shadow_service ultimate_strategy_service,8
+replay_service,335,主线,1,jobs,3
+line_progress_v2,331,主线,1,evolution,3
+stock_service,323,主线,12,alert backtest signal sim stock watchlist evolution_service forecast_service real_position_service refine_service sim_service watch_service,12
+factor_combo_service,316,主线,1,shadow_service,2
+ultimate_strategy_service,313,主线,3,evolution realtime_alert_service review_push_service,6
+stock_card_service,312,主线,1,stock_card,2
+report_service,307,主线,3,reports jobs review_push_service,6
+news_effect_service,304,主线,1,jobs,1
+position_signal_service,279,主线,3,risk jobs forecast_service,4
+finance_risk_service,266,主线,2,trap stock_card_service,3
+regime_gate,265,主线,1,shadow_service,2
+refine_shadow_service,264,主线,1,refine_service,1
+daily_model_judgment,263,离线链,0,,1
+fetch_ext_service,257,主线,1,jobs,5
+llm_service,254,离线链,0,,1
+journal_service,254,主线,1,journal,2
+shadow_service,254,主线,3,morning_service screener_service tail_service,6
+real_position_service,248,主线,1,real_position,2
+trading_style,248,主线,10,evolution backtest_framework evolution_service line_progress_v2 master_strategy_service oos_split replay_eval strategy_evolve_params three_piece_config tomorrow_watch_service,14
+signal_service,239,主线,6,signal forecast_service microdragon_service refine_service report_service tail_service,6
+board_service,226,主线,2,screener_service stock_service,4
+push_service,223,主线,8,jobs fetch_ext_service fetch_pledge_service fetch_service ingest_ext position_signal_service realtime_alert_service review_push_service,10
+financial_disclosure_service,218,离线链,0,,1
+backtest_framework,215,主线,2,replay_eval strategy_evolve_params,4
+pledge_service,207,主线,2,trap fetch_pledge_service,3
+evolution_trial_ledger,207,主线,1,strategy_evolve_params,3
+sim_service,207,主线,2,sim jobs,2
+oos_split,203,主线,3,backtest_framework replay_eval strategy_evolve_params,4
+daily_brief_service,202,主线,1,market,1
+direction_filter,199,主线,2,factor_combo_service shadow_service,5
+factor_service,191,主线,1,screener_service,2
+stop_loss_service,190,主线,3,alert_service morning_service tail_service,4
+forward_return,187,主线,12,evolution_service factor_combo_service microdragon_service morning_service profit_effect_service rebound_service replay_service screener_service strategy_evolve_params tail_service tomorrow_watch_service price_levels,16
+refine_service,183,主线,4,microdragon_service morning_service screener_service tail_service,5
+decision_log_bridge,182,主线,1,jobs,2
+financial_statement_service,174,离线链,0,,1
+knowledge_service,170,主线,1,knowledge,2
+overfit_deflate,169,离线链,0,,0
+fundamental_factor_service,167,离线链,0,,1
+market_environment_service,161,主线,15,market jobs daily_brief_service evolution_service forecast_service master_strategy_service morning_service news_effect_service portfolio_backtest_service report_service review_push_service screener_service tail_service tomorrow_watch_service trading_style,17
+weixin_service,155,离线链,0,,0
+portfolio_backtest_service,154,主线,1,portfolio,1
+profit_effect_service,153,主线,1,stock_service,1
+position_service,148,主线,1,tail_service,2
+news_analyzer,147,主线,1,fetch_news_flash_service,2
+fundamental_factor_ic,146,离线链,0,,0
+exit_rules,144,主线,1,line_progress_v2,5
+big_deal_guard,143,主线,4,alert_service signal_service stock_service dimensions,4
+stage_validity,140,主线,1,evolution,1
+ingest_ext,139,主线,1,fetch_ext_service,1
+ingest,138,主线,3,jobs fetch_ext_service fetch_service,5
+money_effect_gate,137,主线,3,evolution_service morning_service tail_service,4
+strategy_monitor_service,136,主线,2,morning_service tail_service,3
+tushare_check_service,132,主线,1,jobs,2
+backup_service,129,主线,3,backup jobs scheduler,4
+index_service,126,主线,3,index market_environment_service portfolio_backtest_service,4
+three_piece_config,126,主线,7,evolution_service morning_service regime_gate replay_eval screener_service shadow_service tail_service,12
+fetch_market_struct_service,125,主线,1,jobs,2
+ingest_market_struct,122,主线,1,fetch_market_struct_service,2
+consensus_service,121,离线链,0,,1
+fetch_news_flash_service,118,主线,1,jobs,1
+fund_overview_service,116,主线,2,fund_overview main,2
+indicator_service,115,主线,6,jobs alert_service backtest_service screener_service signal_service stock_service,7
+emotion_factor_ic,113,离线链,0,,2
+ingest_enhance,110,主线,1,fetch_enhance_service,2
+money_effect_service,109,主线,3,market daily_brief_service review_push_service,4
+fetch_pledge_service,103,主线,1,jobs,1
+emotion_factor_batch,103,离线链,0,,2
+watch_service,103,主线,1,watchlist,1
+winning_pick_service,98,离线链,0,,0
+unlock_service,97,主线,3,trap jobs stock_card_service,4
+etf_categories,94,主线,2,etf etf_service,2
+shadow_observation,94,主线,1,dashboard,1
+fetch_zt_service,92,主线,1,jobs,1
+etf_pump,91,主线,1,etf_service,1
+rate_label,72,主线,1,regime_gate,4
+factor_admission,72,离线链,0,,4
+news_service,66,主线,1,market,1
+ingest_zt,66,主线,1,fetch_zt_service,1
+zt_service,61,主线,1,market_struct_service,2
+seat_matcher,60,主线,1,market_struct_service,2
+ingest_pledge,54,主线,1,fetch_pledge_service,1
+ingest_etf,38,主线,1,etf_service,1
+fetch_unlock_service,30,主线,1,jobs,1
+ingest_unlock,29,主线,1,fetch_unlock_service,1

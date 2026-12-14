@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-"""回放 → 评估通道：把回放样本的**样本外读数**落成机读 JSON（E3 重定第 2 条 · 2026-09-26）。
+"""回放 → 评估通道：把回放样本的**评估读数**落成机读 JSON（E3 重定第 2 条 · 2026-09-26）。
 
 为什么有这个模块（口径已重定，别再往权重面接）：
   - 老大 2026-09-26 18:5x 拍「重新定」：原口径「回放样本喂进化」**不成立** —— 进化三入口
     0/3 读该表，唯一读者是手动 CLI（`scripts/replay_backtest.py`）。
-  - DSH 裁定：回放样本的正确用途是**校准「秤」（样本外对照/评估）**，不是喂权重；
+  - DSH 裁定：回放样本的正确用途是**校准「秤」（真样本外对照/评估）**，不是喂权重；
     理由：样本只有 24 截面 / 32 天，升档线是 ≥120 截面 ∧ ≥6 月。
     ⇒ 本模块**只做评估通道**，**不碰进化主流程的权重面**（红线，见派单 `20260926-1905`）。
 
 三条硬约束（全部复用现有常量，本模块**不自造任何阈值**）：
   ① 三线达标判据 ← `trading_style.LINE_TARGETS` / `evaluate_line` / `ER_TARGET`
   ② 策略 → 线映射 ← `three_piece_config.HORIZON_TO_LINE`
-  ③ 样本外切分 ← `backtest_framework.split_dates`（后 test_ratio 段只评不调）
+  ③ 切分 ← `backtest_framework.run_backtest`：`E3_TRUE_OOS_SPLIT` 关（默认）= 尾部留出
+    （**非真样本外**，训练段未 purge）；开 = 各线按 H 的 purge+embargo 真样本外
 落盘 JSON 自带 `thresholds`（值 + `文件:行号`），供 DSH 逐字复核 —— 做法照
 `scripts/paper_trading_gate.py`（E3 阶段2 A 件），**app 层不依赖 scripts 层**，故助手函数独立实现。
 
@@ -20,7 +21,8 @@
     `pct_5d`，二者都归入 `mid` 线）⇒ 混算出的「线胜率」是**口径不齐的偶然重合**
     （`AGENTS.md v1.8.76②`）。故本模块**逐策略**出读数，线级数字**仅在单策略时**引用，
     多策略一律 `None` ＋ 写明「见 strategies 逐行」。
-  - **达标判定只走样本外（test）段**；训练段只报数、不判达标（防过拟合自证）。
+  - **达标判定只走测试（test）段**；训练段只报数、不判达标（防过拟合自证）。
+    测试段是否是**真样本外**，由 `oos_caliber()` 判定并在读数件 `window.true_oos_split` 落明。
   - **零样本 ≠ 0 值**：无样本时 `n=0`、指标置 `None`（宁缺毋滥，不编数）。
 """
 from __future__ import annotations
@@ -42,7 +44,7 @@ from app.services import trading_style as ts
 LINES = ("short", "mid", "long")
 LINE_LABEL = {"short": "短线", "mid": "波段", "long": "长线"}
 
-# 样本外切分比例：直接读 split_dates 的默认参数，不手抄常量（照 paper_trading_gate.py）
+# 测试段（留出）比例：直接读 split_dates 的默认参数，不手抄常量（照 paper_trading_gate.py）
 TEST_RATIO_DEFAULT = float(
     inspect.signature(btf.split_dates).parameters["test_ratio"].default
 )
@@ -82,6 +84,21 @@ def _func_loc(func) -> str:
         return "未找到"
 
 
+def oos_caliber() -> dict:
+    """当前评估切分口径（**单一口径源** = `oos_split.true_oos_split_enabled`）。
+
+    `label` 用于报告/读数措辞：开关关时**不得**把尾部留出写成「样本外」。
+    """
+    from app.services.oos_split import purged_embargo_split, true_oos_split_enabled
+
+    enabled = true_oos_split_enabled()
+    return {
+        "enabled": enabled,
+        "label": "真样本外" if enabled else "尾部留出（非真样本外）",
+        "split_source": _func_loc(purged_embargo_split if enabled else btf.split_dates),
+    }
+
+
 def thresholds_doc() -> dict:
     """判据用到的全部常量：值 + 出处（机读，供复核逐字核对）。"""
     return {
@@ -95,7 +112,9 @@ def thresholds_doc() -> dict:
         "HORIZON_TO_LINE": {"loc": _module_const_loc(tpc, "HORIZON_TO_LINE"),
                             "value": tpc.HORIZON_TO_LINE},
         "split_dates": {"loc": _func_loc(btf.split_dates), "value": TEST_RATIO_DEFAULT},
-        "run_backtest": {"loc": _func_loc(btf.run_backtest), "value": "样本外切分评估入口"},
+        "true_oos_split": {"loc": oos_caliber()["split_source"],
+                           "value": "E3_TRUE_OOS_SPLIT（默认关；关=尾部留出，非真样本外）"},
+        "run_backtest": {"loc": _func_loc(btf.run_backtest), "value": "切分评估入口"},
     }
 
 
@@ -108,6 +127,7 @@ def judge_lines(bt: dict, gates_by_line: dict | None = None) -> dict:
         并写明原因（**不静默跳过** —— 跳过等于把判据悄悄放宽）。
     """
     results = bt.get("results") or {}
+    label = oos_caliber()["label"]          # 措辞随切分口径：关 ⇒ 不写「样本外」
 
     # 策略 → 线（复用 three_piece_config.HORIZON_TO_LINE；未注册策略名由 horizon_of 回退 mid 并告警）
     per_line: dict[str, list] = {ln: [] for ln in LINES}
@@ -161,7 +181,7 @@ def judge_lines(bt: dict, gates_by_line: dict | None = None) -> dict:
                             % (test["hit_threshold"], win["hit_threshold"]))
             reasons = []
             if not n_test:  # 零样本与「指标不达标」分开写，免得 0 值被误读成「不达标原因=数值差」
-                reasons.append("样本外无样本（n=%s）" % test.get("n"))
+                reasons.append("%s无样本（n=%s）" % (label, test.get("n")))
             else:
                 if ev["win_rate_required"] and not ev["win_rate_ok"]:
                     reasons.append("胜率 %s 未达 %s%%" % (test.get("win_rate"), ev["win_rate_target"]))
@@ -196,7 +216,7 @@ def judge_lines(bt: dict, gates_by_line: dict | None = None) -> dict:
         line_pass = bool(strat_rows) and all(s["passed"] for s in strat_rows) and gate_ok
         fail_reasons = []
         if not strat_rows:
-            fail_reasons.append("样本外无该线策略数据")
+            fail_reasons.append(f"{label}无该线策略数据")
         if not gate_ok and gate_reason:
             fail_reasons.append(gate_reason)
         for s in strat_rows:
@@ -254,10 +274,12 @@ def build_reading(bt: dict, window_start: str, window_end: str,
                   test_ratio: float | None = None) -> dict:
     """把回测结果 + 窗口信息 + 判定组装成机读读数（纯字典，不落盘）。"""
     judged = judge_lines(bt, gates_by_line)
+    oos = oos_caliber()
     return {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "module": "app.services.replay_eval",
-        "purpose": "回放样本 → 样本外评估读数（校准「秤」；**不喂进化权重**，DSH 2026-09-26 裁定）",
+        "purpose": "回放样本 → %s评估读数（校准「秤」；**不喂进化权重**，DSH 2026-09-26 裁定）"
+                   % oos["label"],
         "window": {
             "start": window_start,
             "end": window_end,
@@ -266,7 +288,9 @@ def build_reading(bt: dict, window_start: str, window_end: str,
             "end_source": "回放表 MAX(trade_date)（显式取自数据源，不取系统今天）",
             "train_dates": bt.get("train_dates") or [],
             "test_dates": bt.get("test_dates") or [],
-            "split_source": _func_loc(btf.split_dates),
+            "split_source": oos["split_source"],
+            "true_oos_split": oos["enabled"],
+            "caliber": oos["label"],
         },
         "thresholds": thresholds_doc(),
         **judged,
@@ -341,7 +365,8 @@ def read_reading(date: str | None = None, out_dir: Path | str | None = None) -> 
             "补数请走评估通道（scripts/replay_eval.py）或交由排期任务。" % out_dir,
         )
 
-    target = out_dir / (READING_PREFIX + date + READING_SUFFIX) if date else files[-1]
+    reading_name = f"{READING_PREFIX}{date}{READING_SUFFIX}"
+    target = out_dir.joinpath(reading_name) if date else files[-1]
     if not target.is_file():
         return _empty_envelope(
             STATUS_NO_READING,
@@ -369,7 +394,7 @@ def read_reading(date: str | None = None, out_dir: Path | str | None = None) -> 
             continue
     status = STATUS_OK if n_total > 0 else STATUS_INSUFFICIENT
     note = (
-        "样本外样本合计 n_test_total=%d" % n_total if n_total > 0
+        "%s样本合计 n_test_total=%d" % (oos_caliber()["label"], n_total) if n_total > 0
         else "件在但全部线 n_test_total=0 ⇒ 无样本（沿用 r459 `insufficient` 口径，**不把 None 写成 0**）"
     )
     try:
@@ -446,7 +471,7 @@ def run_eval(days: int = DEFAULT_DAYS, test_ratio: float | None = None,
         reading = {
             "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "module": "app.services.replay_eval",
-            "purpose": "回放样本 → 样本外评估读数",
+            "purpose": "回放样本 → %s评估读数" % oos_caliber()["label"],
             "window": {"start": None, "end": None, "days": days, "test_ratio": test_ratio},
             "thresholds": thresholds_doc(),
             "criteria_version": ts.CRITERIA_VERSION,
