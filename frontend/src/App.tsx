@@ -189,9 +189,9 @@ function App() {
                                       ? { kind: 'index', code: params.get('index')! }
                                       : params.get('stock')
                                         ? { kind: 'stock', code: params.get('stock')! }
-                                        // 无参数 ⇒ 默认落在 beta3 新入口 L0 主屏
-                                        // （老首页仍在：点外框「经典视图」按钮，或 ?view=market 直达）
-                                        : { kind: 'l0' })
+                                        // 2026-12-16 全量审查（前端清理）：默认入口从 beta3 的 L0 旧大屏改回经典首页
+                                        // （必胜候选/模型判断/今日决策在经典首页）；L0 仍可用 ?view=l0 进入。
+                                        : { kind: 'market' })
   const [view, setView] = useState<View>(initView)
   const [authed, setAuthed] = useState(false)
 
