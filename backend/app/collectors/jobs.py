@@ -322,6 +322,16 @@ def job_daily_check() -> None:
     _safe("进化记录兜底", _run_evolution_fallback)
     _safe("消息有效性闭环", _run_news_effect_cycle)
     _safe("股票列表刷新", _run_stock_list_refresh)
+    _safe("数据合格证书", _run_dq_certificate)
+
+
+def _run_dq_certificate() -> None:
+    """每日 21:00：数据合格证书（A8 · P0-DQ；调既有数据健康尺 → 落 JSON+DB）。"""
+    from app.services.dq_certificate_service import run_dq_certificate
+
+    cert = run_dq_certificate()
+    logger.info("数据合格证书: passed=%s defects=%s", cert.get("passed"),
+                (cert.get("summary") or {}).get("defects"))
 
 
 def job_stock_list_refresh() -> None:
