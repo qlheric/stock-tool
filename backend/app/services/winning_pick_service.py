@@ -64,7 +64,11 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
         cl = np.asarray([v[2] for v in factors.values()], dtype=float)
         z_gm = (gm - gm.mean()) / (gm.std() + 1e-9)
         z_cl = (cl - cl.mean()) / (cl.std() + 1e-9)
-        combo = z_gm + z_cl
+        # 2026-12-16 A2 预埋：读版本化因子权重（无激活行 ⇒ 默认 {gm_qoq:1.0, cl_yoy:1.0} ⇒ 与旧等权逐值一致）
+        from app.services.factor_weight_service import get_active_weights
+
+        fw = get_active_weights(db, pick_date)
+        combo = z_gm * fw.get("gm_qoq", 1.0) + z_cl * fw.get("cl_yoy", 1.0)
 
         names = {ts: name for ts, name in db.query(StockBasic.ts_code, StockBasic.name).all()}
 

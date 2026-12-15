@@ -47,6 +47,8 @@ from app.models.financial_statement import FinancialBalanceSheet, FinancialCashF
 from app.models.consensus_forecast import ConsensusForecast
 from app.models.model_judgment import ModelJudgment
 from app.models.dq_certificate import DqCertificate
+from app.models.factor_weight import FactorWeight
+from app.models.weight_snapshot import WeightSnapshot
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
 from app.models.selection_run import SelectionRun
@@ -125,6 +127,8 @@ __all__ = [
     "ConsensusForecast",
     "ModelJudgment",
     "DqCertificate",
+    "FactorWeight",
+    "WeightSnapshot",
     "ShadowPick",
     "RegimeGateShadow",
     "SelectionRun",
