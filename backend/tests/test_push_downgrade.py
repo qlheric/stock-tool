@@ -91,3 +91,14 @@ def test_notice_kind_never_downgraded(streak_file, monkeypatch):
     push_service._push_cache = {}
     res = push_service.push_message("盘尾宝", "内容", kind="notice")
     assert "downgraded" not in res and any(res.values())
+
+def test_suffix_isolates_streaks(streak_file, monkeypatch):
+    """2026-12-16 交叉验证修：dedup_suffix 进入 streak 键 —— 不同任务不连坐静默。"""
+    class _Thu3:
+        @staticmethod
+        def today():
+            return _REAL_DATE(2026, 12, 10)
+    _seed(streak_file, "⚠ 定时任务异常|A", count=6, last_iso="2026-12-09")
+    monkeypatch.setattr(push_service._dt, "date", _Thu3)
+    assert push_service._should_downgrade("⚠ 定时任务异常", "A") is True
+    assert push_service._should_downgrade("⚠ 定时任务异常", "B") is False

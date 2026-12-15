@@ -456,12 +456,13 @@ def resolve_boards_to_bk(boards: list[dict], em_map=None) -> tuple[list[dict], d
         bk = code if is_em_bk_code(code) else str(em_map.get(str(b.get("concept_name") or "").strip(), "") or "")
         pre.append((b, code, bk))
 
-    # ① 形状守卫（**写入前**）：不符 `^BK\d+$` ⇒ 剔除，且**不占名额**（否则坏码每轮都吃掉一个名额）。
-    dropped = [p for p in pre if not is_bk_shape(p[2])]
+    # 2026-12-16 全量审查修：原顺序 bug —— unresolved 从 good 里筛 `not p[2]`，但 good 已要求
+    #   is_bk_shape(空串)=False ⇒ unresolved 恒为空；空码被算进 dropped 并误报"码空间守卫失败"。
+    #   正确：空码=无法映射(unresolved)；有码但形状不符=dropped(形状守卫)。
+    unresolved = [p for p in pre if not p[2]]
+    dropped = [p for p in pre if p[2] and not is_bk_shape(p[2])]
     good = [p for p in pre if is_bk_shape(p[2])]
-    # ② 无法映射（桥解不出）⇒ 该板块本日不可写；**不得**退回落 T 码。
-    unresolved = [p for p in good if not p[2]]
-    resolved_raw = [p for p in good if p[2]]
+    resolved_raw = good
 
     out: list[dict] = []
     for b, _code, bk in resolved_raw:

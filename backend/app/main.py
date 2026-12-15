@@ -136,6 +136,16 @@ app.add_middleware(
 _OPEN_PATHS = ("/api/v1/health",)
 
 
+# 2026-12-16 全量审查修复：首页口令注入只对**本机回环**请求生效。
+# 事故面：服务监听 0.0.0.0，原实现把 settings.access_token 写进任何 GET / 的 HTML
+# ⇒ 局域网任意人打开首页即可拿到口令、调用全部 API。回环判断仅认 127.0.0.1 / ::1 / localhost。
+_LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
+def _client_host_is_loopback(host: str | None) -> bool:
+    return (host or "") in _LOOPBACK_HOSTS
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     token = settings.access_token
@@ -182,7 +192,7 @@ logger.info("已自动挂载 %d 个路由模块", _router_count)
 if FRONTEND_DIST.exists():
 
     @app.get("/")
-    def root_page():
+    def root_page(request: Request):
         """根路径返回前端页面（生产部署），替代 API JSON。
 
         no-cache：index.html 每次重新验证，保证新构建（新 JS hash）立即生效，
@@ -195,7 +205,9 @@ if FRONTEND_DIST.exists():
         #   口径：只对「后端自己返回的首页」注入，**不改前端 dist**；口令仍由鉴权中间件校验
         #   （外部进程/其它来源仍拿不到，保护不减）；注入失败不影响页面本身（try/catch 兜住）。
         _tok = settings.access_token
-        if _tok:
+        _peer = request.client.host if request.client else ""
+        # 2026-12-16：仅本机回环注入（防局域网拿口令）；非回环请求仍可走 ?token= / Authorization
+        if _tok and _client_host_is_loopback(_peer):
             _inject = (
                 "<script>try{localStorage.setItem('stockpulse_token',%r);"
                 "window.__STOCKPULSE_TOKEN__=%r;}catch(e){}</script>" % (_tok, _tok)

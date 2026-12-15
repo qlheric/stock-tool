@@ -51,36 +51,6 @@ def _pending_stocks(limit: int, model) -> list:
         db.close()
 
 
-def _rotating_stocks(limit: int, model) -> list:
-    """refresh 模式取数：按「该股在 model 表中的最大 id」升序取前 N 只 ⇒ **轮转游标**。
-
-    2026-09-16 修缺陷（派单 20260916-1155 ④）：原 `_all_active_stocks(limit)` 是
-    `ORDER BY ts_code LIMIT n` ⇒ **钉死 ts_code 最小的前 N 只、无轮转**，全市场永远轮不到。
-    实测：`valuation_daily` 自 2026-08-15 起逐日 `COUNT(DISTINCT ts_code)` 恒 = 100
-    （库内共 5,543 只）——5,443 只从换形态那天起再没拿到过新估值。
-
-    修法（无新增状态表）：用**数据自身**当游标 —— 从没采过的（`MAX(id)` 为 NULL）
-    排最前，其次是「最久没更新」的。采完一批，它们的 `MAX(id)` 变大，下轮自然排到队尾，
-    轮完全市场后自动从头开始，天然幂等且不需持久化游标。
-    """
-    db = SessionLocal()
-    try:
-        sub = (
-            db.query(model.ts_code.label("ts_code"), func.max(model.id).label("mid"))
-            .group_by(model.ts_code)
-            .subquery()
-        )
-        q = (
-            db.query(StockBasic)
-            .outerjoin(sub, sub.c.ts_code == StockBasic.ts_code)
-            .filter(StockBasic.is_active == 1)
-            # coalesce(NULL, 0)：未采过（0）优先；其后按 id 升序 = 最久未更新优先
-            .order_by(func.coalesce(sub.c.mid, 0).asc(), StockBasic.ts_code.asc())
-        )
-        return q.limit(limit).all() if limit else q.all()
-    finally:
-        db.close()
-
 
 # ---------------- 新闻轮转游标（ts_code 分片推进） ----------------
 #

@@ -199,6 +199,8 @@ def _isolate_push_dedup(tmp_path_factory):
 
     tmp_dir = tmp_path_factory.mktemp("push_dedup")
     os.environ["PUSH_DEDUP_FILE"] = str(tmp_dir / "push_dedup.json")
+    # 2026-12-16 交叉验证修：告警降级状态同样绝不能落到生产 data/alert_streak.json
+    os.environ["ALERT_STREAK_FILE"] = str(tmp_dir / "alert_streak.json")
     resolved = push_service._push_cache_file().resolve()
     prod_data = (_ROOT / "data").resolve()
     assert prod_data not in resolved.parents, (

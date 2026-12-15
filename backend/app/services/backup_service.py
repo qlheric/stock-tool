@@ -18,10 +18,29 @@ BACKUP_DIR = PROJECT_ROOT / "backups"
 BACKUP_KEEP = 7  # 保留最近 7 份
 
 
+def _source_db_path() -> Path:
+    """2026-12-16 全量审查修：源库从 settings.database_url 解析，避免写死 DATA_DIR 后
+    配置换了 DATABASE_URL 仍备份错文件（默认值与 DATA_DIR/stock_tool.db 一致）。"""
+    try:
+        from app.core.config import settings
+
+        from sqlalchemy.engine import make_url
+
+        url = getattr(settings, "database_url", "") or ""
+        if url.startswith("sqlite"):
+            u = make_url(url)
+            raw = u.database or ""
+            if raw and raw != ":memory:":
+                return Path(raw)
+    except Exception:  # noqa: BLE001
+        pass
+    return DATA_DIR / "stock_tool.db"
+
+
 def backup_now() -> dict:
     """立即执行一次备份。返回 {path, size_mb, kept}。"""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    src = DATA_DIR / "stock_tool.db"
+    src = _source_db_path()
     if not src.exists():
         logger.warning("备份跳过：数据库文件不存在 %s", src)
         return {"path": "", "size_mb": 0, "kept": 0}

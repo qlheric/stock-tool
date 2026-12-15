@@ -167,16 +167,6 @@ def _save_push_cache(cache: dict[str, float]) -> None:
 _VOLATILE_RE = _re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?")
 
 
-def content_dedup_suffix(content: str) -> str:
-    """内容去重后缀（sha1 前 12 位）：**算哈希前先剔除易变字段（now_s/时间戳）**。
-
-    用法：`push_message(title, content, dedup_suffix=content_dedup_suffix(content))`
-    —— 适用「标题固定、内容随标的/数值变化」的调用方（如 D1 门槛呈报）；
-    **报表类**（早盘宝/盘尾宝/复盘）继续用默认的「同日+标题」，不要传本函数。
-    """
-    stable = _VOLATILE_RE.sub("<ts>", content or "")
-    return _hashlib.sha1(stable.encode("utf-8")).hexdigest()[:12]
-
 
 _STREAK_DAYS = 7   # 同一告警连续出现 N 个自然日 ⇒ 降为周报（2026-12-10 b25）
 _DEFAULT_STREAK_FILE = _Path(__file__).resolve().parents[3] / "data" / "alert_streak.json"
@@ -200,7 +190,7 @@ def _load_streak() -> dict:
     return {}
 
 
-def _should_downgrade(title: str) -> bool:
+def _should_downgrade(title: str, dedup_suffix: str | None = None) -> bool:
     """同一告警连续 ≥ `_STREAK_DAYS` 个自然日 ⇒ 之后只在**周一**推，其余日只记日志。
 
     背景（2026-12-10 b25）：融资融券/质押/概念三条告警连续推了一个多月没人处理，
@@ -210,13 +200,16 @@ def _should_downgrade(title: str) -> bool:
     """
     today = _dt.date.today()
     state = _load_streak()
-    rec = state.get(title) or {}
+    # 2026-12-16 交叉验证修：streak 键纳入 dedup_suffix —— 同一标题下不同任务（⚠ 定时任务异常 + 任务名）
+    # 各自计数，不能一个任务连续报警 7 天后把别的任务的告警全部连坐静默。
+    state_key = f"{title}|{dedup_suffix}" if dedup_suffix else title
+    rec = state.get(state_key) or {}
     if rec.get("last") == today.isoformat():
         return bool(rec.get("downgraded", False))
     yesterday = (today - _dt.timedelta(days=1)).isoformat()
     count = int(rec.get("count", 0)) + 1 if rec.get("last") == yesterday else 1
     downgraded = count >= _STREAK_DAYS and today.weekday() != 0   # 0 = 周一
-    state[title] = {"count": count, "last": today.isoformat(), "downgraded": downgraded}
+    state[state_key] = {"count": count, "last": today.isoformat(), "downgraded": downgraded}
     try:
         f = _streak_file()
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -256,7 +249,7 @@ def push_message(title: str, content: str, dedup_suffix: str | None = None, kind
         logger.info("推送去重跳过（同日同标题）: %s", title)
         return {"deduped": True}
     # 2026-12-10（b25）：告警连续 ≥7 天 ⇒ 降为周报（仅 kind="alert" 的调用方受影响）
-    if kind == "alert" and _should_downgrade(title):
+    if kind == "alert" and _should_downgrade(title, dedup_suffix):
         logger.info("告警已连续 ≥%d 天，降级为周报（今日非周一，仅记日志）: %s", _STREAK_DAYS, title)
         return {"downgraded": True}
     results = {

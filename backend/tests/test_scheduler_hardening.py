@@ -43,7 +43,7 @@ def _mk_event(job_id):
 def test_on_job_error_notifies_once(monkeypatch):
     """P2：同一天同一 job 只告警一次，第二次调用被幂等拦截。"""
     calls = {"n": 0}
-    monkeypatch.setattr(jobs, "_notify_agent", lambda title, content: calls.__setitem__("n", calls["n"] + 1))
+    monkeypatch.setattr(jobs, "_notify_agent", lambda title, content, **kw: calls.__setitem__("n", calls["n"] + 1))
     monkeypatch.setattr(scheduler, "_job_error_alerted", {})
 
     ev = _mk_event("morning_screen")
@@ -55,7 +55,7 @@ def test_on_job_error_notifies_once(monkeypatch):
 def test_on_job_error_distinct_jobs_each_once(monkeypatch):
     """P2：不同 job 各自告警一次；同一 job 重复调用被去重。"""
     calls = {"n": 0}
-    monkeypatch.setattr(jobs, "_notify_agent", lambda title, content: calls.__setitem__("n", calls["n"] + 1))
+    monkeypatch.setattr(jobs, "_notify_agent", lambda title, content, **kw: calls.__setitem__("n", calls["n"] + 1))
     monkeypatch.setattr(scheduler, "_job_error_alerted", {})
 
     scheduler._on_job_error(_mk_event("morning_screen"))

@@ -22,10 +22,15 @@ from app.services.llm_service import ask_both
 logger = get_logger("daily_model_judgment", "calc")
 
 
-def _latest_trade_date(db) -> str:
-    """最新已有日K的交易日（盘后跑时就是当天；凌晨补跑时不会错拿次日）。"""
-    d = db.execute(text("SELECT MAX(trade_date) FROM kline_daily")).scalar()
-    return str(d)[:10] if d else date.today().isoformat()
+def _latest_trade_date(db, upto: str = "") -> str:
+    """最新已有日K的交易日（盘后跑时就是当天；凌晨补跑时不会错拿次日）。
+    2026-12-16 全量审查：`upto` 给了就取 <= upto 的最大交易日（补跑历史日期时不拿未来）。"""
+    if upto:
+        d = db.execute(text("SELECT MAX(trade_date) FROM kline_daily WHERE trade_date<=:u"),
+                       {"u": upto}).scalar()
+    else:
+        d = db.execute(text("SELECT MAX(trade_date) FROM kline_daily")).scalar()
+    return str(d)[:10] if d else (upto or date.today().isoformat())
 
 
 def _pick_rows(db, table: str, d: str, limit: int = 5) -> list[tuple]:
@@ -46,8 +51,8 @@ def _turnover_map(db, d: str, codes: list[str]) -> dict[str, float]:
     for c in codes:
         try:
             r = db.execute(text(
-                "SELECT turnover_rate FROM daily_basic_hist WHERE ts_code=:c "
-                "ORDER BY trade_date DESC LIMIT 1"), {"c": c}).scalar()
+                "SELECT turnover_rate FROM daily_basic_hist WHERE ts_code=:c AND trade_date<=:d "
+                "ORDER BY trade_date DESC LIMIT 1"), {"c": c, "d": d}).scalar()
         except Exception as exc:  # noqa: BLE001
             logger.warning("快照取换手率失败（%s）：%s", c, exc)
             continue
@@ -56,7 +61,7 @@ def _turnover_map(db, d: str, codes: list[str]) -> dict[str, float]:
     return out
 
 
-def _today_snapshot(db) -> str:
+def _today_snapshot(db, judge_date: str = "") -> str:
     """组装当天数据快照（文本，喂模型）。只用当天已披露数据（point-in-time）。
 
     2026-11-18 补（老大拍板）：原先只给「早盘宝 N 只、盘尾宝 N 只」的数量、没有名单，
@@ -64,18 +69,20 @@ def _today_snapshot(db) -> str:
     现补齐四项：①选股名单 ②涨跌停/涨跌家数 ③换手率 ④业绩预告明细。
     """
     parts = []
-    d = _latest_trade_date(db)
+    # 2026-12-16 全量审查 PIT 修：所有查询加 <= judge_date 上界（原实现补跑历史日期会拿未来数据）
+    d = _latest_trade_date(db, judge_date)
 
     # 1. 业绩预告方向 + 明细（近 3 天）
     fc = db.execute(text(
         "SELECT type, COUNT(*) FROM financial_forecast "
-        "WHERE ann_date >= date(:d,'-3 day') GROUP BY type ORDER BY COUNT(*) DESC"
+        "WHERE ann_date >= date(:d,'-3 day') AND ann_date <= :d GROUP BY type ORDER BY COUNT(*) DESC"
     ), {"d": d}).fetchall()
     if fc:
         parts.append("【业绩预告方向】" + "，".join(f"{t}{c}家" for t, c in fc))
     fcd = db.execute(text(
         "SELECT ts_code, type, p_change_min, p_change_max, ann_date FROM financial_forecast "
-        "WHERE ann_date >= date(:d,'-3 day') ORDER BY ann_date DESC, ABS(IFNULL(p_change_max,0)) DESC LIMIT 8"
+        "WHERE ann_date >= date(:d,'-3 day') AND ann_date <= :d "
+        "ORDER BY ann_date DESC, ABS(IFNULL(p_change_max,0)) DESC LIMIT 8"
     ), {"d": d}).fetchall()
     if fcd:
         parts.append("【业绩预告明细】" + "；".join(
@@ -97,8 +104,8 @@ def _today_snapshot(db) -> str:
     # 3. 情绪 + 涨跌停/涨跌家数（拥挤度与赚钱效应的原料）
     emo = db.execute(text(
         "SELECT trade_date, emotion_score, emotion_phase, limit_up_count, limit_down_count, "
-        "up_count, down_count, max_height FROM emotion_daily ORDER BY trade_date DESC LIMIT 1"
-    )).fetchone()
+        "up_count, down_count, max_height FROM emotion_daily WHERE trade_date<=:d "
+        "ORDER BY trade_date DESC LIMIT 1"), {"d": d}).fetchone()
     if emo:
         parts.append(
             f"【情绪温度】{emo[1]} 分 · {emo[2]}（{emo[0]}）｜涨停 {emo[3]} / 跌停 {emo[4]}，"
@@ -112,8 +119,9 @@ def _today_snapshot(db) -> str:
 
     # 5. 新闻发酵（近 1 天快讯 top）
     news = db.execute(text(
-        "SELECT title FROM news_flash WHERE publish_time >= datetime('now','-1 day') "
-        "ORDER BY publish_time DESC LIMIT 8")).fetchall()
+        "SELECT title FROM news_flash WHERE publish_time >= datetime(:d,'-1 day') "
+        "AND publish_time < date(:d,'+1 day') "
+        "ORDER BY publish_time DESC LIMIT 8"), {"d": d}).fetchall()
     if news:
         parts.append("【新闻发酵】" + "；".join(n[0] for n in news))
 
@@ -229,7 +237,7 @@ def run_daily_judgment(judge_date: str = "") -> dict:
     db = SessionLocal()
     snapshot = ""
     try:
-        snapshot = _today_snapshot(db)
+        snapshot = _today_snapshot(db, judge_date)
     except Exception as exc:  # noqa: BLE001
         logger.warning("当天快照组装失败：%s", exc)
     finally:
@@ -246,6 +254,15 @@ def run_daily_judgment(judge_date: str = "") -> dict:
     try:
         for model, text in (("claude", both["claude"]), ("gpt", both["gpt"])):
             parsed = _parse_json(text)
+            # 2026-12-16 交叉验证修：若该模型本次返回空/无法解析，**保留当日旧行**，不能先删再写空行。
+            if not any((parsed.get(k) or "").strip() for k in _FIELDS):
+                logger.warning("模型判断 %s 为空（本次未落库，保留当日旧行待重跑）", model)
+                continue
+            # 2026-12-16 全量审查修：原只 add 不删 ⇒ 同日同 model 重跑产生重复行（实测 12-11/12-08/12-04/11-27 都重复）。
+            #   改成写前删同日同 model 的旧行，再插新行（保留最新一次）。
+            db.query(ModelJudgment).filter(
+                ModelJudgment.judge_date == judge_date, ModelJudgment.model == model
+            ).delete(synchronize_session=False)
             db.add(ModelJudgment(
                 judge_date=judge_date, model=model,
                 target=parsed["target"][:2000], logic=parsed["logic"][:2000],

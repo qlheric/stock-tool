@@ -10,8 +10,6 @@ from pathlib import Path
 from app.core.logging import get_logger, new_task_id, task_logged, task_scope
 from app.services.fetch_service import (
     fix_kline_gaps,
-    update_daily_kline,
-    update_minute_kline,
 )
 from app.utils.trade_calendar import is_trade_day
 
@@ -69,6 +67,7 @@ def _safe(name: str, fn) -> None:
                     "⚠ 定时任务异常",
                     f"今天({today}) 定时任务「{name}」执行异常：{type(exc).__name__}: {exc}。"
                     "详情见日志（含 traceback），请排查。",
+                    dedup_suffix=name, kind="alert",
                 )
 
 
@@ -1222,7 +1221,8 @@ def job_cleanup_caches() -> None:
     for d in list(BACKEND_DIR.rglob("__pycache__")):
         shutil.rmtree(d, ignore_errors=True)
         removed += 1
-    for p in [PROJECT_ROOT / "frontend" / "node_modules" / ".vite", Path("G:/workagent1/.tmp")]:
+    # 2026-12-16 全量审查修：原列表含项目外绝对路径 G:/workagent1/.tmp —— 每日 3:00 会删别的任务的临时文件；改项目内 .tmp
+    for p in [PROJECT_ROOT / "frontend" / "node_modules" / ".vite", PROJECT_ROOT / ".tmp"]:
         if p.exists():
             shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
             removed += 1
@@ -1525,6 +1525,8 @@ def _run_tail() -> None:
         logger.info("盘尾宝综合选股完成：%d 只", len(result.get("results") or []))
     except Exception as exc:  # noqa: BLE001
         logger.warning("盘尾宝生成失败: %s", exc)
+        # 2026-12-16 全量审查修：原实现吞掉异常 ⇒ _safe 当成功、不告警、盘尾宝空天静默。
+        raise
 
 
 def _push_tail() -> None:
@@ -1638,15 +1640,24 @@ def job_evolution_check() -> None:
                     EvolutionSkill.environment == env,
                 )
             ).scalar_one_or_none()
-            # 精确环境查不到则回退"全部"
+            # 精确环境查不到则回退（原写「全部」，但表里只有 熊/牛/震荡 三行 ⇒ scalar_one_or_none 必抛
+            # MultipleResultsFound，被外层吞掉连「淘汰告警」也不发）。改成取权重最差的一行（保守告警）。
             if row is None:
-                row = db.execute(
+                rows = db.execute(
                     select(EvolutionSkill)
                     .where(
                         EvolutionSkill.strategy_type == "morning",
                         EvolutionSkill.skill_key == "all",
                     )
-                ).scalar_one_or_none()
+                ).scalars().all()
+                # 2026-12-16 交叉验证修：NULL weight 在 SQLite ASC 排最前会遮蔽 0.3 的淘汰行；
+                # 优先挑 status=="淘汰" 的，其次按 weight 升序（NULL 排最后）。
+                if rows:
+                    aborted_rows = [r for r in rows if r.status == "淘汰"]
+                    if aborted_rows:
+                        row = aborted_rows[0]
+                    else:
+                        row = sorted(rows, key=lambda r: (r.weight is None, r.weight if r.weight is not None else 9e9))[0]
         finally:
             db.close()
 
@@ -1659,9 +1670,10 @@ def job_evolution_check() -> None:
         if aborted:
             _notify_agent(
                 "⚠ 早盘宝进化告警",
-                f"morning 在 {env} 环境状态为「{status}」(权重 {weight})，低于 0.5 会被整组剔除，"
+                f"morning 在 {getattr(row, 'environment', env) if row is not None else env} 环境状态为「{status}」(权重 {weight})，低于 0.5 会被整组剔除，"
                 f"早盘宝今日可能无推送！\n样本 {sample}，3日胜率 {wr}%。\n请核对 evolution_skill 与"
                 " strategy_evolution 数据是否被早期批次污染（见 knowledge/troubleshooting/2026-08-26-morning-empty.md）。",
+                kind="alert",
             )
         else:
             # 2026-12-11（b26 推送总账）：健康时**不再推送**，只记日志。
@@ -1951,7 +1963,7 @@ def _record_push_evidence(title: str, res) -> None:
         logger.warning("落推送失败 evidence 失败: %s", exc)
 
 
-def _notify_agent(title: str, content: str) -> None:
+def _notify_agent(title: str, content: str, dedup_suffix: str | None = None, kind: str = "notice") -> None:
     """agent 主动提醒用户：统一走 `push_message`（PushPlus）。
 
     🔴 2026-09-13 老大令「放弃掉微信端」后本函数只保留 PushPlus 单通道。
@@ -1970,11 +1982,16 @@ def _notify_agent(title: str, content: str) -> None:
     try:
         from app.services.push_service import push_message
 
-        res = push_message(title, content)
+        # 2026-12-16 全量审查：传 kind="alert" 让 b25 的「连续≥7天降级」真正生效（原实现全仓无一处传）；
+        # dedup_suffix 可选：同名标题的不同任务（如 ⚠ 定时任务异常）按任务名分开去重，避免同日互相吞掉。
+        res = push_message(title, content, dedup_suffix=dedup_suffix, kind=kind)
         logger.info("_notify_agent 推送结果: %s", res)
     except Exception as exc:  # noqa: BLE001
         logger.error("推送失败(push+): %s", exc)
         _record_push_evidence(title, {"error": repr(exc)})
+        return
+    if (res or {}).get("downgraded"):
+        logger.info("agent提醒按降级规则静默（连续告警周报化）: %s", title)
         return
     if _push_any_success(res):
         logger.info("agent提醒已发送: %s", title)
@@ -1983,15 +2000,6 @@ def _notify_agent(title: str, content: str) -> None:
                      title, res)
         _record_push_evidence(title, res)
 
-
-def job_concept_refresh() -> None:
-    """每日收盘后：采集东财概念板块 + 成分股（update_concept_refresh）。
-
-    数据源 = 东财 push2delay（免费弱风控；主域 push2 当前IP被断开）。概念板块成分股映射是
-    两级进化架构"板块内单独进化"的板块粒度数据基础（补 StockBoard 覆盖不了的题材/概念板块）。
-    幂等 upsert，可重复跑。
-    """
-    _safe("概念板块刷新", _run_concept_refresh)
 
 
 def job_concept_backfill() -> None:
@@ -2031,6 +2039,7 @@ def _run_concept_backfill() -> None:
         logger.info("概念板块增量补全: %s", result)
     except Exception as exc:  # noqa: BLE001
         logger.warning("概念板块增量补全失败: %s", exc)
+        raise  # 2026-12-16 交叉验证修：不吞（否则 _safe 当成功、不告警）
 
 
 def _run_concept_refresh() -> None:
@@ -2044,6 +2053,7 @@ def _run_concept_refresh() -> None:
         logger.info("概念板块刷新: %s", result)
     except Exception as exc:  # noqa: BLE001
         logger.warning("概念板块刷新失败: %s", exc)
+        raise  # 2026-12-16 交叉验证修：不吞
 
 
 def _run_board_catchup(tag: str) -> None:
@@ -2059,6 +2069,7 @@ def _run_board_catchup(tag: str) -> None:
         logger.info("概念板块写入窗口补跑[%s]: %s", tag, result)
     except Exception as exc:  # noqa: BLE001
         logger.exception("🔴 概念板块写入窗口补跑[%s]失败（当日可能仍为 0 行）: %s", tag, exc)
+        raise  # 2026-12-16 交叉验证修：不吞
 
 
 def job_concept_board_catchup_2130() -> None:
