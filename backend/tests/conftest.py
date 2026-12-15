@@ -216,6 +216,7 @@ def _test_env():
     from app.services import push_service
 
     settings.access_token = ""
+    settings.e3_true_oos_split = False  # 2026-12-16：隔离；环境文件若置 true，delenv 的默认关用例才不会误红
     # 推送去重：内存 dict 跨测试共享会误判去重；落盘文件（已由 _isolate_push_dedup 重定向到 tmp）
     # 同样要每测试清空，否则后一个用例会读到前一个用例写的键 ⇒ 假「去重跳过」。
     push_service._push_cache.clear()

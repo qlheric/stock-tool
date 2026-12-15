@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type DailyBrief, type Emotion, type EtfResult, type FundOverview, type IndexQuote, type MarketNews, type MicroDragonResult, type MorningResult, type Overview, type RealPosition, type ReboundResult, type SearchResult, type TailResult, type WatchItem } from '../api/client'
+import { api, type DailyBrief, type Emotion, type FundOverview, type IndexQuote, type MarketNews, type Overview, type RealPosition, type SearchResult, type WatchItem } from '../api/client'
 import RealPositionPanel from './RealPositionPanel'
 import TempGauge from './TempGauge'
-import E3HomeStrip from './E3HomeStrip'
 import DecisionCard from './DecisionCard'
 
 function fmt(v: number | null | undefined, digits = 2): string {
@@ -299,7 +298,7 @@ function MoreMenu({ items }: { items: { icon: string; label: string; onClick: ()
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className="nav-ico">☰</span>更多
+        <span className="nav-ico">☰</span>研究·归档
         <span className={`more-caret ${open ? 'caret-up' : ''}`}>▾</span>
       </button>
       {open && (
@@ -388,20 +387,10 @@ function MarketOverview({
   onReport,
   onWatch,
   onSim,
-  onMorning,
-  onTail,
-  onDragon,
-  onRebound,
-  onEtf,
   onRisk,
-  onStruct,
   onTrap,
-  onKnowledge,
   onJournal,
   onStockCard,
-  onE3,
-  onUltimate,
-  onShadow,
   onDashboard,
 }: {
   onPick: (code: string) => void
@@ -412,32 +401,17 @@ function MarketOverview({
   onReport: () => void
   onWatch: () => void
   onSim: () => void
-  onMorning: () => void
-  onTail: () => void
-  onDragon: () => void
-  onRebound: () => void
-  onEtf: () => void
   onRisk: () => void
-  onStruct: () => void
   onTrap: () => void
-  onKnowledge: () => void
   onJournal: () => void
   onStockCard: () => void
-  onE3: () => void
-  onUltimate: () => void
-  onShadow: () => void
   onDashboard: () => void
 }) {
   const [overview, setOverview] = useState<Overview | null>(null)
-  const [etf, setEtf] = useState<EtfResult | null>(null)
   const [fund, setFund] = useState<FundOverview | null>(null)
   const [emotion, setEmotion] = useState<Emotion | null>(null)
   const [news, setNews] = useState<MarketNews | null>(null)
   const [brief, setBrief] = useState<DailyBrief | null>(null)
-  const [morningTop, setMorningTop] = useState<MorningResult | null>(null)
-  const [tailTop, setTailTop] = useState<TailResult | null>(null)
-  const [dragonTop, setDragonTop] = useState<MicroDragonResult | null>(null)
-  const [reboundTop, setReboundTop] = useState<ReboundResult | null>(null)
   const [watchItems, setWatchItems] = useState<WatchItem[]>([])
   const [watchLoaded, setWatchLoaded] = useState(false)
   // 真实持仓（主页持仓板块，自选上方）
@@ -448,19 +422,11 @@ function MarketOverview({
   // 盘中 2s 实时滚动：key → {close, pct_chg, change}（指数），自选股直接更新 watchItems
   const [rtQuotes, setRtQuotes] = useState<Record<string, { close: number | null; pct_chg: number | null; change: number | null }>>({})
   // 盘中 2s 滚动：功能精选（早盘宝/盘尾宝）入选股票现价
-  const [featureRt, setFeatureRt] = useState<Record<string, { close: number | null; pct_chg: number | null }>>({})
   // ref：让 2s 定时器读到最新自选/精选列表（闭包不随 state 更新）
   const watchRef = useRef<WatchItem[]>([])
-  const featureRef = useRef<string[]>([])
   const realRef = useRef<RealPosition[]>([])
   watchRef.current = watchItems
   realRef.current = realPositions
-  featureRef.current = [
-    ...(morningTop?.results.map((r) => r.symbol) ?? []),
-    ...(tailTop?.results.map((r) => r.symbol) ?? []),
-    ...(reboundTop?.watch_pool?.map((r) => r.symbol) ?? []),
-    ...(etf?.on_market?.map((e) => e.symbol) ?? []),
-  ]
   const [error, setError] = useState('')
   const [showQr, setShowQr] = useState(false)
   // 非交易日（2026-08-29）：主页显示"非交易日"状态，不摆过期行情
@@ -476,9 +442,8 @@ function MarketOverview({
         // 整体 reject 导致后续 setState 全不执行（断网/超时下首页整屏空白）。
         // 资金概览（fund-overview）已移出本 15s 轮询：它是全市场快照重活（日志「采集 55xx 只快照」），
         // 改由下方 loadFund 独立 30 分钟刷新（2026-09-15 大盘页重活收敛）。
-        const [ov, etfData, emoData, watchData, realData] = await Promise.all([
+        const [ov, emoData, watchData, realData] = await Promise.all([
           api.overview().catch(() => null),
-          api.etfScreen('all', 5).catch(() => null),
           api.emotion().catch(() => null),
           api.watchlist().catch(() => null), // 自选股价格随刷新滚动
           api.realPositions().catch(() => null), // 真实持仓（手动录入）
@@ -496,7 +461,6 @@ function MarketOverview({
         } catch { /* 降级：无状态不显示横幅 */ }
         if (!cancelled) {
           setOverview(ov)
-          if (etfData) setEtf(etfData)
           if (emoData) setEmotion(emoData)
           if (watchData) setWatchItems(watchData)
           setWatchLoaded(true)
@@ -509,34 +473,6 @@ function MarketOverview({
         if (!cancelled) setError(e instanceof Error ? e.message : String(e))
       }
     }
-    // 功能精选（早盘宝/盘尾宝/微龙战法/A杀反抽）：4 个请求**同一 tick 并发**（单个 Promise.all，
-    // 不拆成多个 interval）。微龙/反抽传 bg=true：大盘页只读当日锁定结果，未锁定时后端只触发
-    // 一次后台生成并返回「未就绪」，不在请求里跑全市场扫描（2026-09-15 大盘页重活收敛）。
-    let featuresRetried = false
-    let featuresRetryTimer: ReturnType<typeof setTimeout> | undefined
-    async function loadFeatures() {
-      const [m, t, d, r, w] = await Promise.all([
-        api.morningScreen(3).catch(() => null),
-        api.tailScreen(3, 70).catch(() => null),
-        api.microDragon(3, true).catch(() => null),
-        api.reboundScreen(3, true).catch(() => null),
-        api.watchlist().catch(() => [] as WatchItem[]),
-      ])
-      if (m) setMorningTop(m)
-      if (t) setTailTop(t)
-      if (d) setDragonTop(d)
-      if (r) setReboundTop(r)
-      if (w) setWatchItems(w)
-      setWatchLoaded(true)
-      // 未就绪（后台生成中）只补取一次，不重复触发；后端另有「在跑锁 + 10 分钟冷却」兜底
-      const notReady = (x: { status?: string } | null) => x?.status === 'generating'
-      if (!featuresRetried && (notReady(d) || notReady(r))) {
-        featuresRetried = true
-        featuresRetryTimer = setTimeout(() => { if (!cancelled) loadFeatures() }, 60 * 1000)
-      }
-    }
-    load()
-    loadFeatures()
     // 财经快讯：每 30 分钟刷新（板块标注实时消息，独立于 15s 行情轮询）
     async function loadNews() {
       try {
@@ -573,17 +509,15 @@ function MarketOverview({
       if (!tradingNow) return
       try {
         const watchSymbols = watchRef.current.map((w) => w.symbol)
-        const featureSymbols = featureRef.current
         const realSymbols = realRef.current.map((p) => p.symbol)
         // 显式传参（带前缀指数 + 自选 + 精选 + 真实持仓）
-        const needExtra = featureSymbols.length > 0 || realSymbols.length > 0
+        const needExtra = realSymbols.length > 0
         const symbolsParam = needExtra
-          ? [...INDEX_KEYS, ...watchSymbols, ...featureSymbols, ...realSymbols].join(',')
+          ? [...INDEX_KEYS, ...watchSymbols, ...realSymbols].join(',')
           : ''
         const data = await api.realtimeQuotes(symbolsParam)
         const indexMap: Record<string, { close: number | null; pct_chg: number | null; change: number | null }> = {}
         const watchUpdates: Record<string, { close: number | null; pct_chg: number | null }> = {}
-        const featureMap: Record<string, { close: number | null; pct_chg: number | null }> = {}
         const realMap: Record<string, { close: number | null; pct_chg: number | null }> = {}
         for (const q of data.quotes) {
           if (INDEX_KEYS.includes(q.key)) {
@@ -592,8 +526,6 @@ function MarketOverview({
             watchUpdates[q.symbol] = { close: q.close, pct_chg: q.pct_chg }
           } else if (realSymbols.includes(q.symbol)) {
             realMap[q.symbol] = { close: q.close, pct_chg: q.pct_chg }
-          } else {
-            featureMap[q.symbol] = { close: q.close, pct_chg: q.pct_chg }
           }
         }
         if (Object.keys(indexMap).length) setRtQuotes(indexMap)
@@ -606,7 +538,6 @@ function MarketOverview({
             })
           )
         }
-        if (Object.keys(featureMap).length) setFeatureRt(featureMap)
         if (Object.keys(realMap).length) setRealRt(realMap)
       } catch {
         /* 静默：单次拉取失败不打断滚动 */
@@ -618,7 +549,6 @@ function MarketOverview({
       clearInterval(rtTimer)
       clearInterval(newsTimer)
       clearInterval(fundTimer)
-      if (featuresRetryTimer) clearTimeout(featuresRetryTimer)
     }
   }, [])
 
@@ -633,58 +563,36 @@ function MarketOverview({
             2026-09-11 事故：加了 1 个按钮 → .main-nav 内容 845px > 可视 765px → 不换行直接裁掉，
             「更多」里的早盘宝/盘尾宝/复盘 全部点不到（老大报障）。宁可换行，不能静默消失。 */}
         <nav className="main-nav" style={{ flexWrap: 'wrap' }}>
-          {/* 组① 常用（老大 2026-09-11 指定置前）：早盘宝 / 盘尾宝 / 复盘 */}
+          {/* 2026-12-16 前端清理：一级导航收成 5 项；其余进「更多·研究归档」 */}
           <div className="nav-group">
-            <button className="nav-btn" onClick={onMorning} title="早盘宝 · 竞价选股 + 进化权重">
-              <span className="nav-ico">☀</span>早盘宝
-            </button>
-            <button className="nav-btn" onClick={onTail} title="盘尾宝 · 尾盘选股 + 独立进化">
-              <span className="nav-ico">☾</span>盘尾宝
+            <button className="nav-btn" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="今日 · 回到页首">
+              <span className="nav-ico">★</span>今日
             </button>
             <button className="nav-btn" onClick={onReport} title="复盘 · 当日结论/操作预判/进化成效">
               <span className="nav-ico">▤</span>复盘
             </button>
-          </div>
-          <div className="nav-divider" />
-          {/* 组② 战法 · 微龙/A杀反抽 */}
-          <div className="nav-group">
-            <button className="nav-btn dragon-nav-btn" onClick={onDragon} title="微龙战法 · 产业研究精选">
-              <span className="nav-ico dragon-ico">🐉</span>微龙战法
+            <button className="nav-btn" onClick={onRisk} title="风控中心">
+              <span className="nav-ico">🛡</span>风控
             </button>
-            <button className="nav-btn" data-feature="rebound" onClick={onRebound} title="A杀反抽 · 妖股/龙头A字杀跌反抽">
-              <span className="nav-ico">⚡</span>A杀反抽
+            <button className="nav-btn" onClick={() => document.getElementById('sec-positions')?.scrollIntoView({ behavior: 'smooth' })} title="持仓 · 自选">
+              <span className="nav-ico">◎</span>持仓
             </button>
-          </div>
-          <div className="nav-divider" />
-          {/* 组③ 工具 · 盯盘/预警/选股 */}
-          <div className="nav-group">
-            <button className="nav-btn" onClick={onWatch}>
-              <span className="nav-ico">◎</span>自选盯盘
-            </button>
-            <button className="nav-btn" onClick={onAlerts}>
-              <span className="nav-ico">◉</span>预警
-            </button>
-            <button className="nav-btn" onClick={onScreener}>
-              <span className="nav-ico">⌕</span>选股器
+            <button className="nav-btn" onClick={onWatch} title="自选盯盘">
+              <span className="nav-ico">☆</span>自选
             </button>
           </div>
           <div className="nav-divider" />
           <MoreMenu
             items={[
-              // 低频/专业入口（老大 2026-09-11：「结构/排雷/风控这些该隐藏的」）
-              { icon: '📊', label: '市场结构', onClick: onStruct },
-              { icon: '🛑', label: '个股排雷', onClick: onTrap },
-              { icon: '🛡', label: '风控中心', onClick: onRisk },
-              { icon: '🎯', label: '三线达标仪表盘', onClick: onE3 },
-              { icon: '🎯', label: '当天决策台', onClick: onDashboard },
-              { icon: '⚔', label: '终极策略', onClick: onUltimate },
-              { icon: '🧪', label: '影子策略', onClick: onShadow },
-              { icon: '▤', label: 'ETF', onClick: onEtf },
+              { icon: '⌕', label: '选股器', onClick: onScreener },
+              { icon: '◉', label: '预警', onClick: onAlerts },
               { icon: '⟲', label: '回测', onClick: onBacktest },
               { icon: '◈', label: '模拟盘', onClick: onSim },
-              { icon: '📚', label: '战法知识库', onClick: onKnowledge },
+              { icon: '🛑', label: '个股排雷', onClick: onTrap },
               { icon: '📓', label: '交易日记', onClick: onJournal },
               { icon: '🃏', label: '个股速查卡', onClick: onStockCard },
+              { icon: '🎯', label: '当天决策台', onClick: onDashboard },
+              { icon: '🖥', label: '旧版大屏 L0', onClick: () => { window.location.href = '/?view=l0' } },
               { icon: '▦', label: '手机访问', onClick: () => setShowQr(true) },
             ]}
           />
@@ -706,8 +614,6 @@ function MarketOverview({
         </div>
       )}
 
-      {/* 三线达标进度 · 环境总览（首屏顶部，设计稿 §3.2；DSH 2026-09-11 加） */}
-      <E3HomeStrip onOpen={onE3} />
 
       {/* 每日决策摘要（今日结论） */}
       {brief && (
@@ -769,10 +675,20 @@ function MarketOverview({
 
       {/* 主页五分区（栅格：① 择时 / ② 盯盘 / ⑤ 参考占满行，③ 方向 / ④ 选股 双列并排） */}
       <div className="home-grid">
-      {/* ① 择时：先定仓位（少亏靠择时，选股只占小部分） */}
+      {/* ① 决策（2026-12-16 前端清理：提到首屏顶部）*/}
+      <PrioritySection
+        tag="① 决策"
+        wide
+        title="今日决策 · 选股逻辑"
+        desc="必胜候选 + 模型每天盘后判断 + 业绩预告方向 + 新闻发酵。"
+      >
+        <DecisionCard />
+      </PrioritySection>
+
+      {/* ② 择时：先定仓位（少亏靠择时，选股只占小部分） */}
       {overview && !nonTrading && (
         <PrioritySection
-          tag="① 择时"
+          tag="② 择时"
           title="市场情绪 · 仓位闸门"
           desc="先定仓位再谈选股——少亏靠择时：情绪退潮→轻仓/空仓，回暖→加仓。"
           wide
@@ -797,10 +713,11 @@ function MarketOverview({
         </PrioritySection>
       )}
 
-      {/* ② 盯盘：真实持仓（自选上方）+ 自选股竖列 */}
+      <div id="sec-positions" />
+      {/* ③ 盯盘：真实持仓（自选上方）+ 自选股竖列 */}
       {(realLoaded || watchLoaded) && (
         <PrioritySection
-          tag="② 盯盘"
+          tag="③ 盯盘"
           title="持仓 · 自选股"
           desc="持仓纪律：赚钱重仓、亏钱轻仓空仓、破位快止损。"
           wide
@@ -819,10 +736,10 @@ function MarketOverview({
         </PrioritySection>
       )}
 
-      {/* ③ 方向：判断资金与题材往哪走 */}
+      {/* ④ 方向：判断资金与题材往哪走 */}
       {overview && !nonTrading && (
         <PrioritySection
-          tag="③ 方向"
+          tag="④ 方向"
           title="市场脉搏 · 资金与题材"
           desc="判断主力资金流向与当日题材催化，决定做哪个方向。"
         >
@@ -939,120 +856,7 @@ function MarketOverview({
         </PrioritySection>
       )}
 
-      {/* ④ 选股：最后才选股（早盘/盘尾/微龙/超跌反弹，严格门槛宁缺毋滥） */}
-      {(morningTop || tailTop || dragonTop || reboundTop) && !nonTrading && (
-        <PrioritySection
-          tag="④ 选股"
-          title="今日机会 · 功能直通车"
-          desc="最后一步才是选股：早盘宝 / 盘尾宝 / 微龙战法 / 龙头超跌反弹，严格门槛宁缺毋滥。"
-        >
-          <div className="panel feature-panel">
-            <h3 className="panel-title">今日精选 · 功能直通车</h3>
-            <div className="feature-grid">
-              {morningTop && (
-                <div className="feature-col">
-                  <div className="feature-head">
-                    <span className="feature-name">☀ 早盘宝</span>
-                    <button className="mini-btn" onClick={onMorning}>进入 →</button>
-                  </div>
-                  {morningTop.results.length > 0 ? (
-                    morningTop.results.slice(0, 3).map((r) => {
-                      const fp = featureRt[r.symbol]
-                      const fpct = fp?.pct_chg ?? r.pct_chg
-                      return (
-                        <div className="feature-item" key={r.symbol} onClick={() => onPick(r.symbol)}>
-                          <span className="feature-stock">{r.name}</span>
-                          <span className="feature-score">{fmt(r.score)}</span>
-                          <span className={`feature-pct ${fpct >= 0 ? 'up' : 'down'}`}>
-                            {fpct > 0 ? '+' : ''}{fmt(fpct)}%
-                          </span>
-                        </div>
-                      )
-                    })
-                  ) : <span className="muted">今日无入选</span>}
-                  {morningTop.gate && (
-                    <div className="feature-gate" style={{ color: morningTop.gate.gate === 'red' ? 'var(--up)' : morningTop.gate.gate === 'green' ? 'var(--down)' : '#ffd98a' }}>
-                      {morningTop.gate.label}
-                    </div>
-                  )}
-                </div>
-              )}
-              {tailTop && (
-                <div className="feature-col">
-                  <div className="feature-head">
-                    <span className="feature-name">☾ 盘尾宝</span>
-                    <button className="mini-btn" onClick={onTail}>进入 →</button>
-                  </div>
-                  {tailTop.results.length > 0 ? (
-                    tailTop.results.slice(0, 3).map((r) => {
-                      const fp = featureRt[r.symbol]
-                      const fpct = fp?.pct_chg ?? r.pct_chg
-                      return (
-                        <div className="feature-item" key={r.symbol} onClick={() => onPick(r.symbol)}>
-                          <span className="feature-stock">{r.name}</span>
-                          <span className="feature-score">{fmt(r.composite_score)}</span>
-                          <span className={`feature-pct ${(fpct ?? 0) >= 0 ? 'up' : 'down'}`}>
-                            {fpct != null && fpct > 0 ? '+' : ''}{fmt(fpct)}%
-                          </span>
-                        </div>
-                      )
-                    })
-                  ) : <span className="muted">今日无入选</span>}
-                  {tailTop.position && (
-                    <div className="feature-position">仓位 {tailTop.position.position_pct}% · {tailTop.position.suggestion}</div>
-                  )}
-                </div>
-              )}
-              {dragonTop && (
-                <div className="feature-col">
-                  <div className="feature-head">
-                    <span className="feature-name">🐉 微龙战法</span>
-                    <button className="mini-btn" onClick={onDragon}>进入 →</button>
-                  </div>
-                  {dragonTop.results.length > 0 ? (
-                    dragonTop.results.slice(0, 3).map((r) => (
-                      <div className="feature-item" key={r.symbol} onClick={() => onPick(r.symbol)}>
-                        <span className="feature-stock">{r.name}</span>
-                        <span className="feature-score">{fmt(r.score)}</span>
-                        <span className="feature-tag">{r.margin_trend}</span>
-                      </div>
-                    ))
-                  ) : <span className="muted">今日无入选</span>}
-                </div>
-              )}
-              {reboundTop && (
-                <div className="feature-col">
-                  <div className="feature-head">
-                    <span className="feature-name">⚡ A杀反抽</span>
-                    <button className="mini-btn" onClick={onRebound}>进入 →</button>
-                  </div>
-                  {(reboundTop.today_triggers?.length ?? 0) > 0 ? (
-                    reboundTop.today_triggers.slice(0, 3).map((r) => (
-                      <div className="feature-item" key={r.symbol} onClick={() => onPick(r.symbol)}>
-                        <span className="feature-stock">{r.name}</span>
-                        <span className="feature-score">可布局</span>
-                        <span className="feature-tag">{r.pattern}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="muted">观察池 {(reboundTop.watch_pool?.length ?? 0)} 只 · 等待时机</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </PrioritySection>
-      )}
 
-      {/* ⑤ 决策：模型判断 + 预告方向 + 新闻发酵 */}
-      <PrioritySection
-        tag="⑤ 决策"
-        wide
-        title="今日决策 · 选股逻辑"
-        desc="模型每天盘后判断 + 业绩预告方向 + 新闻发酵，作为当天选股逻辑参考。"
-      >
-        <DecisionCard />
-      </PrioritySection>
 
       {/* ⑤ 参考已撤（ETF/外围数据收集堆，收进「更多」菜单，2026-10-15） */}
       </div>

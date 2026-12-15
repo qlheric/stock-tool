@@ -28,7 +28,20 @@ export default function DecisionCard() {
   const gpt = mj.find((m) => m.model === 'gpt')
   const hasAny = claude || gpt || (fc && Object.keys(fc.distribution).length > 0) || (today && today.news.length > 0) || wp.length > 0
 
-  if (!hasAny) return null
+  // 2026-12-16 前端清理：本卡已提到首屏顶部，空态返回 null 会让人以为模块丢失 → 给占位面板
+  if (!hasAny) {
+    return (
+      <div className="panel" style={{ padding: 12 }}>
+        <div className="panel-title-row">
+          <h3 className="panel-title">🧠 今日决策</h3>
+          <span className="muted" style={{ fontSize: 11 }}>模型判断=参考信号，非交易指令</span>
+        </div>
+        <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+          今日决策待生成（盘后 21:15 必胜候选 · 21:30 模型判断/预告/新闻 尚未就绪）
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="panel" style={{ padding: 12 }}>

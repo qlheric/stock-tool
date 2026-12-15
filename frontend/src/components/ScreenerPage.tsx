@@ -34,7 +34,7 @@ const CUSTOM_CONDITIONS: { id: string; label: string }[] = [
   { id: 'green_candle', label: '收阳线' },
 ]
 
-export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: (code: string) => void; onDragon?: () => void; onRebound?: () => void }) {
+export default function ScreenerPage({ onPick }: { onPick: (code: string) => void }) {
   const [strategies, setStrategies] = useState<Strategy[]>([])
   const [activeStrategy, setActiveStrategy] = useState<string>('breakout')
   const [customConds, setCustomConds] = useState<string[]>([])
@@ -113,28 +113,6 @@ export default function ScreenerPage({ onPick, onDragon, onRebound }: { onPick: 
         </div>
       </header>
 
-      {/* 微龙战法入口（明显但不突兀） */}
-      {onDragon && (
-        <div className="dragon-entry" onClick={onDragon} role="button" title="微龙战法 · 产业研究精选">
-          <span className="dragon-entry-ico">🐉</span>
-          <div className="dragon-entry-main">
-            <span className="dragon-entry-title">微龙战法</span>
-            <span className="dragon-entry-desc">产业研究 · 细分隐形龙头精选（30-150亿 · 财务拐点 · 博弈预期差）</span>
-          </div>
-          <span className="dragon-entry-go">进入 →</span>
-        </div>
-      )}
-      {/* A杀反抽入口 */}
-      {onRebound && (
-        <div className="dragon-entry" onClick={onRebound} role="button" title="A杀反抽 · 妖股/龙头A字杀跌反抽">
-          <span className="dragon-entry-ico">⚡</span>
-          <div className="dragon-entry-main">
-            <span className="dragon-entry-title">A杀反抽</span>
-            <span className="dragon-entry-desc">妖股/龙头 A字杀跌反抽 · 观察池跟踪布局时机（连板≥8 · 深跌40-60% · 止跌信号）</span>
-          </div>
-          <span className="dragon-entry-go">进入 →</span>
-        </div>
-      )}
 
       {/* 模式切换 */}
       <div className="panel">

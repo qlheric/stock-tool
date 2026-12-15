@@ -34,8 +34,18 @@ _TRUTHY = {"1", "true", "yes", "on"}
 
 
 def true_oos_split_enabled() -> bool:
-    """真样本外切分是否激活（环境变量 `E3_TRUE_OOS_SPLIT`）。"""
-    return str(os.getenv(ENV_FLAG, "")).strip().lower() in _TRUTHY
+    """真样本外切分是否激活。
+
+    2026-12-16 收口：环境变量 `E3_TRUE_OOS_SPLIT` 存在时以它为准（watchdog 给 uvicorn 注入 "1"；测试 delenv/on 用法不变）；
+    环境变量**未设**时回退 `settings.e3_true_oos_split`（pydantic-settings 会读项目环境文件，但不会写 os.environ）。
+    """
+    if ENV_FLAG in os.environ:
+        return str(os.environ.get(ENV_FLAG, "")).strip().lower() in _TRUTHY
+    try:
+        from app.core.config import settings
+        return bool(getattr(settings, "e3_true_oos_split", False))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 # ── H（持有期根数，随线取值）─────────────────────────────────────────────────

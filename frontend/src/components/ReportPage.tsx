@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 import { api, type DailyReport, type EvolutionDashboard, type MasterDashboard, type MorningDayResult, type MorningStats, type OperationForecast } from '../api/client'
 import { SkeletonCard, SkeletonList } from './Skeleton'
 import { EmptyState } from './EmptyState'
-import E3Dashboard from './E3Dashboard'
-import ErrorBoundary from './ErrorBoundary'
 
 function fmt(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '--'
@@ -56,7 +54,7 @@ function goalCls(status?: string): string {
   return 'goal-far'
 }
 
-export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => void; onPick: (code: string) => void; onTail?: () => void }) {
+export default function ReportPage({ onBack, onPick }: { onBack: () => void; onPick: (code: string) => void }) {
   const [report, setReport] = useState<DailyReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -525,7 +523,6 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
       <div className="panel panel-spaced">
         <div className="panel-title-row">
           <h3 className="panel-title">明日关注（{watch.length}）</h3>
-          <button className="mini-btn" onClick={onTail}>盘尾宝 →</button>
         </div>
         <div className="screener-table">
           <div className="srow thead">
@@ -597,15 +594,6 @@ export default function ReportPage({ onBack, onPick, onTail }: { onBack: () => v
             每日记录选股 → 回填实际表现 → 提炼胜率/达标率（收盘后自动运行）
           </span>
         </div>
-        {/* 🎯 三线达标进度（短线/波段/长线 胜率+盈亏比+E(R) vs 分线目标） */}
-        <div className="panel-title-row mt-3 mb-2">
-          <h3 className="panel-title">🎯 三线达标进度</h3>
-          {/* 口径唯一真相源 = 下方三线卡页脚（DSH 2026-09-11 拍板「标明口径来源」）：
-              此处曾硬编码「短线 50% / 波段 45% / 长线 40%」，判据 v2 起短线已**取消胜率门槛**，
-              与紧邻卡片的 v2 口径同屏矛盾 → 不再复述数字，只指向卡片页脚。 */}
-          <span className="muted text-sm">分线目标与判据版本见下方三线卡页脚（判据 v2）</span>
-        </div>
-        <ErrorBoundary><E3Dashboard /></ErrorBoundary>
         {evolution && (
           <div className="bt-stats mb-2">
             <div className="bt-stat">

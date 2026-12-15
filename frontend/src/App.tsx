@@ -7,22 +7,11 @@ import BacktestPage from './components/BacktestPage'
 import ReportPage from './components/ReportPage'
 import WatchPage from './components/WatchPage'
 import SimPage from './components/SimPage'
-import MorningPage from './components/MorningPage'
-import TailPage from './components/TailPage'
-import MicroDragonPage from './components/MicroDragonPage'
-import ReboundPage from './components/ReboundPage'
-import EtfPage from './components/EtfPage'
 import IndexChartPage from './components/IndexChartPage'
 import RiskPage from './components/RiskPage'
-import MarketStructPage from './components/MarketStructPage'
 import TrapPage from './components/TrapPage'
-import KnowledgePage from './components/KnowledgePage'
 import JournalPage from './components/JournalPage'
 import StockCardPage from './components/StockCardPage'
-import E3Dashboard from './components/E3Dashboard'
-import E3EvolutionGuide from './components/E3EvolutionGuide'
-import UltimateStrategyPage from './components/UltimateStrategyPage'
-import ShadowPage from './components/ShadowPage'
 import DashboardToday from './components/DashboardToday'
 import RedconFrame, { REDCON_L0, REDCON_L1, type L1Key } from './components/RedconFrame'
 
@@ -37,21 +26,10 @@ type View =
   | { kind: 'report' }
   | { kind: 'watch' }
   | { kind: 'sim' }
-  | { kind: 'morning' }
-  | { kind: 'tail' }
-  | { kind: 'dragon' }
-  | { kind: 'rebound' }
-  | { kind: 'etf' }
   | { kind: 'risk' }
-  | { kind: 'struct' }
   | { kind: 'trap' }
-  | { kind: 'knowledge' }
   | { kind: 'journal' }
   | { kind: 'stockcard' }
-  | { kind: 'e3' }
-  | { kind: 'e3guide' }
-  | { kind: 'ultimate' }
-  | { kind: 'shadow' }
   | { kind: 'dashboard' }
   | { kind: 'stock'; code: string }
   | { kind: 'index'; code: string }
@@ -147,51 +125,27 @@ function App() {
     // 2026-10-12 DSH 加：风控心跳面板（R1，?view=heartbeat）—— 与上四条同一 iframe 通道
     heartbeat: { kind: 'l1', page: 'heartbeat' },
   }
-  const initView: View = (v ? REDCON_VIEWS[v] : undefined) ?? (v === 'e3'
-    ? { kind: 'e3' }
-    : v === 'e3guide'
-    ? { kind: 'e3guide' }
-    : v === 'report'
-    ? { kind: 'report' }
-    : v === 'screener'
-      ? { kind: 'screener' }
-      : v === 'alerts'
-        ? { kind: 'alerts' }
-        : v === 'backtest'
-          ? { kind: 'backtest' }
-          : v === 'watch'
-            ? { kind: 'watch' }
-            : v === 'sim'
-              ? { kind: 'sim' }
-              : v === 'morning'
-                ? { kind: 'morning' }
-                : v === 'tail'
-                  ? { kind: 'tail' }
-                  : v === 'dragon'
-                    ? { kind: 'dragon' }
-                    : v === 'rebound'
-                      ? { kind: 'rebound' }
-                      : v === 'etf'
-                        ? { kind: 'etf' }
-                        : v === 'risk'
-                          ? { kind: 'risk' }
-                          : v === 'struct'
-                            ? { kind: 'struct' }
-                            : v === 'trap'
-                              ? { kind: 'trap' }
-                              : v === 'knowledge'
-                                ? { kind: 'knowledge' }
-                                : v === 'journal'
-                                  ? { kind: 'journal' }
-                                  : v === 'stockcard'
-                                    ? { kind: 'stockcard' }
-                                    : params.get('index')
-                                      ? { kind: 'index', code: params.get('index')! }
-                                      : params.get('stock')
-                                        ? { kind: 'stock', code: params.get('stock')! }
-                                        // 2026-12-16 全量审查（前端清理）：默认入口从 beta3 的 L0 旧大屏改回经典首页
-                                        // （必胜候选/模型判断/今日决策在经典首页）；L0 仍可用 ?view=l0 进入。
-                                        : { kind: 'market' })
+  // 2026-12-16 前端清理（Antigravity 交叉审计方案）：11 个旧定位页下线，老 ?view= 名字重定向回首页
+  const DEPRECATED_VIEWS = new Set([
+    'e3', 'e3guide', 'morning', 'tail', 'dragon', 'rebound', 'etf', 'struct', 'knowledge', 'ultimate', 'shadow',
+  ])
+  const VIEW_BY_NAME: Record<string, View> = {
+    report: { kind: 'report' }, screener: { kind: 'screener' }, alerts: { kind: 'alerts' },
+    backtest: { kind: 'backtest' }, watch: { kind: 'watch' }, sim: { kind: 'sim' },
+    risk: { kind: 'risk' }, trap: { kind: 'trap' }, journal: { kind: 'journal' },
+    stockcard: { kind: 'stockcard' }, dashboard: { kind: 'dashboard' },
+  }
+  const initView: View =
+    (v ? REDCON_VIEWS[v] : undefined) ??
+    (v ? VIEW_BY_NAME[v] : undefined) ??
+    (params.get('index')
+      ? { kind: 'index', code: params.get('index')! }
+      : params.get('stock')
+        ? { kind: 'stock', code: params.get('stock')! }
+        : { kind: 'market' })
+  if (v && DEPRECATED_VIEWS.has(v)) {
+    try { window.history.replaceState(null, '', window.location.pathname) } catch { /* ignore */ }
+  }
   const [view, setView] = useState<View>(initView)
   const [authed, setAuthed] = useState(false)
 
@@ -222,8 +176,6 @@ function App() {
     return (
       <ScreenerPage
         onPick={(code) => (code ? setView({ kind: 'stock', code }) : setView({ kind: 'market' }))}
-        onDragon={() => setView({ kind: 'dragon' })}
-        onRebound={() => setView({ kind: 'rebound' })}
       />
     )
   }
@@ -238,7 +190,6 @@ function App() {
       <ReportPage
         onBack={() => setView({ kind: 'market' })}
         onPick={(code) => setView({ kind: 'stock', code })}
-        onTail={() => setView({ kind: 'tail' })}
       />
     )
   }
@@ -258,52 +209,9 @@ function App() {
       />
     )
   }
-  if (view.kind === 'morning') {
-    return (
-      <MorningPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'tail') {
-    return (
-      <TailPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'dragon') {
-    return (
-      <MicroDragonPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'rebound') {
-    return (
-      <ReboundPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'etf') {
-    return <EtfPage onBack={() => setView({ kind: 'market' })} />
-  }
   if (view.kind === 'risk') {
     return (
       <RiskPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'struct') {
-    return (
-      <MarketStructPage
         onBack={() => setView({ kind: 'market' })}
         onPick={(code) => setView({ kind: 'stock', code })}
       />
@@ -317,51 +225,11 @@ function App() {
       />
     )
   }
-  if (view.kind === 'knowledge') {
-    return <KnowledgePage onBack={() => setView({ kind: 'market' })} />
-  }
   if (view.kind === 'journal') {
     return <JournalPage onBack={() => setView({ kind: 'market' })} />
   }
   if (view.kind === 'stockcard') {
     return <StockCardPage onBack={() => setView({ kind: 'market' })} />
-  }
-  if (view.kind === 'e3') {
-    // 三线达标仪表盘 v2（进化理想）+ 进化引导（决策辅助）同层：顶部 tab 切换
-    return (
-      <div className="page">
-        <button className="back-btn" onClick={() => setView({ kind: 'market' })}>← 大盘</button>
-        <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-          <button className="run-btn" onClick={() => setView({ kind: 'e3' })}>三线仪表盘</button>
-          <button className="run-btn" onClick={() => setView({ kind: 'e3guide' })}>进化引导</button>
-        </div>
-        <E3Dashboard />
-        <div style={{ marginTop: 20 }}>
-          <E3EvolutionGuide />
-        </div>
-      </div>
-    )
-  }
-  if (view.kind === 'e3guide') {
-    // 进化引导直达（决策辅助：下一步该干什么）
-    return (
-      <div className="page">
-        <button className="back-btn" onClick={() => setView({ kind: 'e3' })}>← 三线仪表盘</button>
-        <E3EvolutionGuide />
-      </div>
-    )
-  }
-  if (view.kind === 'ultimate') {
-    // 终极策略（混合动态策略四层）：决策/组合/执行/验证
-    return (
-      <UltimateStrategyPage
-        onBack={() => setView({ kind: 'market' })}
-        onPick={(code) => setView({ kind: 'stock', code })}
-      />
-    )
-  }
-  if (view.kind === 'shadow') {
-    return <ShadowPage onBack={() => setView({ kind: 'market' })} />
   }
   if (view.kind === 'dashboard') {
     return <DashboardToday onBack={() => setView({ kind: 'market' })} />
@@ -377,20 +245,10 @@ function App() {
         onReport={() => setView({ kind: 'report' })}
         onWatch={() => setView({ kind: 'watch' })}
         onSim={() => setView({ kind: 'sim' })}
-        onMorning={() => setView({ kind: 'morning' })}
-        onTail={() => setView({ kind: 'tail' })}
-        onDragon={() => setView({ kind: 'dragon' })}
-        onRebound={() => setView({ kind: 'rebound' })}
-        onEtf={() => setView({ kind: 'etf' })}
         onRisk={() => setView({ kind: 'risk' })}
-        onStruct={() => setView({ kind: 'struct' })}
         onTrap={() => setView({ kind: 'trap' })}
-        onKnowledge={() => setView({ kind: 'knowledge' })}
         onJournal={() => setView({ kind: 'journal' })}
         onStockCard={() => setView({ kind: 'stockcard' })}
-        onE3={() => setView({ kind: 'e3' })}
-        onUltimate={() => setView({ kind: 'ultimate' })}
-        onShadow={() => setView({ kind: 'shadow' })}
         onDashboard={() => setView({ kind: 'dashboard' })}
       />
       <footer className="footer">本工具仅供学习研究，不构成投资建议 · 数据来源：新浪/腾讯/东财/乐咕/百度</footer>

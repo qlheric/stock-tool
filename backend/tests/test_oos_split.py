@@ -143,3 +143,20 @@ def test_ledger_caliber_follows_flag(monkeypatch):
     assert OOS_CALIBER != TRUE_OOS_CALIBER
     assert "不是真样本外" in OOS_CALIBER       # 关闭态必须自带「不得作验收依据」语义
     assert "真样本外" in TRUE_OOS_CALIBER and "不得作验收依据" not in TRUE_OOS_CALIBER
+
+def test_flag_settings_fallback(monkeypatch):
+    """2026-12-16 收口：env 未设时回退 settings.e3_true_oos_split。"""
+    from app.core.config import settings
+    monkeypatch.delenv(ENV_FLAG, raising=False)
+    monkeypatch.setattr(settings, "e3_true_oos_split", True)
+    assert true_oos_split_enabled() is True
+    monkeypatch.setattr(settings, "e3_true_oos_split", False)
+    assert true_oos_split_enabled() is False
+
+
+def test_env_overrides_settings(monkeypatch):
+    """env 存在时以 env 为准（watchdog 注入 1 / 显式 0 都压过 settings）。"""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "e3_true_oos_split", True)
+    monkeypatch.setenv(ENV_FLAG, "0")
+    assert true_oos_split_enabled() is False

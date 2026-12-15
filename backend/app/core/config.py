@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     # 激活方式：门槛自检（口径 B：某板块×策略回填样本 ≥30）破门槛后由 DSH 决定改 .env。
     phase4_board_params: bool = False
 
+    # E3 真样本外切分（2026-12-16 全量审查收口）：原只由 watchdog 给 uvicorn 注入 env=E3_TRUE_OOS_SPLIT=1，
+    # 离线脚本（os.environ 无该键）读不到 ⇒ 双口径。现 oos_split.true_oos_split_enabled() 先看 env（兼容原测试与
+    # watchdog），env 未设时回退本字段。默认 False（不改变任何既有行为）；要全局激活在项目环境文件里设 true。
+    e3_true_oos_split: bool = False
+
     # 预警邮件推送（可选，不配置则仅站内）
     smtp_host: str = ""
     smtp_port: int = 587
