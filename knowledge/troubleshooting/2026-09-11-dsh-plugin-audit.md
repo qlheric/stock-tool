@@ -90,7 +90,7 @@ tags: [插件体检, 组合层, DSH环境, mnemon, web_fetch, 免重启校验]
 
 ## 六、顺带发现（非插件，但影响稳定性）
 
-1. **跨 profile link 依赖**：desktop 的 `@local/dsh-weixin` 指向 `link:C:/Users/38628/.dsh/profiles/**web**/node_modules/@local/dsh-weixin` —— 桌面端在跑的员工通道，实体却挂在 web profile 的 node_modules 里。**web profile 一旦重装/剪枝，desktop 的微信通道会跟着断**。建议改为各自独立安装。
+1. **跨 profile link 依赖**：desktop 的 `@local/dsh-weixin` 指向 `link:C:/Users/<user>/.dsh/profiles/**web**/node_modules/@local/dsh-weixin` —— 桌面端在跑的员工通道，实体却挂在 web profile 的 node_modules 里。**web profile 一旦重装/剪枝，desktop 的微信通道会跟着断**。建议改为各自独立安装。
 2. **desktop profile 未挂 `dsh-startup-guard`**（它只在 web profile）→ desktop 侧若 patch 行解析失败**没有自动兜底**，这也是我删 mnemon 停用记录时必须先 dump 校验的原因（回滚法已写进 patch 注释）。
 3. 桌面端错误日志有 `GPU process crashed (exitCode 34)` 与「上次未干净退出」记录（09-11 09:11 前），与插件无关，列入观察。
 4. `~/.dsh/repair-backups/` 有 guard 于 09-07 16:02 对两个 profile 的自动停用备份（含一处 `session-*.jsonl.zstd.corrupt`），是本次定案"触发条件已消失"的原始凭据。

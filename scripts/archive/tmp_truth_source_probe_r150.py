@@ -22,7 +22,7 @@ import os
 import sys
 import urllib.parse
 
-DEFAULT_TARGET = r"C:\Users\38628\.claude\settings.json"
+DEFAULT_TARGET = os.path.expanduser(r"~\.claude\settings.json")
 SENSITIVE = ("TOKEN", "KEY", "SECRET", "PASSWORD")
 
 

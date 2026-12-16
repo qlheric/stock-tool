@@ -7,7 +7,7 @@ summary: dsh-timer-agent 0.6.0 三缺陷根因定位（源码级）——孤儿�
 
 # timer 引擎三缺陷根因定位与修复方案（2026-09-08 DSH 源码精读）
 
-> 学习产出：DSH 9-08 空闲自学（老大"今天没活了，开始学习"）——精读 `dsh-timer-agent@0.6.0` 引擎源码（`src/core/jobs.ts`、`src/core/schedule.ts`、`src/host/runner.ts` 625 行、`src/host/tools.ts`），定位 9-07 复盘 P2「timer 引擎三缺陷治本」的全部根因。源码位置：`C:\Users\38628\.dsh\profiles\desktop\node_modules\dsh-timer-agent\{src,lib}`。
+> 学习产出：DSH 9-08 空闲自学（老大"今天没活了，开始学习"）——精读 `dsh-timer-agent@0.6.0` 引擎源码（`src/core/jobs.ts`、`src/core/schedule.ts`、`src/host/runner.ts` 625 行、`src/host/tools.ts`），定位 9-07 复盘 P2「timer 引擎三缺陷治本」的全部根因。源码位置：`C:\Users\<user>\.dsh\profiles\desktop\node_modules\dsh-timer-agent\{src,lib}`。
 
 ## 缺陷 1：孤儿执行 + status 卡 running（9-07 poller 卡死 6.5h / 17:24 孤儿的根因）
 

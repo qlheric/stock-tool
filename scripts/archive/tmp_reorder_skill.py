@@ -1,7 +1,8 @@
+import os
 import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
-p = r'C:\Users\38628\.dsh\skills\multi-ai-team-os\SKILL.md'
+p = os.path.expanduser('~/.dsh/skills/multi-ai-team-os/SKILL.md')
 t = open(p, encoding='utf-8').read()
 
 i9 = t.find('### 15.9 ')

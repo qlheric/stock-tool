@@ -23,7 +23,7 @@ BASE_URL = "https://llmapi.pro"
 CIYUAN_BASE_URL = "https://ciyuanweb.cn"   # 2026-12-07 老大拍板「以后只走词元」（anthropic-messages）
 CIYUAN_CLAUDE_MODEL = "claude-opus-5-5"    # 词元 Claude 20x / Opus 5.5 专线
 S4API_BASE_URL = "https://4sapi.com"   # 4sapi 备用接口（anthropic 原生，直充防订阅走完；函数内拼 /v1/messages）
-CRED_PATH = r"C:\Users\38628\.dsh\.credentials.yaml"
+CRED_PATH = os.path.join(os.path.expanduser("~"), ".dsh", ".credentials.yaml")
 
 # 2026-11-03 老大拍板：4sapi 「直连 3 次失败后再走代理回试」。
 # 实测依据：本机直连 4sapi.com:443 不通（TCP 连接超时），走系统代理才 200。

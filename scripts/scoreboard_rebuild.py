@@ -27,8 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / "data" / "stock_tool.db"
 SCHEDULE_MD = ROOT / "knowledge" / "schedule.md"
 OUT_DIR = Path(r"G:\Obsidian\AI_Project_Memory\05-Scoreboard\daily")
-CRON_TASKS = Path(r"C:\Users\38628\.dsh\data\cron\tasks.json")
-
+CRON_TASKS = Path.home() / ".dsh" / "data" / "cron" / "tasks.json"
 sys.path.insert(0, str(ROOT / "backend"))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

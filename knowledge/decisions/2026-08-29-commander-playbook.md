@@ -24,7 +24,7 @@ related: [memory-design, evolution-philosophy]
 
 ### 2. claude code CLI（本机已装，2.1.241，PATH 可用）
 - 命令：`claude -p "提示词"`（headless 单发）/ `claude`（交互）
-- 本地配置：`C:\Users\38628\.claude\CLAUDE.md`（中文输出、称用户"老大"、uv 包管理、deepseek-v4-pro、改文件前确认、agent 自动模式）
+- 本地配置：`C:\Users\<user>\.claude\CLAUDE.md`（中文输出、称用户"老大"、uv 包管理、deepseek-v4-pro、改文件前确认、agent 自动模式）
 - claude 自带技能：frontend-design（前端设计）、pdf（读PDF）、webapp-testing（页面测试）、skill-creator、app、coze-chat、hallmark、web-artifacts-builder
 - **适用**：前端设计稿/UI 实现、PDF 研报精读、需要 claude 系技能栈的任务
 - ⚠️ claude 按自身 CLAUDE.md 规则改文件前会向用户确认；发令者用它时把任务边界写清楚（哪些文件可改）
