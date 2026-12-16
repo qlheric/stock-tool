@@ -60,13 +60,21 @@ def _pid_alive(pid: int) -> bool:
         import ctypes
 
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        handle = ctypes.windll.kernel32.OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION, False, pid
-        )
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        return False
+        STILL_ACTIVE = 259
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        try:
+            # 2026-12-16 修：OpenProcess 成功 ≠ 进程活着 —— 已退出但内核对象仍被别的进程持有
+            #（如 watchdog 的 Popen 句柄未释放）时句柄照样能打开（实测：Popen 持有已退出子进程的句柄）。
+            # 必须再查 GetExitCodeProcess：退出码 STILL_ACTIVE(259) 才算存活。
+            code = ctypes.c_ulong(0)
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == STILL_ACTIVE
+            return True  # 查询失败：保守按存活处理（不误删别人的锁）
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except OSError:

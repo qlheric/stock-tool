@@ -172,3 +172,42 @@ def test_global_fast_fail_when_many_sources_down(monkeypatch):
 
     with pytest.raises(base.CircuitOpenError):  # 全局闸门接管：健康源也被快速失败
         healthy()
+
+# ---------- ①-b 2026-12-16：OpenProcess 成功 ≠ 进程活着（zombie 句柄）----------
+
+
+def test_pid_alive_false_for_exited_child():
+    """回归：已退出但 Popen 句柄仍被持有的子进程，_pid_alive 必须判死（Windows）。
+
+    事故：旧进程 54056 已退出，watchdog 的 Popen 句柄未释放 ⇒ OpenProcess 仍成功 ⇒
+    _pid_alive=True ⇒ 心跳 4 次把残留锁当「被占用」跳过补拉，今日 K 线只写了 2685 行。
+    """
+    import os
+    import subprocess
+    import sys
+
+    if os.name != "nt":
+        pytest.skip("Windows 专属：OpenProcess 的 zombie 语义")
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    try:
+        proc.wait(timeout=30)
+        # 此时 Popen 对象仍持有进程句柄（未 del）——修复前这里会是 True
+        assert fetch_service._pid_alive(proc.pid) is False
+    finally:
+        proc.wait(timeout=30)
+
+
+def test_pid_alive_true_for_running_child():
+    """活着的子进程仍判活（不能为了修 zombie 把活的误判死）。"""
+    import os
+    import subprocess
+    import sys
+
+    if os.name != "nt":
+        pytest.skip("Windows 专属")
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert fetch_service._pid_alive(proc.pid) is True
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
