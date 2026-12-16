@@ -266,14 +266,15 @@ def ask_claude(prompt: str, model: str = "claude-sonnet-5", max_tokens: int = 20
     return ""
 
 
-def ask_gpt(prompt: str, model: str = "gpt-6-astra", max_tokens: int = 2000) -> str:
-    """调中转站 GPT（openai 格式），返回文本；失败返回空串。"""
-    key = _gpt_key()
-    if not key:
-        logger.warning("LLMAPI_GPT_API_KEY 缺失，GPT 不可用")
+def _ask_gpt_openai(base_url: str, key: str, prompt: str, model: str, max_tokens: int,
+                    poster=None) -> str:
+    """openai 兼容 chat/completions 单次调用（直连或 poster 走代理）。失败返回空串。"""
+    if not base_url or not key:
         return ""
-    body = _post(
-        f"{BASE_URL}/v1/chat/completions",
+    if poster is None:
+        poster = _post
+    body = poster(
+        f"{base_url}/v1/chat/completions",
         {"content-type": "application/json", "authorization": f"Bearer {key}"},
         {"model": model, "max_tokens": max_tokens,
          "messages": [{"role": "user", "content": prompt}]},
@@ -286,6 +287,57 @@ def ask_gpt(prompt: str, model: str = "gpt-6-astra", max_tokens: int = 2000) -> 
     except Exception as exc:  # noqa: BLE001
         logger.warning("GPT 响应解析失败：%s", exc)
         return ""
+
+
+def _gpt_fallback_cfg() -> tuple[str, str, str]:
+    """可选备用 GPT 槽位（2026-12-16）：GPT_FALLBACK_BASE_URL / GPT_FALLBACK_API_KEY / GPT_FALLBACK_MODEL。
+
+    当前仓库**没有已实测可用的第二 GPT 端点** ⇒ 未配置时自动跳过（不编造通道）。
+    配好 env 即可生效，不改代码。
+    """
+    return (_env_file_value("GPT_FALLBACK_BASE_URL").rstrip("/"),
+            _env_file_value("GPT_FALLBACK_API_KEY"),
+            _env_file_value("GPT_FALLBACK_MODEL"))
+
+
+def ask_gpt(prompt: str, model: str = "gpt-6-astra", max_tokens: int = 2000) -> str:
+    """调 GPT（openai 格式），返回文本；失败返回空串。
+
+    2026-12-16 备用通道加固（Antigravity 交叉审计）：
+      主通道直连重试 3 次 → 主通道走代理回试 2 次（与 ask_claude 同风格）→ 可选备用槽（env 配置才启用）。
+    """
+    key = _gpt_key()
+    if key:
+        for attempt in (1, 2, 3):
+            text = _ask_gpt_openai(BASE_URL, key, prompt, model, max_tokens)
+            if text:
+                return text
+            logger.warning("GPT 直连第 %d 次失败，重试", attempt)
+        for attempt in (1, 2):
+            text = _ask_gpt_openai(BASE_URL, key, prompt, model, max_tokens, poster=_post_via_proxy)
+            if text:
+                logger.info("GPT 经代理回试成功（第 %d 次）", attempt)
+                return text
+            logger.warning("GPT 走代理第 %d 次失败，重试", attempt)
+    else:
+        logger.warning("LLMAPI_GPT_API_KEY 缺失，GPT 主通道不可用")
+
+    fb_base, fb_key, fb_model = _gpt_fallback_cfg()
+    if fb_base and fb_key:
+        logger.info("GPT 主通道全败，尝试备用槽（base=%s）", fb_base)
+        for attempt in (1, 2):
+            text = _ask_gpt_openai(fb_base, fb_key, prompt, fb_model or model, max_tokens)
+            if text:
+                logger.info("GPT 备用槽直连成功（第 %d 次）", attempt)
+                return text
+        text = _ask_gpt_openai(fb_base, fb_key, prompt, fb_model or model, max_tokens, poster=_post_via_proxy)
+        if text:
+            logger.info("GPT 备用槽经代理成功")
+            return text
+        logger.warning("GPT 备用槽也失败")
+    else:
+        logger.warning("GPT 无可用备用端点（GPT_FALLBACK_* 未配置）")
+    return ""
 
 
 def ask_both(prompt: str) -> dict[str, str]:
