@@ -24,6 +24,7 @@ from typing import Sequence
 
 from app.quant.engine import CycleRecord, run_cycle
 from app.quant.ledger import Ledger
+from app.quant.position_scale import position_scale
 from app.quant.signal import Signal
 
 
@@ -161,15 +162,13 @@ def run_hybrid(
 
         # ---- rebal 日 ----
         n_rebal += 1
-        if cfg.gate == "strict" and env in cfg.gate_envs:
+        # 2026-12-16 B1 S1：统一仓位入口（strict=env∈gate_envs 空仓 / ice_only=冰点空仓 / off=全放行）
+        gate_empty = position_scale(
+            state=env, mode=cfg.gate,
+            gate_envs=cfg.gate_envs if cfg.gate == "strict" else None,
+        ) <= 0.0
+        if gate_empty:
             # ① 环境闸门：空仓
-            n_gate_skip += 1
-            run_cycle(date, [], prices, pre_closes, ledger,
-                      is_st_map=is_st_map,
-                      max_position_pct=cfg.max_position_pct,
-                      max_gross_exposure=cfg.max_gross_exposure,
-                      gross_target=cfg.gross_target, apply_cost=True)
-        elif cfg.gate == "ice_only" and env == "冰点":
             n_gate_skip += 1
             run_cycle(date, [], prices, pre_closes, ledger,
                       is_st_map=is_st_map,

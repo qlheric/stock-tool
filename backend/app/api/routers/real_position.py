@@ -11,6 +11,7 @@ from app.services.real_position_service import (
     sell,
     set_stop,
 )
+from app.services.real_trade_import import import_trades
 
 router = APIRouter(prefix="/real-position", tags=["real-position"])
 
@@ -80,3 +81,17 @@ def remove(position_id: int):
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return {"code": 0, "msg": "ok", "data": result}
+
+
+@router.post("/import")
+def import_real_trades(payload: dict = Body(...)):
+    """实盘成交导入（A7）：payload = {csv_text?: str, rows?: [{trade_date, code, action, price, qty, reason}], dry_run?: bool}。"""
+    src = payload.get("csv_text") if isinstance(payload, dict) else None
+    if not src and isinstance(payload, dict) and isinstance(payload.get("rows"), list):
+        src = payload["rows"]
+    if not src:
+        raise HTTPException(status_code=400, detail="需要 csv_text 或 rows")
+    try:
+        return {"code": 0, "msg": "ok", "data": import_trades(src, dry_run=bool(payload.get("dry_run")))}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

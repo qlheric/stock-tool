@@ -130,13 +130,13 @@ def full_sample_regime_series(stats: Iterable[DailyMarketStat]) -> list[dict]:
 
 
 def position_scale(state: str | None, mode: str = "strict") -> float:
-    """状态 → 仓位系数。state=None（样本不足）→ 1.0 保守放行。"""
-    table = MODE_SCALES.get(mode)
-    if table is None:
-        raise ValueError(f"unknown env_gate_mode: {mode}（可选 strict / ice_only / off）")
-    if state is None:
-        return 1.0
-    return table[state]
+    """状态 → 仓位系数。state=None（样本不足）→ 1.0 保守放行。
+
+    2026-12-16 B1 S1：薄转发到统一入口 `app.quant.position_scale`（判据原样搬，零行为变化）。
+    """
+    from app.quant.position_scale import position_scale as _unified_scale
+
+    return _unified_scale(state=state, mode=mode)
 
 
 def allow_new_positions(state: str | None, mode: str = "strict") -> bool:

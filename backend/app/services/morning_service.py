@@ -153,7 +153,12 @@ def _emotion_gate(today: str) -> dict | None:
         from app.services.emotion_service import INTENSITY_SOFT, calc_emotion_intensity
 
         intensity = calc_emotion_intensity(live=False)
-        if intensity is not None and intensity.get("intensity", 100.0) < INTENSITY_SOFT:
+        from app.quant.position_scale import position_scale
+
+        # 2026-12-16 B1 S1：走统一仓位入口（强度 < INTENSITY_SOFT ⇒ 拦截；与旧判据逐值一致）
+        if intensity is not None and position_scale(
+                emotion_intensity=intensity.get("intensity", 100.0),
+                intensity_threshold=INTENSITY_SOFT) <= 0.0:
             phase = intensity.get("emotion_phase") or ""
             score = intensity.get("emotion_score")
             return {

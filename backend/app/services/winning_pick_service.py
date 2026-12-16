@@ -76,10 +76,29 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
         ts_list = list(factors.keys())
         top = order[:top_n]
 
+        # B4 拥挤度开关（默认关）：开 ⇒ 拥挤板块（换手>市场均值2倍 且 60日新高）候选 position_cap 5.0→2.5
+        crowding_on = False
+        crowded_symbols: set[str] = set()
+        try:
+            from app.core.config import settings as _settings
+
+            crowding_on = bool(getattr(_settings, "crowding_gate_enabled", False))
+            if crowding_on:
+                from app.services.crowding_service import get_crowding
+
+                crowded_symbols = set(get_crowding(as_of=pick_date, db=db).get("crowded_symbols") or [])
+        except Exception:  # noqa: BLE001  拥挤度读取失败不得阻断选股（回退关闭态）
+            crowding_on = False
+
         # 幂等覆盖：先删当日旧记录
         db.query(WinningPick).filter(WinningPick.pick_date == pick_date).delete()
         for rank, i in enumerate(top, start=1):
             ts = ts_list[i]
+            pos_cap = 5.0
+            if crowding_on and ts.split(".")[0] in crowded_symbols:
+                from app.quant.position_scale import position_scale
+
+                pos_cap = round(5.0 * position_scale(crowding_scale=0.5), 2)
             db.add(WinningPick(
                 pick_date=pick_date, ts_code=ts, name=names.get(ts, ""),
                 rank=rank, combo_score=round(float(combo[i]), 4),
@@ -92,7 +111,7 @@ def compute_winning_picks(pick_date: str = "", top_n: int = 20, db=None) -> dict
                 # 注意：60 日持有档本身没有实测止损值，−5% 是「锁档长线档」的最近借用，
                 # 等影子样本出来后按真实胜率再定；改值只动 three_piece_config.STOP_PCT。
                 stop_pct=round(stop_for_line("long") * 100.0, 2),
-                position_cap=5.0,   # 执行层：单票仓位上限 5%
+                position_cap=pos_cap,   # 执行层：单票仓位上限 5%（B4 开启且拥挤 ⇒ 2.5）
             ))
         db.commit()
         logger.info("必胜候选计算完成：%d 只（%s）", len(top), pick_date)

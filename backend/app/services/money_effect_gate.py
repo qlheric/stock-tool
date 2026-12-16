@@ -20,7 +20,7 @@ GREEN_THRESHOLD = 1.0  # ≥1% 赚钱效应好
 RED_THRESHOLD = 0.0  # <0% 亏钱效应
 
 
-def money_effect_gate(prev_limit_up_avg_pct: float | None) -> dict:
+def _money_effect_gate_raw(prev_limit_up_avg_pct: float | None) -> dict:
     """赚钱效应闸门判定。
 
     输入：prev_limit_up_avg_pct = 昨日涨停股今日平均涨幅%
@@ -54,6 +54,19 @@ def money_effect_gate(prev_limit_up_avg_pct: float | None) -> dict:
         "allow": False,
         "advice": f"昨日涨停今日均跌 {prev_limit_up_avg_pct:+.1f}%，市场在抢钱，建议空仓或极轻仓",
     }
+
+
+
+def money_effect_gate(prev_limit_up_avg_pct: float | None) -> dict:
+    """赚钱效应闸门（2026-12-16 B1 S1：allow 走统一仓位入口 money_gate 因子；文案先照旧）。
+
+    allow 口径：gate=="red" ⇒ 0.0 ⇒ allow False；green/yellow ⇒ 1.0 ⇒ allow True（与旧返回逐值一致）。
+    """
+    from app.quant.position_scale import position_scale as _unified_scale
+
+    r = _money_effect_gate_raw(prev_limit_up_avg_pct)
+    r["allow"] = _unified_scale(money_gate=r.get("gate")) > 0.0
+    return r
 
 
 def get_market_gate() -> dict:

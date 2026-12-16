@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # watchdog），env 未设时回退本字段。默认 False（不改变任何既有行为）；要全局激活在项目环境文件里设 true。
     e3_true_oos_split: bool = False
 
+    # B4 拥挤度开关（2026-12-16，默认关）：开=拥挤板块候选 position_cap 5.0→2.5；关=只读接口可查、选股行为不变
+    crowding_gate_enabled: bool = False
+
     # 预警邮件推送（可选，不配置则仅站内）
     smtp_host: str = ""
     smtp_port: int = 587

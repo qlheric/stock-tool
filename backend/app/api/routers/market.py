@@ -66,3 +66,14 @@ def realtime_quotes(symbols: str = ""):
     except Exception as exc:  # noqa: BLE001
         logger.warning("实时行情失败: %s", exc)
         return {"code": 502, "msg": f"实时行情获取失败: {exc}", "data": []}
+
+
+@router.get("/crowding")
+def crowding(as_of: str | None = None):
+    """拥挤度开关只读视图（B4）：板块换手率 > 全市场均值 2 倍 且 创 60 个交易日新高 ⇒ 拥挤。"""
+    from app.services.crowding_service import get_crowding
+
+    try:
+        return {"code": 0, "msg": "ok", "data": get_crowding(as_of=as_of)}
+    except Exception as exc:  # noqa: BLE001
+        return {"code": 502, "msg": f"拥挤度计算失败: {exc}", "data": None}
