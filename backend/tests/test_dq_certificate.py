@@ -55,3 +55,32 @@ def test_run_certificate_clean_passes(tmp_path, monkeypatch):
                         lambda timeout=300: (0, {"findings": {"A_整列空缺": []}}, ""))
     cert = svc.run_dq_certificate("2026-12-16")
     assert cert["passed"] is True and cert["tool_ok"] is True
+
+class _R:
+    returncode = 0
+    stdout = '{"findings": {}}'
+    stderr = ""
+
+
+def test_health_check_default_timeout_is_generous(monkeypatch):
+    """2026-12-16：21:00 实跑健康尺 >300s 被掐断 ⇒ 默认超时必须足够大（≥600）。"""
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["timeout"] = kw.get("timeout")
+        return _R()
+
+    monkeypatch.setattr(svc.subprocess, "run", fake_run)
+    rc, data, err = svc.run_health_check()
+    assert rc == 0 and data is not None
+    assert seen["timeout"] is not None and seen["timeout"] >= 600
+
+
+def test_health_check_timeout_is_tool_failure(monkeypatch):
+    """健康尺超时 ⇒ (2, None, err)，证书 passed=False（不要当缺陷=0 的真绿）。"""
+    def boom(*a, **k):
+        raise svc.subprocess.TimeoutExpired(cmd="x", timeout=900)
+
+    monkeypatch.setattr(svc.subprocess, "run", boom)
+    rc, data, err = svc.run_health_check()
+    assert rc == 2 and data is None and "TimeoutExpired" in err

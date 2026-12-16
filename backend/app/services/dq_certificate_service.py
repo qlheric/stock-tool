@@ -56,8 +56,16 @@ def summarize(findings: dict) -> dict:
     return {"defects": defects, "counts": counts, "residuals": residuals, "passed": defects == 0}
 
 
-def run_health_check(timeout: int = 300) -> tuple[int, dict | None, str]:
-    """执行既有数据健康尺（只读子进程）。返回 (returncode, parsed_json_or_None, stderr_tail)。"""
+# 2026-12-16 21:00 实跑：健康尺 >300s 被 TimeoutExpired 掐断（02:30 手动跑 233s，21:12 已超 300s）
+# ⇒ 证书变成 passed=False/defects=0 的假红（工具没跑完）。超时放宽到 900s（约 15 分钟）。
+HEALTH_TIMEOUT_S = 900
+
+
+def run_health_check(timeout: int = HEALTH_TIMEOUT_S) -> tuple[int, dict | None, str]:
+    """执行既有数据健康尺（只读子进程）。返回 (returncode, parsed_json_or_None, stderr_tail)。
+
+    timeout 默认 HEALTH_TIMEOUT_S=900s（2026-12-16：原 300s 在 21:00 实跑中超时，证书失真）。
+    """
     script = Path(_HEALTH_SCRIPT)
     if not script.exists():
         return 2, None, f"数据健康尺不存在: {script}"
