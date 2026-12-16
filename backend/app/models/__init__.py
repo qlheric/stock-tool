@@ -49,6 +49,7 @@ from app.models.model_judgment import ModelJudgment
 from app.models.dq_certificate import DqCertificate
 from app.models.factor_weight import FactorWeight
 from app.models.weight_snapshot import WeightSnapshot
+from app.models.governance_decision import GovernanceDecision, GovernanceDecisionAudit
 from app.models.shadow_pick import ShadowPick
 from app.models.regime_gate_shadow import RegimeGateShadow
 from app.models.selection_run import SelectionRun
@@ -129,6 +130,8 @@ __all__ = [
     "DqCertificate",
     "FactorWeight",
     "WeightSnapshot",
+    "GovernanceDecision",
+    "GovernanceDecisionAudit",
     "ShadowPick",
     "RegimeGateShadow",
     "SelectionRun",
