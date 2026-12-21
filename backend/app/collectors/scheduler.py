@@ -281,6 +281,31 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
+    # 2026-12-22：16:20 那次常拿到上一交易日数据（12-21 16:20 入库的龙虎榜仍是 12-18 的 83/48/263）
+    # ⇒ 追加 18:40 当日兜底复采（upsert 幂等；已有当日数据则等同刷新）
+    scheduler.add_job(
+        jobs.job_market_struct,
+        CronTrigger(day_of_week="mon-fri", hour=18, minute=40, timezone=TZ),
+        id="market_struct_catchup",
+        name="市场结构采集(18:40兜底)",
+        replace_existing=True,
+        misfire_grace_time=1800,
+        coalesce=True,
+        max_instances=1,
+    )
+
+    # 2026-12-22：股指期货 15:35 那次源常未更新（当日 0 条）⇒ 18:45 兜底重采
+    scheduler.add_job(
+        jobs.job_futures_catchup,
+        CronTrigger(day_of_week="mon-fri", hour=18, minute=45, timezone=TZ),
+        id="futures_catchup",
+        name="股指期货兜底",
+        replace_existing=True,
+        misfire_grace_time=1800,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 每日（收盘后 15:30-22:00）每 30 分钟：概念板块成分股增量补全一批
     # 温和速率（每批20板块×0.8s间隙≈30秒）+ 已采板块跳过（增量），
     # 直至覆盖全部概念板块（504个），不重复请求——防封，且 8-28 前自然补全。

@@ -299,6 +299,17 @@ def _run_futures() -> None:
     update_futures(days=30)
 
 
+def job_futures_catchup() -> None:
+    """交易日 18:45：股指期货基差兜底重采。
+
+    2026-12-22 立：15:35 盘后那次源常未更新（12-21 15:35 日志「股指期货入库完成：共 0 条」，
+    当日 futures_daily 缺 12-21；次日 08:39 才补到 4 条）→ 18:45 复采一次（upsert 幂等）。
+    """
+    if not is_trade_day():
+        return
+    _safe("盘后期货兜底", _run_futures)
+
+
 def _run_market() -> None:
     """国际市场（美股/港股/外汇，近 30 天，upsert 增量）。"""
     from app.services.fetch_ext_service import update_market
