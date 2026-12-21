@@ -29,6 +29,12 @@ _HEALTH_SCRIPT = PROJECT_ROOT.parent / "scripts" / "dsh_data_health_check.py"
 REPRO_CMD = "python G:/workagent1/scripts/dsh_data_health_check.py --json"
 
 
+# 2026-12-22 老大拍板「降」：concept_board / concept_member 属低价值数据
+# （只被自己的 /api/v1/concept 路由读，无任何策略/进化/前端消费；东财 push2 源长期不可达）
+# ⇒ E_缺日 命中这两张表**不计真缺陷**，只记「已知低价值残留」。
+LOW_VALUE_MISSING_TABLES = frozenset({"concept_board", "concept_member"})
+
+
 def summarize(findings: dict) -> dict:
     """把健康尺的 findings 归并成「真缺陷计数 + passed」纯函数（可单测）。"""
     f = findings or {}
@@ -36,7 +42,9 @@ def summarize(findings: dict) -> dict:
     b_all = f.get("B_同码两种后缀") or []
     b_def = [x for x in b_all if isinstance(x, dict) and x.get("是否缺陷")]
     c = f.get("C_重复行") or []
-    e_missing = f.get("E_缺日") or []
+    e_all = f.get("E_缺日") or []
+    e_low = [x for x in e_all if isinstance(x, dict) and str(x.get("表") or "") in LOW_VALUE_MISSING_TABLES]
+    e_missing = [x for x in e_all if x not in e_low]
     e_hint = f.get("E_整表无数据(提示)") or []
     d = f.get("D_非空率") or []
     counts = {
@@ -45,6 +53,7 @@ def summarize(findings: dict) -> dict:
         "B_同码后缀_提示": len(b_all) - len(b_def),
         "C_重复行": len(c),
         "E_缺日": len(e_missing),
+        "E_缺日_低价值忽略": len(e_low),
         "E_整表无数据_提示": len(e_hint),
         "D_非空率_行": len(d),
     }
@@ -52,6 +61,7 @@ def summarize(findings: dict) -> dict:
     residuals = {
         "A_整列空缺": a[:20], "B_同码后缀_确证缺陷": b_def[:20],
         "C_重复行": c[:20], "E_缺日": e_missing[:20],
+        "E_缺日_低价值忽略": e_low[:20],
     }
     return {"defects": defects, "counts": counts, "residuals": residuals, "passed": defects == 0}
 

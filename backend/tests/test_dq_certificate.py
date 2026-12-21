@@ -84,3 +84,15 @@ def test_health_check_timeout_is_tool_failure(monkeypatch):
     monkeypatch.setattr(svc.subprocess, "run", boom)
     rc, data, err = svc.run_health_check()
     assert rc == 2 and data is None and "TimeoutExpired" in err
+
+def test_low_value_concept_tables_downgraded():
+    """2026-12-22 老大拍板：concept_board / concept_member 的 E_缺日不计真缺陷，只记已知低价值残留。"""
+    f = {"E_缺日": [{"表": "concept_board", "缺日": "2026-12-18"},
+                    {"表": "concept_member", "缺日": "2026-12-16"}]}
+    s = svc.summarize(f)
+    assert s["defects"] == 0 and s["passed"] is True
+    assert s["counts"]["E_缺日_低价值忽略"] == 2 and s["counts"]["E_缺日"] == 0
+    assert len(s["residuals"]["E_缺日_低价值忽略"]) == 2
+    # 其他表的缺日仍计缺陷（不能把整类 E 都放过）
+    s2 = svc.summarize({"E_缺日": [{"表": "futures_daily"}, {"表": "lhb_stock"}]})
+    assert s2["defects"] == 2 and s2["passed"] is False
