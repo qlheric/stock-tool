@@ -567,3 +567,61 @@ def fetch_concept_members(bk_code: str) -> list[dict]:
         pn += 1
         time.sleep(0.8)  # 分页节流加大（>0.4，防封）
     return members
+
+# ── 2026-12-22 换源：新浪概念成分股（东财 push2delay 长期不可达 → 稳定备用源）──────────
+_SINA_CONCEPT_MAP: dict[str, str] = {}
+
+
+def _sina_concept_label(board_name: str) -> str:
+    """按板块名找新浪概念 label（如 华为汽车 → gn_hwqc）。找不到返回空串。"""
+    global _SINA_CONCEPT_MAP
+    nm = str(board_name or "").strip()
+    if not nm:
+        return ""
+    if not _SINA_CONCEPT_MAP:
+        import akshare as ak
+
+        df = ak.stock_sector_spot(indicator="概念")
+        for _, r in df.iterrows():
+            label = str(r.get("label") or "").strip()
+            name = str(r.get("板块") or "").strip()
+            if label and name:
+                _SINA_CONCEPT_MAP[name] = label
+    if nm in _SINA_CONCEPT_MAP:
+        return _SINA_CONCEPT_MAP[nm]
+    key = nm.replace("概念", "")
+    for k, v in _SINA_CONCEPT_MAP.items():
+        if k.replace("概念", "") == key:
+            return v
+    # 宽松匹配：取「互相包含」里名字最长（最具体）的那个，避免 '军工' 之类误配到短词
+    cands = [(len(k), v) for k, v in _SINA_CONCEPT_MAP.items()
+             if (len(k) >= 2 and (k in nm or nm in k))]
+    if cands:
+        cands.sort(reverse=True)
+        return cands[0][1]
+    return ""
+
+
+@retry(max_tries=2)
+def fetch_concept_members_sina(board_name: str) -> list[dict]:
+    """新浪概念成分股（东财不可用时的备用源）。返回 [{symbol, name, pct_chg}]。
+
+    2026-12-22：东财 push2delay 直连 RemoteDisconnected、代理 502（自 11-23 起持续 21 天）；
+    同花顺在当前 akshare 无「概念成分股」函数。新浪概念可直连（实测 172 个概念）。
+    """
+    import akshare as ak
+
+    label = _sina_concept_label(board_name)
+    if not label:
+        return []
+    df = ak.stock_sector_detail(sector=label)
+    out: list[dict] = []
+    for _, r in df.iterrows():
+        sym = str(r.get("code", "") or r.get("symbol", "")).strip()
+        if sym[:2] in ("sh", "sz", "bj"):
+            sym = sym[-6:]
+        if not sym or not sym.isdigit():
+            continue
+        out.append({"symbol": sym, "name": str(r.get("name", "")).strip(),
+                    "pct_chg": _f(r.get("changepercent"))})
+    return out

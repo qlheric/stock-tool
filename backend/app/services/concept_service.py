@@ -762,15 +762,30 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
             #
             # 2026-09-29：成员链现在**会抛**传输异常（重试/熔断生效）⇒ 这里必须兜住它，
             # 否则一个板块失败就把整批告警面（及后续板块）一起打断。
+            # 2026-12-22 换源：**新浪优先**（稳定可达），无同名板块再回退东财（长期不可达）
+            members = []
+            src = "em"
             try:
-                members = fetch_concept_members(bk)
-            except Exception as exc:  # noqa: BLE001  传输类/熔断：本板块放弃，继续下一块并计失败
-                n_fail += 1
-                if not first_err:   # 只记首个：熔断后的快速失败文本（CircuitOpenError）不是根因
-                    first_err = "%s: %s" % (type(exc).__name__, exc)
-                logger.error("概念板块 %s(拉取码 %s) 成分股请求最终失败(%d/%d): %s",
-                             b.get("concept_name"), bk, n_fail, len(batch), exc)
-                members = []
+                from app.services.concept_adapter import fetch_concept_members_sina
+
+                alt = fetch_concept_members_sina(str(b.get("concept_name") or ""))
+                if alt:
+                    members = alt
+                    src = "sina"
+                    logger.info("概念板块 %s：新浪源 %d 只成分股", b.get("concept_name"), len(alt))
+            except Exception as exc2:  # noqa: BLE001
+                logger.warning("概念板块 %s 新浪源失败: %s", b.get("concept_name"), exc2)
+            if not members:
+                try:
+                    members = fetch_concept_members(bk)
+                    src = "em"
+                except Exception as exc:  # noqa: BLE001  传输类/熔断：本板块放弃，继续下一块并计失败
+                    n_fail += 1
+                    if not first_err:   # 只记首个：熔断后的快速失败文本（CircuitOpenError）不是根因
+                        first_err = "%s: %s" % (type(exc).__name__, exc)
+                    logger.error("概念板块 %s(拉取码 %s) 成分股请求最终失败(%d/%d): %s",
+                                 b.get("concept_name"), bk, n_fail, len(batch), exc)
+                    members = []
             inserted = 0
             for m in members:
                 symbol = m.get("symbol")
@@ -785,7 +800,7 @@ def update_concept_members(max_boards: int = 20, trade_date: str = "") -> dict:
                     name=m.get("name", ""),
                     trade_date=today,
                     pct_chg=m.get("pct_chg"),
-                    source="em",
+                    source=src,
                 ))
                 inserted += 1
                 total_members += 1

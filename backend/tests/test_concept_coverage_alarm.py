@@ -10,6 +10,14 @@
 import datetime as dt
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_sina_fallback(monkeypatch):
+    """2026-12-22：新增新浪备用源后，本文件用例默认把新浪源打桩为空，保持既定「东财路径」测试语义。"""
+    import app.services.concept_adapter as ca
+
+    monkeypatch.setattr(ca, "fetch_concept_members_sina", lambda name: [])
 from sqlalchemy import delete, select
 
 from app.models.concept import ConceptBoard, ConceptMember
@@ -287,6 +295,10 @@ def test_members_stall_alarms_on_zero_hit(monkeypatch, caplog):
     monkeypatch.setattr(cs, "fetch_concept_boards", lambda: [_board("T810bb79e", "华为汽车")])
     monkeypatch.setattr(cs, "fetch_em_board_code_map", lambda: {"华为汽车": "BK1029"})
     monkeypatch.setattr(cs, "fetch_concept_members", lambda bk: [])
+    # 2026-12-22：东财成分股为 0 时会走新浪备用源 ⇒ 本用例测「零命中告警」，备用源也必须打桩为空
+    import app.services.concept_adapter as ca
+
+    monkeypatch.setattr(ca, "fetch_concept_members_sina", lambda name: [])
     db = SessionLocal()
     try:
         _cleanup_members(db)
