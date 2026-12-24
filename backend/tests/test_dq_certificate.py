@@ -96,3 +96,13 @@ def test_low_value_concept_tables_downgraded():
     # 其他表的缺日仍计缺陷（不能把整类 E 都放过）
     s2 = svc.summarize({"E_缺日": [{"表": "futures_daily"}, {"表": "lhb_stock"}]})
     assert s2["defects"] == 2 and s2["passed"] is False
+
+def test_design_lag_replay_downgraded():
+    """2026-12-25：strategy_evolution_replay 的缺日是 fwd5 标签到期滞后的设计行为，不计真缺陷。"""
+    f = {"E_缺日": [{"表": "strategy_evolution_replay", "缺日": "2026-12-24"}]}
+    s = svc.summarize(f)
+    assert s["defects"] == 0 and s["passed"] is True
+    assert s["counts"]["E_缺日_设计滞后"] == 1 and s["counts"]["E_缺日"] == 0
+    # 其他表缺日仍计缺陷
+    s2 = svc.summarize({"E_缺日": [{"表": "pledge_profile"}]})
+    assert s2["defects"] == 1 and s2["passed"] is False

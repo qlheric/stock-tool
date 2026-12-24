@@ -34,6 +34,12 @@ REPRO_CMD = "python G:/workagent1/scripts/dsh_data_health_check.py --json"
 # ⇒ E_缺日 命中这两张表**不计真缺陷**，只记「已知低价值残留」。
 LOW_VALUE_MISSING_TABLES = frozenset({"concept_board", "concept_member"})
 
+# 2026-12-25：strategy_evolution_replay 的「缺日」是**设计性滞后**，不是缺陷：
+# 回放样本要等 fwd5（5 个交易日后）标签到期才写（见 scripts/dsh_replay_daily_increment.py 文档），
+# 故最新 ~5 个交易日天然缺；实测 12-24 面板可用截面只到 12-17（每天 21:40 追 1 天）。
+# ⇒ 该表的 E_缺日 归「E_缺日_设计滞后」，不计 defects。
+DESIGN_LAG_TABLES = frozenset({"strategy_evolution_replay"})
+
 
 def summarize(findings: dict) -> dict:
     """把健康尺的 findings 归并成「真缺陷计数 + passed」纯函数（可单测）。"""
@@ -44,7 +50,8 @@ def summarize(findings: dict) -> dict:
     c = f.get("C_重复行") or []
     e_all = f.get("E_缺日") or []
     e_low = [x for x in e_all if isinstance(x, dict) and str(x.get("表") or "") in LOW_VALUE_MISSING_TABLES]
-    e_missing = [x for x in e_all if x not in e_low]
+    e_lag = [x for x in e_all if isinstance(x, dict) and str(x.get("表") or "") in DESIGN_LAG_TABLES]
+    e_missing = [x for x in e_all if x not in e_low and x not in e_lag]
     e_hint = f.get("E_整表无数据(提示)") or []
     d = f.get("D_非空率") or []
     counts = {
@@ -54,6 +61,7 @@ def summarize(findings: dict) -> dict:
         "C_重复行": len(c),
         "E_缺日": len(e_missing),
         "E_缺日_低价值忽略": len(e_low),
+        "E_缺日_设计滞后": len(e_lag),
         "E_整表无数据_提示": len(e_hint),
         "D_非空率_行": len(d),
     }
@@ -62,6 +70,7 @@ def summarize(findings: dict) -> dict:
         "A_整列空缺": a[:20], "B_同码后缀_确证缺陷": b_def[:20],
         "C_重复行": c[:20], "E_缺日": e_missing[:20],
         "E_缺日_低价值忽略": e_low[:20],
+        "E_缺日_设计滞后": e_lag[:20],
     }
     return {"defects": defects, "counts": counts, "residuals": residuals, "passed": defects == 0}
 
