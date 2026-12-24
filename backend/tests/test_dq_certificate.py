@@ -103,6 +103,14 @@ def test_design_lag_replay_downgraded():
     s = svc.summarize(f)
     assert s["defects"] == 0 and s["passed"] is True
     assert s["counts"]["E_缺日_设计滞后"] == 1 and s["counts"]["E_缺日"] == 0
-    # 其他表缺日仍计缺陷
-    s2 = svc.summarize({"E_缺日": [{"表": "pledge_profile"}]})
+    # 其他表缺日仍计缺陷（2026-12-25 起 pledge_profile 已降为外部源停更，不再适合当反例）
+    s2 = svc.summarize({"E_缺日": [{"表": "futures_daily"}]})
     assert s2["defects"] == 1 and s2["passed"] is False
+
+
+def test_stale_source_pledge_downgraded():
+    """2026-12-25 老大拍板：pledge_profile 上游停在 2024-09-06（外部源停更）→ 其缺日不计缺陷。"""
+    s = svc.summarize({"E_缺日": [{"表": "pledge_profile", "缺日": "2026-12-24"}]})
+    assert s["defects"] == 0 and s["passed"] is True
+    assert s["counts"]["E_缺日_外部源停更"] == 1 and s["counts"]["E_缺日"] == 0
+    assert len(s["residuals"]["E_缺日_外部源停更"]) == 1
