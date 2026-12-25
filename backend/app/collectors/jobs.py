@@ -107,7 +107,6 @@ def job_intraday() -> None:
     #   若将来要做分钟级策略，**换源方案已实测留档**（见 skill `stock-tool` §18.9）：
     #   新浪老端点 `money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData`
     #   3/3 可用、列名与 akshare 一致、替换成本极低；但**必须同时做多源回退 + 降频**。
-    # _safe("盘中分钟线", lambda: update_minute_kline(freq="5", limit=100))
     _safe("盘中大单刷新", _run_big_deals_refresh)
     _safe("预警扫描", _run_alert_scan)
     _safe("日内熔断检查", _run_intraday_freeze)
@@ -327,7 +326,7 @@ def job_daily_check() -> None:
     重步骤（补缺/进化兜底）后置——8-27 曾因"进化记录兜底"长时间未完成，
     导致排在后面的"概念板块刷新"未执行，concept_board 行情停在 8-26。
     """
-    _safe("概念板块刷新", _run_concept_refresh)
+    # 2026-12-26：概念板块（东财 BK 链）低价值、源长期不可达 ⇒ 停采（brief b48）
     _safe("胜率回填兜底", _run_winrate_backfill)
     _safe("数据自检补缺", lambda: fix_kline_gaps())
     _safe("进化记录兜底", _run_evolution_fallback)
@@ -1465,7 +1464,6 @@ def job_minute_archive() -> None:
     """
     if not is_trade_day():
         return
-    # _safe("分钟线归档", lambda: update_minute_kline(freq="5", limit=200))   # 🔴 停用，见 docstring
     _safe("分钟线清理", _cleanup_minute)
 
 

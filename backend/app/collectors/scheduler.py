@@ -306,47 +306,8 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 每日（收盘后 15:30-22:00）每 30 分钟：概念板块成分股增量补全一批
-    # 温和速率（每批20板块×0.8s间隙≈30秒）+ 已采板块跳过（增量），
-    # 直至覆盖全部概念板块（504个），不重复请求——防封，且 8-28 前自然补全。
-    scheduler.add_job(
-        jobs.job_concept_backfill,
-        CronTrigger(hour="15-22", minute="*/30", timezone=TZ),
-        id="concept_backfill",
-        name="概念板块增量补全",
-        replace_existing=True,
-        misfire_grace_time=600,
-        coalesce=True,
-        max_instances=1,
-    )
-
-    # 交易日 21:30 / 22:00：concept_board **写入窗口兜底补跑**（最多 2 次，幂等）。
-    # 立据（2026-09-29）：`concept_board` 唯一写盘路径 = `update_concept_boards()`
-    #   ← `run_concept_refresh()` ← `job_daily_check`（21:00）——**没有第二个窗口**
-    #   （`job_concept_refresh` 未注册进 scheduler），21:00 那一次失败 ⇒ 当天整天 0 行
-    #   （09-21 有先例）。判据见 `concept_service.run_board_catchup`：当日行数
-    #   `< COVERAGE_ABS_FLOOR_BOARD`（现 300）才跑；达标即跳过（阴性对照）。
-    # 幂等：写盘是 (concept_code, trade_date) 上的 upsert ⇒ 同日重复写不产生重复行。
-    scheduler.add_job(
-        jobs.job_concept_board_catchup_2130,
-        CronTrigger(hour=21, minute=30, timezone=TZ),
-        id="concept_board_catchup_2130",
-        name="概念板块写入窗口补跑(21:30)",
-        replace_existing=True,
-        misfire_grace_time=3600,
-        coalesce=True,
-        max_instances=1,
-    )
-    scheduler.add_job(
-        jobs.job_concept_board_catchup_2200,
-        CronTrigger(hour=22, minute=0, timezone=TZ),
-        id="concept_board_catchup_2200",
-        name="概念板块写入窗口补跑(22:00)",
-        replace_existing=True,
-        misfire_grace_time=3600,
-        coalesce=True,
-        max_instances=1,
-    )
+    # 2026-12-26：概念板块/成分股（东财 BK 链）低价值且东财源长期不可达 ⇒ 三条任务已停采（brief b48）
+    # 原 concept_backfill / concept_board_catchup_2130 / concept_board_catchup_2200 注册已移除
 
     # 交易日 16:35：P2 排雷数据采集（涨停池/同花顺热点/解禁/质押）
     # ⚠️ 2026-09-22 修：涨停四池改**显式传当日**（交易日历口径）。
@@ -409,19 +370,7 @@ def build_scheduler() -> BackgroundScheduler:
         max_instances=1,
     )
 
-    # 交易日 20:50：模拟盘曲线日更 —— 2026-10-15 停用（旧短线模拟盘方向已被证伪，
-    #   产物 paper_trade_curve.jsonl 无读方；已被新引擎影子 enhanced_index 20:40/45/50 取代）
-        #
-    # scheduler.add_job(
-    #     job_paper_trade_curve,
-    #     CronTrigger(day_of_week="mon-fri", hour=20, minute=50, timezone=TZ),
-    #     id="paper_trade_curve",
-    #     name="模拟盘曲线日更",
-    #     replace_existing=True,
-    #     misfire_grace_time=3600,
-    #     coalesce=True,
-    #     max_instances=1,
-    # )
+    # 2026-12-26：模拟盘曲线日更（paper_trade_curve）停用残块已清（brief b48）
 
     # 每周五 21:50：回放 → 评估通道（E3 重定第 2 条，2026-09-26 接链）—— **只做评估读数**，
     # 不碰进化权重面、不让进化读回放表（DSH 2026-09-26 裁定：回放样本用于校准「秤」而非喂权重）。

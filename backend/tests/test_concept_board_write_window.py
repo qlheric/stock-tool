@@ -200,20 +200,22 @@ def test_attempt_limit_is_enforced(monkeypatch):
     assert len(calls) == cs.BOARD_CATCHUP_MAX_ATTEMPTS == 2
 
 
-def test_scheduler_registers_2130_and_2200_windows():
-    """结构判据：两个窗口必须真挂在 scheduler 上（21:30 / 22:00），否则判据永不被触发。"""
+def test_scheduler_no_longer_registers_concept_collection_jobs():
+    """2026-12-26 老大批准的安全移除（brief b48）：概念板块/成分股（东财 BK 链）已停采。
+
+    concept_board / concept_member 无策略或前端消费、东财源长期不可达 ⇒ 三条任务
+    （concept_backfill / concept_board_catchup_2130 / concept_board_catchup_2200）
+    不再注册，21:00 daily_check 也不再调概念刷新。
+    """
     from app.collectors.scheduler import build_scheduler
 
     sched = build_scheduler()
     jobs = {j.id: j for j in sched.get_jobs()}
-    for jid in ("concept_board_catchup_2130", "concept_board_catchup_2200"):
-        assert jid in jobs, "缺 job %s ⇒ 补跑窗口根本没被调度（21:00 失败就整天 0 行）" % jid
-    # 断言到 cron 字段级（`str(trigger)` = `cron[hour='21', minute='30']`）：
-    # 时间被改动必须红，否则"窗口挂上了、但挂在别的时刻"会静默通过。
-    assert "hour='21'" in str(jobs["concept_board_catchup_2130"].trigger)
-    assert "minute='30'" in str(jobs["concept_board_catchup_2130"].trigger)
-    assert "hour='22'" in str(jobs["concept_board_catchup_2200"].trigger)
-    assert "minute='0'" in str(jobs["concept_board_catchup_2200"].trigger)
+    for jid in ("concept_backfill", "concept_board_catchup_2130", "concept_board_catchup_2200"):
+        assert jid not in jobs, "概念采集任务 %s 仍在调度（应已停采，见 brief b48）" % jid
+    # 其他概念相关任务（concept_daily 来源）不受影响
+    assert "market_struct" in jobs
+    assert "market_struct_catchup" in jobs
 
 
 # ---------- 乙 覆盖度告警 ----------
