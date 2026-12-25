@@ -36,8 +36,13 @@ def _fwd_return(db, ts: str, d: str, h: int) -> float | None:
 
 
 def _market_win_rate(db, pick_dates: list[str], h: int, sample: int = 500) -> float | None:
-    """同期全市场基准：抽样 sample 只股票在 pick_dates 的 60 日收益正收益率（%）。"""
-    codes = [r[0] for r in db.query(KlineDaily.ts_code).distinct().limit(sample).all()]
+    """同期全市场基准：抽样 sample 只股票在 pick_dates 的 60 日收益正收益率（%）。
+
+    2026-12-26（b49）：原写法 `distinct(ts_code).limit(500)` **没有 ORDER BY** ⇒ SQLite 按 rowid
+    取最先出现的 500 只，样本随表序变化、不可复现，lift 不可信。改为 `ORDER BY ts_code` 固定样本
+    （仍非市值加权、非随机抽样 —— 只修「不可复现」，基准质量的口径问题另议）。
+    """
+    codes = [r[0] for r in db.query(KlineDaily.ts_code).distinct().order_by(KlineDaily.ts_code).limit(sample).all()]
     rets = []
     for ts in codes:
         for d in pick_dates:
