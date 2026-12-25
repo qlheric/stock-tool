@@ -1,5 +1,6 @@
 """P1 市场结构数据采集更新（定时任务入口，也可手动/脚本回补）。"""
 import datetime as dt
+import time
 
 from sqlalchemy import func, select
 
@@ -76,19 +77,32 @@ def update_concepts(backfill_days: int = 45, include_index: bool = True) -> dict
         concepts = adapter.get_concept_list()
         start = (dt.date.today() - dt.timedelta(days=backfill_days)).strftime("%Y%m%d")
         total = 0
-        failed = 0
-        for c in concepts:
-            if not c["name"]:
-                continue
-            try:
-                rows = adapter.get_concept_index(c["name"], start)
-                for r in rows:
-                    r["concept_code"] = c["code"]
-                    r["concept_name"] = c["name"]
-                total += upsert_concept_daily(db, rows)
-            except Exception as exc:  # noqa: BLE001
-                failed += 1
-                logger.warning("概念指数获取失败 %s: %s", c["name"], exc)
+        pending = [c for c in concepts if c["name"]]
+        # 2026-12-25：同花顺概念指数批量接口会「间歇性空返回」（akshare 把空帧赋 12 列 → ValueError
+        # Length mismatch…），单次调用常成功。⇒ 失败的概念冷却 20s/45s 后**再来一轮**（最多 3 轮），
+        # 别让一轮限流就把整批 364 个概念丢光；冷却 75s/150s（要大于熔断 60s 窗口）。
+        for round_no in range(3):
+            still = []
+            for c in pending:
+                try:
+                    rows = adapter.get_concept_index(c["name"], start)
+                    for r in rows:
+                        r["concept_code"] = c["code"]
+                        r["concept_name"] = c["name"]
+                    total += upsert_concept_daily(db, rows)
+                except Exception as exc:  # noqa: BLE001
+                    still.append(c)
+                    if round_no == 2:
+                        logger.warning("概念指数获取失败 %s: %s", c["name"], exc)
+            pending = still
+            if not pending:
+                break
+            if round_no < 2:
+                # 熔断窗口 60s：冷却必须 > 60s，否则重试时熔断仍开着（12-25 22:16 实测 20s/45s 全失败）
+                wait_s = 75 if round_no == 0 else 150
+                logger.info("概念指数第 %d 轮后仍失败 %d 个 ⇒ 冷却 %ds 后再试", round_no + 1, len(pending), wait_s)
+                time.sleep(wait_s)
+        failed = len(pending)
         logger.info("概念入库: 事件 %d / 日线 %d 行 / 失败 %d", n_event, total, failed)
         # 「部分缺失」显式告警（同 `20260925-2240` §三.3 判据，作用于概念指数日线覆盖）。
         # 立据：09-24 本链 `日线 402 行 / 失败 0` **照旧绿**，而当日只落了 35/375 个概念
